@@ -9,10 +9,18 @@ import android.widget.Toast
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,6 +29,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,6 +37,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
+import com.google.zxing.Result
+import com.journeyapps.barcodescanner.BarcodeResult
+import com.journeyapps.barcodescanner.BarcodeView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +52,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import kotlin.math.min
+import android.graphics.Paint
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -49,6 +68,7 @@ import com.example.ukomp.data.model.*
 import com.example.ukomp.ui.theme.Coral
 import com.example.ukomp.ui.theme.ErrorRed
 import com.example.ukomp.ui.theme.Navy
+import com.example.ukomp.ui.theme.OverlayScrim
 import com.example.ukomp.ui.theme.SuccessGreen
 import com.example.ukomp.ui.theme.WarningAmber
 import com.example.ukomp.ui.theme.UkompTheme
@@ -58,6 +78,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.lifecycle.viewModelScope
 import com.example.ukomp.data.local.RoomEntity
 import com.example.ukomp.data.local.FnbEntity
@@ -77,6 +98,13 @@ import com.midtrans.sdk.uikit.external.UiKitApi
 import com.midtrans.sdk.uikit.internal.util.UiKitConstants
 
 enum class MenuCategory(val title: String) { FOOD("Makanan"), DRINK("Minuman"), SNACK("Snack") }
+
+enum class ScanStatus {
+    Scanning,
+    Detected,
+    Success,
+    Error
+}
 
 data class MenuItem(val id: Int, val name: String, val price: Int, val category: MenuCategory) {
     constructor(name: String, price: Int, category: MenuCategory) : this(0, name, price, category)
@@ -758,6 +786,7 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
             composable("makanan") { Shell(nav, "makanan", state) { FoodScreen(nav, vm, state) } }
             composable("transaksi") { Shell(nav, "transaksi", state) { TransactionsScreen(nav, vm, state) } }
             composable("tiket") { Shell(nav, "tiket", state) { TicketScreen(nav, vm, state) } }
+            composable("scan") { QrScannerScreen(nav, { code -> }) }
             composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state) { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } } } }
             composable("ringkasan") { SummaryScreen(nav, vm, state) }
             composable("bayar/{id}") { backStack -> PaymentScreen(nav, vm, state, backStack.arguments?.getString("id") ?: "") }
@@ -865,6 +894,7 @@ private fun maskEmail(email: String): String {
             ActionCard("Booking ruangan", Icons.Default.EventSeat, Modifier.weight(1f)) { nav.navigate("booking") }
             ActionCard("Paket bundling", Icons.Default.CardGiftcard, Modifier.weight(1f)) { nav.navigate("paket") }
             ActionCard("Pesan F&B", Icons.Default.Fastfood, Modifier.weight(1f)) { nav.navigate("makanan") }
+            ActionCard("Scan QR", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { nav.navigate("scan") }
         }
         Text("Booking terakhir", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(24.dp, 24.dp, 20.dp, 12.dp))
         val latest = state.bookings.firstOrNull()
@@ -1522,6 +1552,407 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
     }
 }
 
+@Composable
+private fun QrScannerScreen(
+    nav: NavHostController,
+    onScanned: (String) -> Unit = { }
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+
+    var cameraPermissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val cameraPermissionLauncher: ActivityResultLauncher<String> = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        cameraPermissionGranted = granted
+    }
+
+    var scanStatus by remember { mutableStateOf(ScanStatus.Scanning) }
+    var isProcessing by remember { mutableStateOf(false) }
+    var scannedCode by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isTorchOn by remember { mutableStateOf(false) }
+    var lastProcessedCode by remember { mutableStateOf<String?>(null) }
+    var processLock by remember { mutableStateOf(false) }
+
+    val mainHandler = Handler(Looper.getMainLooper())
+
+    val barcodeView = remember { BarcodeView(context) }
+    var resultHandler by remember { mutableStateOf<((BarcodeResult) -> Unit)?>(null) }
+
+    val frameSize = 280.dp
+    val frameCornerLengthPx = 28f
+    val frameCornerThicknessPx = 4f
+
+    fun requestCameraPermission() {
+        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    fun startScanner() {
+        if (!cameraPermissionGranted) {
+            requestCameraPermission()
+            return
+        }
+        val handler: (BarcodeResult) -> Unit = { result ->
+            mainHandler.post {
+                val code = result.text
+                if (processLock || code == null || code.isBlank()) return@post
+                if (lastProcessedCode == code) return@post
+
+                if (code.contains("BOOKPLAY:", ignoreCase = true)) {
+                    lastProcessedCode = code
+                    processLock = true
+                    scannedCode = code
+                    errorMessage = null
+                    scanStatus = ScanStatus.Detected
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    scope.launch {
+                        delay(900)
+                        scanStatus = ScanStatus.Success
+                        onScanned(code)
+                        nav.popBackStack()
+                    }
+                } else {
+                    lastProcessedCode = code
+                    processLock = true
+                    scanStatus = ScanStatus.Error
+                    errorMessage = "QR Code tidak valid untuk check-in."
+                    scope.launch {
+                        delay(1500)
+                        scanStatus = ScanStatus.Scanning
+                        processLock = false
+                        lastProcessedCode = null
+                    }
+                }
+            }
+        }
+        resultHandler = handler
+        barcodeView.decodeContinuous(handler)
+    }
+
+    fun stopScanner() {
+        barcodeView.stopDecoding()
+    }
+
+    fun resetScanner() {
+        scanStatus = ScanStatus.Scanning
+        errorMessage = null
+        scannedCode = null
+        processLock = false
+        lastProcessedCode = null
+        mainHandler.postDelayed({ resultHandler?.let { barcodeView.decodeContinuous(it) } }, 300)
+    }
+
+    fun toggleTorch() {
+        try {
+            val target = if (isTorchOn) false else true
+            barcodeView.setTorch(target)
+            isTorchOn = target
+        } catch (e: Exception) {
+            isTorchOn = false
+            errorMessage = "Flash tidak tersedia pada perangkat ini."
+            scope.launch { delay(2000); errorMessage = null }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            stopScanner()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (cameraPermissionGranted) startScanner()
+    }
+
+    Box(Modifier.fillMaxSize()) {
+            AndroidView(
+                factory = { barcodeView },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(onClick = {})
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val screenWidth = size.width
+                    val screenHeight = size.height
+                    val frameSizePx = min(screenWidth, screenHeight) * 0.72f
+                    val frameLeft = (screenWidth - frameSizePx) / 2f
+                    val frameTop = (screenHeight - frameSizePx) / 2f
+                    val frameRight = frameLeft + frameSizePx
+                    val frameBottom = frameTop + frameSizePx
+
+                    val scrimColor = if (scanStatus == ScanStatus.Success) Color(0x8016A34A)
+                    else if (scanStatus == ScanStatus.Error) Color(0x80DC2626)
+                    else OverlayScrim
+
+                    drawRect(
+                        color = scrimColor,
+                        size = Size(screenWidth, frameTop),
+                        topLeft = Offset(0f, 0f)
+                    )
+                    drawRect(
+                        color = scrimColor,
+                        size = Size(screenWidth, screenHeight - frameBottom),
+                        topLeft = Offset(0f, frameBottom)
+                    )
+                    drawRect(
+                        color = scrimColor,
+                        size = Size(frameLeft, frameBottom - frameTop),
+                        topLeft = Offset(0f, frameTop)
+                    )
+                    drawRect(
+                        color = scrimColor,
+                        size = Size(screenWidth - frameRight, frameBottom - frameTop),
+                        topLeft = Offset(frameRight, frameTop)
+                    )
+                }
+            }
+
+            Box(
+                Modifier
+                    .fillMaxSize()
+            ) {
+                val frameColor = when (scanStatus) {
+                    ScanStatus.Success -> SuccessGreen
+                    ScanStatus.Error -> ErrorRed
+                    ScanStatus.Detected -> WarningAmber
+                    else -> SuccessGreen
+                }
+
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "Scan QR Tiket",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        IconButton(onClick = { nav.popBackStack() }) {
+                            Icon(Icons.Default.Close, "Tutup", tint = MaterialTheme.colorScheme.onBackground)
+                        }
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+
+                    Box(
+                        Modifier
+                            .width(frameSize)
+                            .height(frameSize)
+                            .align(Alignment.CenterHorizontally)
+                            .background(Color.Transparent, RoundedCornerShape(12.dp))
+                    ) {
+                        Canvas(
+                            modifier = Modifier.fillMaxSize(),
+                            onDraw = {
+                                val cornerL = frameCornerLengthPx
+                                val cornerT = frameCornerThicknessPx
+                                val strokeWidth = cornerT
+
+                                val topLeft = Offset(0f, 0f)
+                                val topRight = Offset(size.width - strokeWidth, 0f)
+                                val bottomLeft = Offset(0f, size.height - strokeWidth)
+                                val bottomRight = Offset(size.width - strokeWidth, size.height - strokeWidth)
+
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(0f, cornerL),
+                                    end = Offset(0f, 0f),
+                                    strokeWidth = strokeWidth
+                                )
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(0f, 0f),
+                                    end = Offset(cornerL, 0f),
+                                    strokeWidth = strokeWidth
+                                )
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(size.width - cornerL, 0f),
+                                    end = Offset(size.width, 0f),
+                                    strokeWidth = strokeWidth
+                                )
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(size.width, 0f),
+                                    end = Offset(size.width, cornerL),
+                                    strokeWidth = strokeWidth
+                                )
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(0f, size.height - cornerL),
+                                    end = Offset(0f, size.height),
+                                    strokeWidth = strokeWidth
+                                )
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(0f, size.height),
+                                    end = Offset(cornerL, size.height),
+                                    strokeWidth = strokeWidth
+                                )
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(size.width - cornerL, size.height),
+                                    end = Offset(size.width, size.height),
+                                    strokeWidth = strokeWidth
+                                )
+                                drawLine(
+                                    color = frameColor,
+                                    start = Offset(size.width, size.height - cornerL),
+                                    end = Offset(size.width, size.height),
+                                    strokeWidth = strokeWidth
+                                )
+
+                                val lineY = size.height * 0.5f
+                                drawLine(
+                                    color = frameColor.copy(alpha = 0.9f),
+                                    start = Offset(6f, lineY),
+                                    end = Offset(size.width - 6f, lineY),
+                                    strokeWidth = 3f
+                                )
+                                drawCircle(
+                                    color = frameColor.copy(alpha = 0.9f),
+                                    center = Offset(size.width - 6f, lineY),
+                                    radius = 4f
+                                )
+                            }
+                        )
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    when (scanStatus) {
+                        ScanStatus.Scanning -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Default.QrCodeScanner,
+                                    contentDescription = "Scanner",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "Arahkan kamera ke QR Code",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "Posisikan QR di dalam kotak pemindaian",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
+                            }
+                        }
+                        ScanStatus.Detected -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Default.RemoveRedEye,
+                                    contentDescription = "Terdeteksi",
+                                    tint = WarningAmber,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "QR Code terdeteksi, memproses…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = WarningAmber,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        ScanStatus.Success -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Berhasil",
+                                    tint = SuccessGreen,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "QR Code berhasil dipindai",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SuccessGreen,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                scannedCode?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        ScanStatus.Error -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Default.Error,
+                                    contentDescription = "Error",
+                                    tint = ErrorRed,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    errorMessage ?: "Gagal memindai QR Code",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = ErrorRed,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Coba lagi atau geser ulang QR Code",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    if (scanStatus == ScanStatus.Error) {
+                        Button(
+                            onClick = { resetScanner() },
+                            colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
+                        ) {
+                            Text("Coba Lagi", color = Color.White)
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val torchLabel = if (isTorchOn) "Matikan flash" else "Nyalakan flash"
+                        IconButton(onClick = { toggleTorch() }) {
+                            Icon(
+                                imageVector = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashOff,
+                                contentDescription = torchLabel,
+                                tint = if (isTorchOn) WarningAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+    }
+}
 private fun facilityIcon(icon: String?): ImageVector = when (icon?.trim()?.lowercase(Locale.ROOT)) {
     "wifi", "wi-fi", "internet" -> Icons.Default.Wifi
     "tv", "monitor", "screen" -> Icons.Default.Tv

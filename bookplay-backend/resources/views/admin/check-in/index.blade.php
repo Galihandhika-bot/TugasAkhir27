@@ -13,9 +13,13 @@
                 <h3 class="font-semibold">Scanner QR</h3>
                 <p class="text-xs text-text-muted">Arahkan kamera ke QR pada tiket customer.</p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex items-center gap-2">
                 <button type="button" id="start-scanner" class="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">Mulai kamera</button>
                 <button type="button" id="stop-scanner" class="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium">Stop</button>
+                <span id="scanner-status" class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium bg-surface border border-border text-text-secondary">
+                    <span class="w-1.5 h-1.5 rounded-full bg-text-secondary"></span>
+                    <span id="scanner-status-text">Siap scan</span>
+                </span>
             </div>
         </div>
         <div id="qr-reader" class="min-h-[280px] overflow-hidden rounded-lg border border-border bg-white"></div>
@@ -138,6 +142,21 @@
     const messageEl = document.getElementById('message');
     const resultEl = document.getElementById('booking-result');
     const checkInButton = document.getElementById('check-in-button');
+    const scannerStatusDot = document.getElementById('scanner-status').querySelector('span');
+    const scannerStatusText = document.getElementById('scanner-status-text');
+
+    function setScannerStatus(available, text) {
+        const el = document.getElementById('scanner-status');
+        el.classList.remove('bg-primary/10', 'border-primary/30', 'text-primary', 'bg-error/10', 'border-error/30', 'text-error', 'bg-surface', 'border-border', 'text-text-secondary');
+        if (available) {
+            el.classList.add('bg-primary/10', 'border-primary/30', 'text-primary');
+            scannerStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-primary';
+        } else {
+            el.classList.add('bg-error/10', 'border-error/30', 'text-error');
+            scannerStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-error';
+        }
+        scannerStatusText.textContent = text;
+    }
 
     function setMessage(text, type = 'error') {
         messageEl.textContent = text;
@@ -160,14 +179,17 @@
             current.clear();
         } catch (error) {
         }
+        setScannerStatus(!!window.Html5Qrcode, 'Siap scan');
     }
 
     async function startScanner() {
         if (!window.Html5Qrcode) {
+            setScannerStatus(false, 'QR scan tidak tersedia');
             setMessage('Library scanner QR tidak tersedia.');
             return;
         }
         if (scanner) return;
+        setScannerStatus(true, 'Memulai kamera...');
         scanner = new Html5Qrcode('qr-reader');
         try {
             await scanner.start(
@@ -179,9 +201,11 @@
                 },
                 () => {}
             );
+            setScannerStatus(true, 'Sedang memindai');
             setMessage('Kamera aktif. Arahkan ke QR tiket.', 'info');
         } catch (error) {
             scanner = null;
+            setScannerStatus(false, 'Kamera tidak tersedia');
             setMessage('Kamera tidak dapat diakses. Gunakan input manual.');
         }
     }
@@ -274,6 +298,9 @@
         stopScanner();
         lookupCode(code);
     });
+
+    // Indicator awal status scan QR saat halaman dimuat
+    setScannerStatus(!!window.Html5Qrcode, window.Html5Qrcode ? 'Siap scan' : 'QR scan tidak tersedia');
 
     if (window.BookPlayEcho) {
         window.BookPlayEcho.private('channel.admin.tickets')

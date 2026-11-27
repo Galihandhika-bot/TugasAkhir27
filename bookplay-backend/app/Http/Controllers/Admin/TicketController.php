@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Events\TicketCheckedOut;
 use App\Models\Ticket;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -82,7 +83,10 @@ class TicketController extends Controller
                 ], 422));
             }
 
-            $locked->update(['checked_out_at' => now()]);
+            $booking = $locked->booking;
+            $endAt = Carbon::createFromFormat('Y-m-d H:i',
+                $booking->booking_date->toDateString().' '.substr((string) $booking->end_time, 0, 5));
+            $locked->update(['checked_out_at' => $endAt]);
         });
 
         $ticket->refresh();

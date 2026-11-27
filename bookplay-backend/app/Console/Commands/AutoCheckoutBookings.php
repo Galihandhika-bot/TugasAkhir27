@@ -39,7 +39,7 @@ class AutoCheckoutBookings extends Command
 
             if ($now->greaterThanOrEqualTo($expiresAt)) {
                 DB::transaction(function () use ($booking, $ticket): void {
-                    $ticket->update(['checked_out_at' => now()]);
+                    $ticket->update(['checked_out_at' => $expiresAt]);
                     $booking->update(['status' => 'completed']);
                 });
 

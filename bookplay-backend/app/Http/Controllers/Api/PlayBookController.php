@@ -33,7 +33,7 @@ class PlayBookController extends Controller
             ->where('status', 'Available')
             ->where('is_closed', false)
             ->where('quantity', '>', 0)
-            ->orderBy('type')
+            ->orderByRaw("CASE type WHEN 'REGULAR' THEN 1 WHEN 'DELUXE' THEN 2 WHEN 'VVIP' THEN 3 ELSE 4 END")
             ->paginate(50)]);
     }
 
@@ -100,7 +100,7 @@ class PlayBookController extends Controller
                     ->where('start_time', '<', $endTime.':00')
                     ->where('end_time', '>', $startTime.':00');
             }])
-            ->orderBy('type')
+            ->orderByRaw("CASE type WHEN 'REGULAR' THEN 1 WHEN 'DELUXE' THEN 2 WHEN 'VVIP' THEN 3 ELSE 4 END")
             ->orderBy('name')
             ->get()
             ->filter(fn (Room $room): bool => ($room->quantity - (int) ($runningCounts[$room->id] ?? 0)) > $room->active_bookings_count)
