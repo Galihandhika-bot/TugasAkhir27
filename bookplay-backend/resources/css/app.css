@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+@import './bundle-fnb.css';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* BookPlay Brand Colors */
+    --color-navy: #102A43;
+    --color-ink: #182433;
+    --color-coral: #FF725E;
+    --color-coral-light: #FFE8E4;
+    --color-coral-dark: #E85D4A;
+    --color-mint: #E8F6F2;
+    --color-mint-dark: #D1EDE5;
+
+    /* Semantic Colors */
+    --color-primary: var(--color-navy);
+    --color-primary-foreground: #FFFFFF;
+    --color-secondary: var(--color-coral);
+    --color-secondary-foreground: #FFFFFF;
+    --color-accent: var(--color-mint);
+    --color-accent-foreground: var(--color-ink);
+
+    --color-success: #16A34A;
+    --color-success-light: #F0FDF4;
+    --color-warning: #D97706;
+    --color-warning-light: #FFFBE6;
+    --color-error: #DC2626;
+    --color-error-light: #FEF2F2;
+
+    --color-background: #F8FAFC;
+    --color-surface: #FFFFFF;
+    --color-surface-variant: #F1F5F9;
+    --color-border: #E2E8F0;
+    --color-border-medium: #CBD5E1;
+
+    --color-text-primary: var(--color-ink);
+    --color-text-secondary: #4A5568;
+    --color-text-muted: #94A3B8;
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 24px;
+    --radius-full: 9999px;
+
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(-0.5rem);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes toast-out {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-0.5rem);
+    }
+}
+
+.animate-toast-in {
+    animation: toast-in 0.2s ease-out;
+}
+
+.animate-toast-out {
+    animation: toast-out 0.2s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-toast-in,
+    .animate-toast-out {
+        animation: none;
+    }
+}

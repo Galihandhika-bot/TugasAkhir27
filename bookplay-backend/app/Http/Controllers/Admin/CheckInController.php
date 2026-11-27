@@ -1,0 +1,199 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Events\BookingUpdated;
+use App\Events\TicketCheckedIn;
+use App\Models\Booking;
+use Carbon\Carbon;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\View\View;
+
+class CheckInController extends Controller
+{
+    public function index(): View
+    {
+        Gate::authorize('viewAny', Booking::class);
+
+        $this->autoCheckOutExpired();
+
+        $runningBookings = Booking::query()
+            ->with(['room', 'user', 'ticket'])
+            ->whereHas('ticket', function ($query): void {
+                $query->whereNotNull('checked_in_at')->whereNull('checked_out_at');
+            })
+            ->orderByDesc('booking_date')
+            ->orderBy('start_time')
+            ->get();
+
+        return view('admin.check-in.index', compact('runningBookings'));
+    }
+
+    private function autoCheckOutExpired(): void
+    {
+        $running = Booking::query()
+            ->with(['ticket'])
+            ->whereHas('ticket', function ($query): void {
+                $query->whereNotNull('checked_in_at')->whereNull('checked_out_at');
+            })
+            ->get();
+
+        $now = now();
+
+        foreach ($running as $booking) {
+            $ticket = $booking->ticket;
+            if ($ticket === null) {
+                continue;
+            }
+
+            $startAt = Carbon::createFromFormat('Y-m-d H:i',
+                $booking->booking_date->toDateString().' '.substr((string) $booking->start_time, 0, 5));
+            $expiresAt = $startAt->copy()->addHours((int) $booking->duration_hours);
+
+            if ($now->greaterThanOrEqualTo($expiresAt)) {
+                DB::transaction(function () use ($booking, $ticket): void {
+                    $ticket->update(['checked_out_at' => now()]);
+                    $booking->update(['status' => 'completed']);
+                });
+
+                $ticket->refresh();
+                try {
+                    broadcast(new TicketCheckedOut($ticket))->toOthers();
+                } catch (\Throwable $e) {
+                    \Log::warning('Auto check-out broadcast skipped: '.$e->getMessage());
+                }
+            }
+        }
+    }
+
+    public function lookup(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Booking::class);
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:100'],
+        ]);
+
+        $code = $this->normalizeCode($validated['code']);
+        $booking = Booking::query()
+            ->with(['user', 'room', 'transaction', 'ticket'])
+            ->where('booking_code', $code)
+            ->first();
+
+        if ($booking === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Booking tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'booking' => $this->bookingPayload($booking),
+        ]);
+    }
+
+    public function checkIn(Booking $booking): JsonResponse
+    {
+        Gate::authorize('update', $booking);
+
+        DB::transaction(function () use ($booking): void {
+            $locked = Booking::query()
+                ->lockForUpdate()
+                ->with(['transaction', 'ticket'])
+                ->findOrFail($booking->id);
+
+            if ($locked->transaction?->payment_status !== 'paid') {
+                throw new HttpResponseException(response()->json([
+                    'success' => false,
+                    'message' => 'Booking belum dibayar.',
+                ], 422));
+            }
+
+            if (!in_array($locked->status, ['pending', 'confirmed'], true)) {
+                throw new HttpResponseException(response()->json([
+                    'success' => false,
+                    'message' => 'Booking tidak dapat check-in.',
+                ], 422));
+            }
+
+            if ($locked->ticket?->checked_in_at !== null) {
+                throw new HttpResponseException(response()->json([
+                    'success' => false,
+                    'message' => 'Booking sudah check-in.',
+                ], 422));
+            }
+
+            if ($locked->ticket === null) {
+                $locked->ticket()->create([
+                    'status' => 'paid',
+                    'checked_in_at' => now(),
+                ]);
+            } else {
+                $locked->ticket->update(['checked_in_at' => now()]);
+            }
+
+            if ($locked->status === 'pending') {
+                $locked->update(['status' => 'confirmed']);
+            }
+
+            Log::info('Booking checked in by admin', [
+                'booking_id' => $locked->id,
+                'booking_code' => $locked->booking_code,
+                'admin_id' => auth()->id(),
+            ]);
+        });
+
+        $booking->load(['user', 'room', 'transaction', 'ticket']);
+        try {
+            broadcast(new BookingUpdated($booking))->toOthers();
+            broadcast(new TicketCheckedIn($booking->ticket))->toOthers();
+        } catch (\Throwable $e) {
+            \Log::warning('Check-in broadcast skipped: '.$e->getMessage());
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Check-in berhasil.',
+            'booking' => $this->bookingPayload($booking),
+        ]);
+    }
+
+    private function normalizeCode(string $code): string
+    {
+        $code = trim($code);
+        if (str_starts_with($code, 'BOOKPLAY:')) {
+            $code = trim(substr($code, strlen('BOOKPLAY:')));
+        }
+
+        return $code;
+    }
+
+    private function bookingPayload(Booking $booking): array
+    {
+        $ticket = $booking->ticket;
+
+        return [
+            'id' => $booking->id,
+            'booking_code' => $booking->booking_code,
+            'customer' => $booking->user?->name,
+            'room' => $booking->room?->name,
+            'booking_date' => $booking->booking_date?->toDateString(),
+            'start_time' => substr((string) $booking->start_time, 0, 5),
+            'end_time' => substr((string) $booking->end_time, 0, 5),
+            'duration_hours' => $booking->duration_hours,
+            'status' => $booking->status,
+            'payment_status' => $booking->transaction?->payment_status,
+            'checked_in_at' => optional($ticket?->checked_in_at)->toIso8601String(),
+            'can_check_in' => $booking->transaction?->payment_status === 'paid'
+                && in_array($booking->status, ['pending', 'confirmed'], true)
+                && $ticket?->checked_in_at === null,
+        ];
+    }
+}

@@ -1,0 +1,118 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Room;
+use App\Models\Ticket;
+use App\Models\Transaction;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AdminCheckInTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): User
+    {
+        return User::factory()->create(['role' => 'admin', 'status' => 'active']);
+    }
+
+    private function booking(User $user, string $status = 'pending', string $paymentStatus = 'paid'): Booking
+    {
+        $room = Room::factory()->create(['quantity' => 1]);
+        $booking = Booking::factory()->for($user)->for($room)->create([
+            'status' => $status,
+            'booking_date' => now()->addDay()->toDateString(),
+            'start_time' => '10:00',
+            'end_time' => '12:00',
+            'duration_hours' => 2,
+        ]);
+        Transaction::factory()->for($booking)->create(['payment_status' => $paymentStatus]);
+        Ticket::factory()->for($booking)->create([
+            'status' => $paymentStatus === 'paid' ? 'paid' : 'unpaid',
+        ]);
+
+        return $booking->fresh(['transaction', 'ticket']);
+    }
+
+    public function test_admin_can_lookup_and_check_in_paid_booking(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $booking = $this->booking($user);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.check-in.lookup'), ['code' => 'BOOKPLAY:'.$booking->booking_code])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('booking.id', $booking->id)
+            ->assertJsonPath('booking.can_check_in', true);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.bookings.check-in', $booking))
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message', 'Check-in berhasil.');
+
+        $this->assertDatabaseHas('bookings', [
+            'id' => $booking->id,
+            'status' => 'confirmed',
+        ]);
+        $this->assertNotNull($booking->fresh()->ticket->checked_in_at);
+    }
+
+    public function test_unpaid_booking_cannot_be_checked_in(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $booking = $this->booking($user, 'pending', 'pending');
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.bookings.check-in', $booking))
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Booking belum dibayar.');
+
+        $this->assertDatabaseHas('bookings', [
+            'id' => $booking->id,
+            'status' => 'pending',
+        ]);
+        $this->assertNull($booking->fresh()->ticket->checked_in_at);
+    }
+
+    public function test_cancelled_booking_cannot_be_checked_in(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $booking = $this->booking($user, 'cancelled', 'paid');
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.bookings.check-in', $booking))
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Booking tidak dapat check-in.');
+    }
+
+    public function test_booking_that_is_already_checked_in_cannot_be_checked_in_again(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $booking = $this->booking($user, 'confirmed', 'paid');
+        $booking->ticket->update(['checked_in_at' => now()]);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.bookings.check-in', $booking))
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Booking sudah check-in.');
+    }
+
+    public function test_lookup_with_invalid_code_returns_not_found(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.check-in.lookup'), ['code' => 'BOOKPLAY:BK-NOT-EXIST'])
+            ->assertStatus(404)
+            ->assertJsonPath('message', 'Booking tidak ditemukan.');
+    }
+}

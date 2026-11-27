@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\FnbCategory;
+use App\Models\FnbItem;
+use App\Http\Requests\Admin\StoreFnbItemRequest;
+use App\Http\Requests\Admin\UpdateFnbItemRequest;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class FnbItemController extends Controller
+{
+    public function index(): View
+    {
+        Gate::authorize('viewAny', FnbItem::class);
+        return view('admin.fnb.items.index', ['items' => FnbItem::with('category')->latest()->paginate(15)]);
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', FnbItem::class);
+        return view('admin.fnb.items.form', ['item' => new FnbItem(), 'categories' => FnbCategory::query()->orderBy('name')->get()]);
+    }
+
+    public function store(StoreFnbItemRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', FnbItem::class);
+        $data = $request->validated();
+        $data['fnb_category_id'] = $data['category_id'];
+        unset($data['category_id']);
+        FnbItem::create($data + ['is_available' => $request->boolean('is_available')]);
+        return redirect()->route('admin.fnb.items.index')->with('success', 'Item created.');
+    }
+
+    public function edit(FnbItem $item): View
+    {
+        Gate::authorize('view', $item);
+        return view('admin.fnb.items.form', [
+            'item' => $item,
+            'categories' => FnbCategory::query()
+                ->orderBy('name')
+                ->get(),
+        ]);
+    }
+
+    public function update(UpdateFnbItemRequest $request, FnbItem $item): RedirectResponse
+    {
+        Gate::authorize('update', $item);
+        $data = $request->validated();
+        $data['fnb_category_id'] = $data['category_id'];
+        unset($data['category_id']);
+        $item->update($data + ['is_available' => $request->boolean('is_available')]);
+        return redirect()->route('admin.fnb.items.index')->with('success', 'Item updated.');
+    }
+
+    public function destroy(FnbItem $item): RedirectResponse
+    {
+        if ($item->bookingItems()->exists()) {
+            Gate::authorize('deactivate', $item);
+            $item->update(['is_available' => false]);
+            return back()->with('success', "Item {$item->name} was deactivated because it has booking history.");
+        }
+        Gate::authorize('delete', $item);
+        $item->delete();
+        return redirect()->route('admin.fnb.items.index')->with('success', 'Item deleted.');
+    }
+}

@@ -1,0 +1,17 @@
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+/vendor/
+/node_modules/
+/build/
+/dist/
+/*.iml
+.gradle/
+.idea/
+*.iws
+/out/

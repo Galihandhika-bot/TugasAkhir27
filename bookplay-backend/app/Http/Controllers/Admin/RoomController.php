@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreRoomRequest;
+use App\Http\Requests\Admin\UpdateRoomRequest;
+use App\Http\Requests\Admin\RoomIndexRequest;
+use App\Models\Room;
+use App\Models\RoomCategory;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+class RoomController extends Controller
+{
+    public function index(RoomIndexRequest $request): View
+    {
+        Gate::authorize('viewAny', Room::class);
+        $rooms = Room::query()->with('category')->withCount('bookings')
+            ->when($request->filled('search'), function ($query) use ($request): void {
+                $search = (string) $request->string('search');
+                $query->where(function ($query) use ($search): void {
+                    $query->where('name', 'like', "%{$search}%")
+                        ->orWhere('type', 'like', "%{$search}%");
+                });
+            })
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('admin.rooms.index', compact('rooms'));
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', Room::class);
+
+        return view('admin.rooms.form', ['room' => new Room(), 'categories' => RoomCategory::query()->orderBy('name')->get()]);
+    }
+
+    public function store(StoreRoomRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', Room::class);
+
+        $room = Room::create($this->withCategory($request->validated()) + ['is_closed' => $request->boolean('is_closed')]);
+
+        return redirect()->route('admin.rooms.index')->with('success', "Room {$room->name} created.");
+    }
+
+    public function edit(Room $room): View
+    {
+        Gate::authorize('view', $room);
+
+        return view('admin.rooms.form', [
+            'room' => $room,
+            'categories' => RoomCategory::query()
+                ->orderBy('name')
+                ->get(),
+        ]);
+    }
+
+    public function update(UpdateRoomRequest $request, Room $room): RedirectResponse
+    {
+        Gate::authorize('update', $room);
+
+        $room->update($this->withCategory($request->validated()) + ['is_closed' => $request->boolean('is_closed')]);
+
+        return redirect()->route('admin.rooms.index')->with('success', "Room {$room->name} updated.");
+    }
+
+    public function destroy(Room $room): RedirectResponse
+    {
+        Gate::authorize('delete', $room);
+
+        if ($room->bookings()->exists()) {
+            $room->update(['status' => 'Unavailable', 'is_closed' => true]);
+
+            return back()->with('success', "Room {$room->name} was deactivated because it has booking history.");
+        }
+        $room->delete();
+
+        return redirect()->route('admin.rooms.index')->with('success', 'Room deleted.');
+    }
+
+    private function withCategory(array $data): array
+    {
+        $categoryId = $data['room_category_id'] ?? null;
+        if ($categoryId === null) {
+            return $data;
+        }
+
+        $category = RoomCategory::query()->findOrFail($categoryId);
+        $data['room_category_id'] = $category->id;
+        $data['type'] = $category->name;
+
+        return $data;
+    }
+}
