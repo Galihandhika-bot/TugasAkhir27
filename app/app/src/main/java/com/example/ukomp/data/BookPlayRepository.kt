@@ -23,6 +23,7 @@ import com.example.ukomp.data.model.BookingResponse
 import com.example.ukomp.data.model.BookingsResponse
 import com.example.ukomp.data.model.BundlesResponse
 import com.example.ukomp.data.model.FnbCategoriesResponse
+import com.example.ukomp.data.model.GoogleLoginResponse
 import com.example.ukomp.data.model.LogoutResponse
 import com.example.ukomp.data.model.MidtransSnapResponse
 import com.example.ukomp.data.model.MidtransTransactionRequest
@@ -184,7 +185,7 @@ class BookPlayRepository(private val context: Context) {
 
     fun login(email: String, password: String): ApiResponse<AuthResponse> = response(apiService.login(email, password), "Login gagal.")
 
-    fun googleLogin(idToken: String): ApiResponse<AuthResponse> = response(apiService.googleLogin(idToken), "Login Google gagal.")
+    fun googleLogin(idToken: String): ApiResponse<GoogleLoginResponse> = response(apiService.googleLogin(idToken), "Login Google gagal.")
 
     fun logout(token: String): ApiResponse<LogoutResponse> = response(apiService.logout("Bearer $token"), "Logout gagal.")
 

@@ -101,6 +101,6 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation("com.midtrans:uikit:2.0.0-SANDBOX")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.4.1")
     testImplementation(libs.junit)
 }

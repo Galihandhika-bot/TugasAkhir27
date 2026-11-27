@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Events\BookingUpdated;
 use App\Events\TicketCheckedIn;
+use App\Events\TicketCheckedOut;
 use App\Models\Booking;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -190,6 +191,7 @@ class CheckInController extends Controller
             'duration_hours' => $booking->duration_hours,
             'status' => $booking->status,
             'payment_status' => $booking->transaction?->payment_status,
+            'ticket_id' => $ticket?->id,
             'checked_in_at' => optional($ticket?->checked_in_at)->toIso8601String(),
             'can_check_in' => $booking->transaction?->payment_status === 'paid'
                 && in_array($booking->status, ['pending', 'confirmed'], true)

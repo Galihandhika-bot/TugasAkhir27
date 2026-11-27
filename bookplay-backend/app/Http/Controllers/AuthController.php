@@ -71,16 +71,12 @@ class AuthController extends Controller
             return $this->otpError('otp_not_found', 'Kode OTP tidak ditemukan. Silakan kirim ulang kode.', 422);
         }
 
-        if ($user->status === 'active') {
+        if ($user->status === 'active' && $this->latestPendingCode($email) === null) {
             return $this->otpError('already_verified', 'Email sudah terverifikasi. Silakan masuk.', 422);
         }
 
-        $record = EmailVerificationCode::query()
-            ->where('email', $email)
-            ->where('purpose', 'register')
-            ->whereNull('consumed_at')
-            ->latest('id')
-            ->first();
+        // Kode bisa berasal dari registrasi atau dari verifikasi login Google.
+        $record = $this->latestPendingCode($email);
 
         if ($record === null) {
             return $this->otpError('otp_not_found', 'Kode OTP tidak ditemukan. Silakan kirim ulang kode.', 422);
@@ -112,10 +108,14 @@ class AuthController extends Controller
 
         DB::transaction(function () use ($record, $user): void {
             $record->update(['consumed_at' => now()]);
-            $user->update([
-                'status' => 'active',
-                'email_verified_at' => now(),
-            ]);
+
+            // Kode registrasi mengaktifkan akun; kode login Google hanya memverifikasi sesi.
+            if ($record->purpose === 'register' && $user->status !== 'active') {
+                $user->update([
+                    'status' => 'active',
+                    'email_verified_at' => now(),
+                ]);
+            }
         });
 
         return response()->json([
@@ -134,7 +134,18 @@ class AuthController extends Controller
         $email = Str::lower($validated['email']);
         $user = User::where('email', $email)->first();
 
-        if ($user === null || $user->status !== 'pending') {
+        // Menentukan jenis kode berdasarkan kode terakhir: registrasi atau login Google.
+        $latestAny = EmailVerificationCode::query()
+            ->where('email', $email)
+            ->latest('id')
+            ->first();
+        $purpose = $latestAny?->purpose ?? 'register';
+
+        $canSend = $user !== null && ($purpose === 'google_login'
+            ? $user->status === 'active'
+            : $user->status === 'pending');
+
+        if (! $canSend) {
             return response()->json([
                 'success' => true,
                 'message' => 'Jika email terdaftar, kode OTP baru telah dikirim.',
@@ -144,7 +155,7 @@ class AuthController extends Controller
 
         $latest = EmailVerificationCode::query()
             ->where('email', $email)
-            ->where('purpose', 'register')
+            ->where('purpose', $purpose)
             ->latest('id')
             ->first();
 
@@ -164,7 +175,7 @@ class AuthController extends Controller
         }
 
         try {
-            $code = $this->issueOtp($email, $request->ip());
+            $code = $this->issueOtp($email, $request->ip(), $purpose);
             $this->sendOtpMail($user, $code);
         } catch (\Throwable $e) {
             Log::error('Gagal mengirim ulang OTP.', ['email' => $email, 'error' => $e->getMessage()]);
@@ -248,7 +259,8 @@ class AuthController extends Controller
         $email = $payload['email'] ?? null;
         $googleSub = $payload['sub'] ?? null;
         $emailVerified = $payload['email_verified'] ?? false;
-        $name = $payload['name'] ?? ($email ? explode('@', $email)[0] : 'Google User');
+        // Nama dari akun Google; tidak lagi memakai potongan email sebagai nama.
+        $name = trim((string) ($payload['name'] ?? ''));
 
         if ($email === null || $googleSub === null) {
             return response()->json([
@@ -290,11 +302,15 @@ class AuthController extends Controller
                 }
                 $existingByEmail->update(['google_sub' => $googleSub]);
 
+                if ($existingByEmail->name === '' && $name !== '') {
+                    $existingByEmail->update(['name' => $name]);
+                }
+
                 return $existingByEmail;
             }
 
             return User::create([
-                'name' => $name,
+                'name' => $name !== '' ? $name : 'Player',
                 'email' => $email,
                 'google_sub' => $googleSub,
                 'password' => Hash::make(Str::random(32)),
@@ -304,10 +320,30 @@ class AuthController extends Controller
             ]);
         });
 
+        try {
+            $code = $this->issueOtp($user->email, $request->ip(), 'google_login');
+            $this->sendOtpMail($user, $code);
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim OTP login Google.', ['email' => $user->email, 'error' => $e->getMessage()]);
+            EmailVerificationCode::query()
+                ->where('email', $user->email)
+                ->where('purpose', 'google_login')
+                ->whereNull('consumed_at')
+                ->delete();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengirim kode OTP. Silakan coba lagi.',
+                'error' => 'otp_send_failed',
+            ], 502);
+        }
+
+        // Token baru diterbitkan setelah kode OTP diverifikasi (di /auth/verify-otp).
         return response()->json([
             'success' => true,
-            'message' => 'Login dengan Google berhasil.',
-            'data' => $this->authenticatedData($user),
+            'message' => 'Kode OTP telah dikirim ke email Anda.',
+            'requires_otp' => true,
+            'data' => $this->otpPayload($user->email),
         ]);
     }
 
@@ -318,7 +354,7 @@ class AuthController extends Controller
         return response()->json(['message' => 'Logged out.']);
     }
 
-    private function issueOtp(string $email, ?string $ipAddress): string
+    private function issueOtp(string $email, ?string $ipAddress, string $purpose = 'register'): string
     {
         $length = (int) config('otp.length');
         $ttlMinutes = (int) config('otp.ttl_minutes');
@@ -327,14 +363,14 @@ class AuthController extends Controller
 
         EmailVerificationCode::query()
             ->where('email', $email)
-            ->where('purpose', 'register')
+            ->where('purpose', $purpose)
             ->whereNull('consumed_at')
             ->update(['consumed_at' => now()]);
 
         EmailVerificationCode::create([
             'email' => $email,
             'code_hash' => Hash::make($code),
-            'purpose' => 'register',
+            'purpose' => $purpose,
             'attempts' => 0,
             'expires_at' => now()->addMinutes($ttlMinutes),
             'ip_address' => $ipAddress,
@@ -350,6 +386,19 @@ class AuthController extends Controller
             $code,
             (int) config('otp.ttl_minutes'),
         ));
+    }
+
+    /**
+     * Kode OTP terakhir yang belum dipakai, apa pun tujuannya
+     * (registrasi maupun verifikasi login Google).
+     */
+    private function latestPendingCode(string $email): ?EmailVerificationCode
+    {
+        return EmailVerificationCode::query()
+            ->where('email', $email)
+            ->whereNull('consumed_at')
+            ->latest('id')
+            ->first();
     }
 
     /**

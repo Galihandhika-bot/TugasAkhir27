@@ -1,8 +1,16 @@
 package com.example.ukomp.data.model
 
-data class ApiResponse<T>(val data: T?, val message: String? = null, val error: String? = null)
+data class ApiResponse<T>(val data: T?, val message: String? = null, val error: String? = null, val requires_otp: Boolean? = null, val retry_after: Int? = null)
 
 data class AuthResponse(val user: AuthUser? = null, val token: String? = null)
+
+data class GoogleLoginResponse(
+    val user: AuthUser? = null,
+    val token: String? = null,
+    val email: String? = null,
+    val expires_in: Int? = null,
+    val resend_cooldown: Int? = null
+)
 
 data class RegisterPendingResponse(
     val email: String? = null,

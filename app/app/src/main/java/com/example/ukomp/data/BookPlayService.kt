@@ -8,6 +8,7 @@ import com.example.ukomp.data.model.BookingResponse
 import com.example.ukomp.data.model.BookingsResponse
 import com.example.ukomp.data.model.BundlesResponse
 import com.example.ukomp.data.model.FnbCategoriesResponse
+import com.example.ukomp.data.model.GoogleLoginResponse
 import com.example.ukomp.data.model.LogoutResponse
 import com.example.ukomp.data.model.MidtransSnapResponse
 import com.example.ukomp.data.model.MidtransTransactionRequest
@@ -71,7 +72,7 @@ interface BookPlayService {
     @FormUrlEncoded
     fun googleLogin(
         @Field("id_token") idToken: String
-    ): Call<ApiResponse<AuthResponse>>
+    ): Call<ApiResponse<GoogleLoginResponse>>
 
     @POST("auth/logout")
     fun logout(

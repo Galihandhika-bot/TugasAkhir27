@@ -29,6 +29,8 @@
         'info' => '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
         'menu' => '<line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>',
         'chevron-right' => '<path d="m9 18 6-6-6-6"/>',
+        'flashlight' => '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+        'qr-code' => '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
         'bar-chart' => '<path d="M3 3v18h18"/><path d="M5 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4M13 21v-8a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8M21 21v-2a2 2 0 0 1-2-2h-2a2 2 0 0 1-2 2v2"/>',
         'ticket' => '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
         'credit-card' => '<rect width="20" height="13" x="2" y="7" rx="2" ry="2"/><line x1="12" x2="12" y1="7" y2="21"/>',

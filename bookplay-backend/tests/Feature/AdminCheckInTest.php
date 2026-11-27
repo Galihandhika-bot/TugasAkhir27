@@ -115,4 +115,35 @@ class AdminCheckInTest extends TestCase
             ->assertStatus(404)
             ->assertJsonPath('message', 'Booking tidak ditemukan.');
     }
+
+    public function test_check_in_page_renders_scanner_enhancements(): void
+    {
+        $admin = $this->admin();
+
+        $response = $this->actingAs($admin)->get(route('admin.check-in.index'));
+
+        $response->assertOk();
+        $response->assertSee('scanner-shell', false);
+        $response->assertSee('id="scan-frame"', false);
+        $response->assertSee('scan-line', false);
+        $response->assertSee('id="flash-toggle"', false);
+        $response->assertSee('vendor/html5-qrcode/html5-qrcode.min.js', false);
+        $response->assertSee('id="running-bookings-tbody"', false);
+        $response->assertSee('id="manual-form"', false);
+        $response->assertSee('Arahkan QR Code ke dalam kotak', false);
+
+        $this->assertSame(4, substr_count($response->getContent(), 'class="scan-corner scan-corner--'));
+    }
+
+    public function test_check_in_payload_exposes_ticket_id_for_running_list_updates(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $booking = $this->booking($user);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.bookings.check-in', $booking))
+            ->assertOk()
+            ->assertJsonPath('booking.ticket_id', $booking->ticket->id);
+    }
 }

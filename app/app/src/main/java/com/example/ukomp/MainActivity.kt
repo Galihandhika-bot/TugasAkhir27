@@ -9,18 +9,10 @@ import android.widget.Toast
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
-import android.view.HapticFeedbackConstants
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,7 +21,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,9 +28,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
-import com.google.zxing.Result
-import com.journeyapps.barcodescanner.BarcodeResult
-import com.journeyapps.barcodescanner.BarcodeView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +41,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import kotlin.math.min
-import android.graphics.Paint
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -68,7 +50,6 @@ import com.example.ukomp.data.model.*
 import com.example.ukomp.ui.theme.Coral
 import com.example.ukomp.ui.theme.ErrorRed
 import com.example.ukomp.ui.theme.Navy
-import com.example.ukomp.ui.theme.OverlayScrim
 import com.example.ukomp.ui.theme.SuccessGreen
 import com.example.ukomp.ui.theme.WarningAmber
 import com.example.ukomp.ui.theme.UkompTheme
@@ -98,13 +79,6 @@ import com.midtrans.sdk.uikit.external.UiKitApi
 import com.midtrans.sdk.uikit.internal.util.UiKitConstants
 
 enum class MenuCategory(val title: String) { FOOD("Makanan"), DRINK("Minuman"), SNACK("Snack") }
-
-enum class ScanStatus {
-    Scanning,
-    Detected,
-    Success,
-    Error
-}
 
 data class MenuItem(val id: Int, val name: String, val price: Int, val category: MenuCategory) {
     constructor(name: String, price: Int, category: MenuCategory) : this(0, name, price, category)
@@ -281,14 +255,16 @@ viewModelScope.launch {
         }.start()
     }
 
-    fun authenticate(email: String, password: String, register: Boolean, done: (Boolean, String) -> Unit) {
+    fun authenticate(email: String, password: String, nickname: String, register: Boolean, done: (Boolean, String) -> Unit) {
         val normalized = email.trim().lowercase(Locale.ROOT)
+        val cleanName = nickname.trim().replace(Regex("\\s+"), " ")
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalized).matches()) { done(false, "Masukkan alamat email yang valid."); return }
         if (password.length < 8) { done(false, "Kata sandi minimal 8 karakter."); return }
+        if (register && (cleanName.length < 2 || cleanName.length > 30)) { done(false, "Nama panggilan harus 2-30 karakter."); return }
         update { it.copy(loading = true, message = "") }
         apiCall({
             if (register) {
-                val pendingResult = repository.register(normalized, password, normalized.substringBefore("@").replaceFirstChar { it.uppercase() })
+                val pendingResult = repository.register(normalized, password, cleanName)
                 val pending = pendingResult.data as? RegisterPendingResponse ?: throw IllegalStateException(pendingResult.message ?: "Registrasi gagal.")
                 val pendingEmail = pending.email?.takeIf { it.isNotBlank() } ?: normalized
                 val resendCooldown = (pending.resend_cooldown ?: 60).toLong().coerceAtLeast(0L)
@@ -362,14 +338,27 @@ viewModelScope.launch {
             val result = kotlinx.coroutines.runBlocking { helper.signIn() }
             if (result.isFailure) throw IllegalStateException(result.exceptionOrNull()?.message ?: "Login Google gagal.")
             val idToken = result.getOrThrow()
-            val authResult = repository.googleLogin(idToken)
-            val auth = authResult.data as? AuthResponse ?: throw IllegalStateException(authResult.message ?: "Login Google gagal.")
-            val user = auth.user ?: throw IllegalStateException("Respons login Google tidak valid. Pastikan aplikasi sudah versi terbaru.")
-            val token = auth.token ?: throw IllegalStateException("Respons login Google tidak valid. Pastikan aplikasi sudah versi terbaru.")
+            val googleResult = repository.googleLogin(idToken)
+            val payload = googleResult.data
+
+            // Login Google kini wajib verifikasi kode OTP yang dikirim ke email.
+            if (googleResult.requires_otp == true || payload?.user == null) {
+                val pendingEmail = payload?.email?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException(googleResult.message ?: "Login Google gagal.")
+                val cooldown = (payload.resend_cooldown ?: 60).toLong().coerceAtLeast(0L)
+                mainHandler.post {
+                    update { it.copy(loading = false, pendingOtpEmail = pendingEmail, otpResendAvailableAt = System.currentTimeMillis() + cooldown * 1000L, message = "") }
+                    done(false, "")
+                }
+                return@apiCall
+            }
+
+            val user = payload?.user ?: throw IllegalStateException("Respons login Google tidak valid. Pastikan aplikasi sudah versi terbaru.")
+            val token = payload.token ?: throw IllegalStateException("Respons login Google tidak valid. Pastikan aplikasi sudah versi terbaru.")
             preferences.edit().putString("apiToken", token).putString("email", user.email).putString("name", user.name).putInt("userId", user.id).apply()
             kotlinx.coroutines.runBlocking { repository.cacheProfile(user) }
             mainHandler.post {
-                update { it.copy(loggedIn = true, email = user.email, name = user.name, token = token, userId = user.id, loading = false, message = "") }
+                update { it.copy(loggedIn = true, email = user.email, name = user.name, token = token, userId = user.id, loading = false, message = "", pendingOtpEmail = null) }
                 refreshServerData(); done(true, "")
             }
         }, { error -> mainHandler.post { update { it.copy(loading = false) }; done(false, error) } })
@@ -575,18 +564,23 @@ viewModelScope.launch {
 
     fun saveProfile(name: String) {
         val s = _state.value
+        val clean = name.trim().replace(Regex("\\s+"), " ")
+        if (clean.length < 2 || clean.length > 30) {
+            update { it.copy(message = "Nama panggilan harus 2-30 karakter.") }
+            return
+        }
         if (!networkMonitor.isOnline()) {
             apiCall({
-                kotlinx.coroutines.runBlocking { repository.enqueueProfileChange(s.userId, name.trim()) }
-                mainHandler.post { update { it.copy(name = name.trim(), isOnline = false, syncStatus = "offline", message = "Perubahan profil disimpan offline. Akan dikirim otomatis saat online.") } }
+                kotlinx.coroutines.runBlocking { repository.enqueueProfileChange(s.userId, clean) }
+                mainHandler.post { update { it.copy(name = clean, isOnline = false, syncStatus = "offline", message = "Perubahan profil disimpan offline. Akan dikirim otomatis saat online.") } }
             })
             return
         }
         apiCall({
-            val result = repository.updateProfile(s.token, name.trim())
+            val result = repository.updateProfile(s.token, clean)
             if (result.data == null) throw IllegalStateException(result.message ?: "Gagal memperbarui profil.")
             mainHandler.post {
-                preferences.edit().putString("name", name.trim()).apply()
+                preferences.edit().putString("name", clean).apply()
                 update { it.copy(name = result.data.name, message = "Profil berhasil diperbarui.") }
                 kotlinx.coroutines.runBlocking { repository.cacheProfile(result.data) }
             }
@@ -651,7 +645,7 @@ viewModelScope.launch {
             val req = MidtransTransactionRequest(
                 booking_id = bookingServerId,
                 payment_method = s.paymentChannel.ifBlank { "midtrans" },
-                customer_name = s.name.ifBlank { s.email.substringBefore("@") },
+                customer_name = s.name.trim().ifBlank { "Player" },
                 customer_email = s.email
             )
             val res = repository.createMidtransTransaction(s.token, req)
@@ -779,14 +773,13 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
     if (splash) Splash() else {
         val nav = rememberNavController()
         NavHost(nav, if (state.loggedIn) "beranda" else "akun") {
-            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, register, done -> vm.authenticate(email, password, register) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }) }
+            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, done -> vm.authenticate(email, password, nickname, register) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }) }
             composable("beranda") { Shell(nav, "beranda", state) { HomeScreen(nav, state) } }
             composable("booking") { Shell(nav, "booking", state) { BookingScreen(nav, vm, state) } }
             composable("paket") { Shell(nav, "paket", state) { BundleScreen(nav, vm, state) } }
             composable("makanan") { Shell(nav, "makanan", state) { FoodScreen(nav, vm, state) } }
             composable("transaksi") { Shell(nav, "transaksi", state) { TransactionsScreen(nav, vm, state) } }
             composable("tiket") { Shell(nav, "tiket", state) { TicketScreen(nav, vm, state) } }
-            composable("scan") { QrScannerScreen(nav, { code -> }) }
             composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state) { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } } } }
             composable("ringkasan") { SummaryScreen(nav, vm, state) }
             composable("bayar/{id}") { backStack -> PaymentScreen(nav, vm, state, backStack.arguments?.getString("id") ?: "") }
@@ -802,18 +795,19 @@ private fun Splash() = Box(Modifier.fillMaxSize().background(MaterialTheme.color
     }
 }
 
-@Composable private fun AuthScreen(state: UiState, onAuth: (String, String, Boolean, (String) -> Unit) -> Unit, onGoogleAuth: () -> Unit, onVerifyOtp: (String, (String) -> Unit) -> Unit, onResendOtp: ((String) -> Unit) -> Unit, onCancelOtp: () -> Unit) {
+@Composable private fun AuthScreen(state: UiState, onAuth: (String, String, String, Boolean, (String) -> Unit) -> Unit, onGoogleAuth: () -> Unit, onVerifyOtp: (String, (String) -> Unit) -> Unit, onResendOtp: ((String) -> Unit) -> Unit, onCancelOtp: () -> Unit) {
     val pendingEmail = state.pendingOtpEmail
     if (pendingEmail != null) { OtpVerificationScreen(pendingEmail, state.otpResendAvailableAt, state.loading, onVerifyOtp, onResendOtp, onCancelOtp); return }
-    var register by remember { mutableStateOf(false) }; var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showPassword by remember { mutableStateOf(false) }
+    var register by remember { mutableStateOf(false) }; var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }; var nickname by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showPassword by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
         Text("Selamat datang di", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold); Text("PlayBook", color = MaterialTheme.colorScheme.onSurface, fontSize = 42.sp, fontWeight = FontWeight.Black)
         Text(if (register) "Buat akun dan mulai pengalaman bermainmu." else "Sewa ruang bermain PlayStation favoritmu.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
+        if (register) { OutlinedTextField(nickname, { input -> nickname = input.take(30) }, label = { Text("Nama panggilan") }, singleLine = true, supportingText = { Text("Nama ini yang tampil di beranda.") }, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(12.dp)) }
         OutlinedTextField(email, { email = it }, label = { Text("alamat email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(password, { password = it }, label = { Text("Kata sandi") }, singleLine = true, visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { IconButton({ showPassword = !showPassword }) { Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Tampilkan kata sandi") } }, modifier = Modifier.fillMaxWidth())
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-        Button({ onAuth(email, password, register) { error = it } }, Modifier.fillMaxWidth().padding(top = 20.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text(if (register) "Daftar" else "Masuk") }
+        Button({ onAuth(email, password, nickname, register) { error = it } }, Modifier.fillMaxWidth().padding(top = 20.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text(if (register) "Daftar" else "Masuk") }
         TextButton({ register = !register; error = "" }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar") }
         Spacer(Modifier.height(16.dp))
         OutlinedButton({ onGoogleAuth() }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
@@ -885,7 +879,8 @@ private fun maskEmail(email: String): String {
 
 @Composable private fun HomeScreen(nav: NavHostController, state: UiState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Header("Hai, ${state.name.ifEmpty { state.email.substringBefore("@") }} 👋", "Siap bermain hari ini?")
+        val nickname = state.name.trim().ifBlank { "Player" }
+        Header("Hai, $nickname 👋", if (state.name.isBlank()) "Atur nama panggilan kamu di menu Profil" else "Siap bermain hari ini?")
         Card(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = MaterialTheme.shapes.extraLarge) {
             Column(Modifier.padding(22.dp)) { Text("PLAYBOOK", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold); Text("Waktu bermainmu,\nlebih seru dan nyaman.", color = MaterialTheme.colorScheme.onPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold); Button({ nav.navigate("booking") }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Booking ruangan  →") } }
         }
@@ -894,7 +889,6 @@ private fun maskEmail(email: String): String {
             ActionCard("Booking ruangan", Icons.Default.EventSeat, Modifier.weight(1f)) { nav.navigate("booking") }
             ActionCard("Paket bundling", Icons.Default.CardGiftcard, Modifier.weight(1f)) { nav.navigate("paket") }
             ActionCard("Pesan F&B", Icons.Default.Fastfood, Modifier.weight(1f)) { nav.navigate("makanan") }
-            ActionCard("Scan QR", Icons.Default.QrCodeScanner, Modifier.weight(1f)) { nav.navigate("scan") }
         }
         Text("Booking terakhir", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(24.dp, 24.dp, 20.dp, 12.dp))
         val latest = state.bookings.firstOrNull()
@@ -1552,407 +1546,6 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
     }
 }
 
-@Composable
-private fun QrScannerScreen(
-    nav: NavHostController,
-    onScanned: (String) -> Unit = { }
-) {
-    val context = LocalContext.current
-    val view = LocalView.current
-    val scope = rememberCoroutineScope()
-
-    var cameraPermissionGranted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        )
-    }
-    val cameraPermissionLauncher: ActivityResultLauncher<String> = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        cameraPermissionGranted = granted
-    }
-
-    var scanStatus by remember { mutableStateOf(ScanStatus.Scanning) }
-    var isProcessing by remember { mutableStateOf(false) }
-    var scannedCode by remember { mutableStateOf<String?>(null) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isTorchOn by remember { mutableStateOf(false) }
-    var lastProcessedCode by remember { mutableStateOf<String?>(null) }
-    var processLock by remember { mutableStateOf(false) }
-
-    val mainHandler = Handler(Looper.getMainLooper())
-
-    val barcodeView = remember { BarcodeView(context) }
-    var resultHandler by remember { mutableStateOf<((BarcodeResult) -> Unit)?>(null) }
-
-    val frameSize = 280.dp
-    val frameCornerLengthPx = 28f
-    val frameCornerThicknessPx = 4f
-
-    fun requestCameraPermission() {
-        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-    }
-
-    fun startScanner() {
-        if (!cameraPermissionGranted) {
-            requestCameraPermission()
-            return
-        }
-        val handler: (BarcodeResult) -> Unit = { result ->
-            mainHandler.post {
-                val code = result.text
-                if (processLock || code == null || code.isBlank()) return@post
-                if (lastProcessedCode == code) return@post
-
-                if (code.contains("BOOKPLAY:", ignoreCase = true)) {
-                    lastProcessedCode = code
-                    processLock = true
-                    scannedCode = code
-                    errorMessage = null
-                    scanStatus = ScanStatus.Detected
-                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                    scope.launch {
-                        delay(900)
-                        scanStatus = ScanStatus.Success
-                        onScanned(code)
-                        nav.popBackStack()
-                    }
-                } else {
-                    lastProcessedCode = code
-                    processLock = true
-                    scanStatus = ScanStatus.Error
-                    errorMessage = "QR Code tidak valid untuk check-in."
-                    scope.launch {
-                        delay(1500)
-                        scanStatus = ScanStatus.Scanning
-                        processLock = false
-                        lastProcessedCode = null
-                    }
-                }
-            }
-        }
-        resultHandler = handler
-        barcodeView.decodeContinuous(handler)
-    }
-
-    fun stopScanner() {
-        barcodeView.stopDecoding()
-    }
-
-    fun resetScanner() {
-        scanStatus = ScanStatus.Scanning
-        errorMessage = null
-        scannedCode = null
-        processLock = false
-        lastProcessedCode = null
-        mainHandler.postDelayed({ resultHandler?.let { barcodeView.decodeContinuous(it) } }, 300)
-    }
-
-    fun toggleTorch() {
-        try {
-            val target = if (isTorchOn) false else true
-            barcodeView.setTorch(target)
-            isTorchOn = target
-        } catch (e: Exception) {
-            isTorchOn = false
-            errorMessage = "Flash tidak tersedia pada perangkat ini."
-            scope.launch { delay(2000); errorMessage = null }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            stopScanner()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (cameraPermissionGranted) startScanner()
-    }
-
-    Box(Modifier.fillMaxSize()) {
-            AndroidView(
-                factory = { barcodeView },
-                modifier = Modifier.fillMaxSize()
-            )
-
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clickable(onClick = {})
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val screenWidth = size.width
-                    val screenHeight = size.height
-                    val frameSizePx = min(screenWidth, screenHeight) * 0.72f
-                    val frameLeft = (screenWidth - frameSizePx) / 2f
-                    val frameTop = (screenHeight - frameSizePx) / 2f
-                    val frameRight = frameLeft + frameSizePx
-                    val frameBottom = frameTop + frameSizePx
-
-                    val scrimColor = if (scanStatus == ScanStatus.Success) Color(0x8016A34A)
-                    else if (scanStatus == ScanStatus.Error) Color(0x80DC2626)
-                    else OverlayScrim
-
-                    drawRect(
-                        color = scrimColor,
-                        size = Size(screenWidth, frameTop),
-                        topLeft = Offset(0f, 0f)
-                    )
-                    drawRect(
-                        color = scrimColor,
-                        size = Size(screenWidth, screenHeight - frameBottom),
-                        topLeft = Offset(0f, frameBottom)
-                    )
-                    drawRect(
-                        color = scrimColor,
-                        size = Size(frameLeft, frameBottom - frameTop),
-                        topLeft = Offset(0f, frameTop)
-                    )
-                    drawRect(
-                        color = scrimColor,
-                        size = Size(screenWidth - frameRight, frameBottom - frameTop),
-                        topLeft = Offset(frameRight, frameTop)
-                    )
-                }
-            }
-
-            Box(
-                Modifier
-                    .fillMaxSize()
-            ) {
-                val frameColor = when (scanStatus) {
-                    ScanStatus.Success -> SuccessGreen
-                    ScanStatus.Error -> ErrorRed
-                    ScanStatus.Detected -> WarningAmber
-                    else -> SuccessGreen
-                }
-
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "Scan QR Tiket",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        IconButton(onClick = { nav.popBackStack() }) {
-                            Icon(Icons.Default.Close, "Tutup", tint = MaterialTheme.colorScheme.onBackground)
-                        }
-                    }
-
-                    Spacer(Modifier.height(24.dp))
-
-                    Box(
-                        Modifier
-                            .width(frameSize)
-                            .height(frameSize)
-                            .align(Alignment.CenterHorizontally)
-                            .background(Color.Transparent, RoundedCornerShape(12.dp))
-                    ) {
-                        Canvas(
-                            modifier = Modifier.fillMaxSize(),
-                            onDraw = {
-                                val cornerL = frameCornerLengthPx
-                                val cornerT = frameCornerThicknessPx
-                                val strokeWidth = cornerT
-
-                                val topLeft = Offset(0f, 0f)
-                                val topRight = Offset(size.width - strokeWidth, 0f)
-                                val bottomLeft = Offset(0f, size.height - strokeWidth)
-                                val bottomRight = Offset(size.width - strokeWidth, size.height - strokeWidth)
-
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(0f, cornerL),
-                                    end = Offset(0f, 0f),
-                                    strokeWidth = strokeWidth
-                                )
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(0f, 0f),
-                                    end = Offset(cornerL, 0f),
-                                    strokeWidth = strokeWidth
-                                )
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(size.width - cornerL, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = strokeWidth
-                                )
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(size.width, 0f),
-                                    end = Offset(size.width, cornerL),
-                                    strokeWidth = strokeWidth
-                                )
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(0f, size.height - cornerL),
-                                    end = Offset(0f, size.height),
-                                    strokeWidth = strokeWidth
-                                )
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(0f, size.height),
-                                    end = Offset(cornerL, size.height),
-                                    strokeWidth = strokeWidth
-                                )
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(size.width - cornerL, size.height),
-                                    end = Offset(size.width, size.height),
-                                    strokeWidth = strokeWidth
-                                )
-                                drawLine(
-                                    color = frameColor,
-                                    start = Offset(size.width, size.height - cornerL),
-                                    end = Offset(size.width, size.height),
-                                    strokeWidth = strokeWidth
-                                )
-
-                                val lineY = size.height * 0.5f
-                                drawLine(
-                                    color = frameColor.copy(alpha = 0.9f),
-                                    start = Offset(6f, lineY),
-                                    end = Offset(size.width - 6f, lineY),
-                                    strokeWidth = 3f
-                                )
-                                drawCircle(
-                                    color = frameColor.copy(alpha = 0.9f),
-                                    center = Offset(size.width - 6f, lineY),
-                                    radius = 4f
-                                )
-                            }
-                        )
-                    }
-
-                    Spacer(Modifier.height(20.dp))
-
-                    when (scanStatus) {
-                        ScanStatus.Scanning -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Default.QrCodeScanner,
-                                    contentDescription = "Scanner",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "Arahkan kamera ke QR Code",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    "Posisikan QR di dalam kotak pemindaian",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                )
-                            }
-                        }
-                        ScanStatus.Detected -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Default.RemoveRedEye,
-                                    contentDescription = "Terdeteksi",
-                                    tint = WarningAmber,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "QR Code terdeteksi, memproses…",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = WarningAmber,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                        ScanStatus.Success -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = "Berhasil",
-                                    tint = SuccessGreen,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "QR Code berhasil dipindai",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = SuccessGreen,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                scannedCode?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                        ScanStatus.Error -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Default.Error,
-                                    contentDescription = "Error",
-                                    tint = ErrorRed,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    errorMessage ?: "Gagal memindai QR Code",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = ErrorRed,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    "Coba lagi atau geser ulang QR Code",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    if (scanStatus == ScanStatus.Error) {
-                        Button(
-                            onClick = { resetScanner() },
-                            colors = ButtonDefaults.buttonColors(containerColor = ErrorRed)
-                        ) {
-                            Text("Coba Lagi", color = Color.White)
-                        }
-                    }
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val torchLabel = if (isTorchOn) "Matikan flash" else "Nyalakan flash"
-                        IconButton(onClick = { toggleTorch() }) {
-                            Icon(
-                                imageVector = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashOff,
-                                contentDescription = torchLabel,
-                                tint = if (isTorchOn) WarningAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-    }
-}
 private fun facilityIcon(icon: String?): ImageVector = when (icon?.trim()?.lowercase(Locale.ROOT)) {
     "wifi", "wi-fi", "internet" -> Icons.Default.Wifi
     "tv", "monitor", "screen" -> Icons.Default.Tv
@@ -1973,7 +1566,16 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
 
 @Composable private fun ProfileScreen(vm: BookPlayViewModel, state: UiState, logout: () -> Unit) {
     var name by remember(state.name) { mutableStateOf(state.name) }
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) { Header("Profil pengguna"); Text("Informasi akun", fontWeight = FontWeight.Bold, fontSize = 20.sp); OutlinedTextField(name, { name = it }, label = { Text("Nama") }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)); OutlinedTextField(state.email, {}, label = { Text("Email") }, enabled = false, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)); Button({ vm.saveProfile(name) }, Modifier.fillMaxWidth().padding(top = 20.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Simpan profil") }; OutlinedButton(logout, Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Keluar") } }
+    val clean = name.trim()
+    val valid = clean.length in 2..30
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
+        Header("Profil pengguna")
+        Text("Informasi akun", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        OutlinedTextField(name, { input -> name = input.take(30) }, label = { Text("Nama panggilan") }, singleLine = true, isError = name.isNotEmpty() && !valid, supportingText = { Text(if (name.isNotEmpty() && !valid) "Nama panggilan harus 2-30 karakter." else "Nama ini yang tampil di beranda, bukan email.") }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+        OutlinedTextField(state.email, {}, label = { Text("Email") }, enabled = false, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        Button({ vm.saveProfile(clean) }, Modifier.fillMaxWidth().padding(top = 20.dp), enabled = valid && !state.loading, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Simpan profil") }
+        OutlinedButton(logout, Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Keluar") }
+    }
 }
 
 @Composable private fun SectionTitle(s: String, color: Color = MaterialTheme.colorScheme.onBackground) = Text(s, color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(20.dp, 14.dp, 20.dp, 8.dp))
