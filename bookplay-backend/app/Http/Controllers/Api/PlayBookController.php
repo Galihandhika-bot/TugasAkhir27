@@ -28,13 +28,26 @@ class PlayBookController extends Controller
 {
     public function rooms(): JsonResponse
     {
-        return response()->json(['data' => Room::query()
-            ->with('category')
+        $rooms = Room::query()
+            ->with(['category', 'photos'])
             ->where('status', 'Available')
             ->where('is_closed', false)
             ->where('quantity', '>', 0)
             ->orderByRaw("CASE type WHEN 'REGULAR' THEN 1 WHEN 'DELUXE' THEN 2 WHEN 'VVIP' THEN 3 ELSE 4 END")
-            ->paginate(50)]);
+            ->paginate(50);
+
+        $rooms->getCollection()->transform(fn (Room $room) => $this->roomPayload($room));
+
+        return response()->json(['data' => $rooms]);
+    }
+
+    /** Room JSON plus its photo gallery, used by the Android room detail screen. */
+    private function roomPayload(Room $room): array
+    {
+        return array_merge($room->toArray(), [
+            'photos' => $room->photosForApi(),
+            'cover_url' => $room->coverUrl(),
+        ]);
     }
 
     public function availableRooms(Request $request): JsonResponse
@@ -91,7 +104,7 @@ class PlayBookController extends Controller
             ->pluck('total', 'room_id');
 
         $rooms = Room::query()
-            ->with('category')
+            ->with(['category', 'photos'])
             ->where('status', 'Available')
             ->where('is_closed', false)
             ->withCount(['bookings as active_bookings_count' => function ($query) use ($validated, $startTime, $endTime): void {
@@ -113,7 +126,7 @@ class PlayBookController extends Controller
             ->values();
 
         return response()->json([
-            'data' => $rooms,
+            'data' => $rooms->map(fn (Room $room) => $this->roomPayload($room))->values(),
             'meta' => [
                 'booking_date' => $validated['booking_date'],
                 'start_time' => $startTime,
@@ -160,7 +173,10 @@ class PlayBookController extends Controller
 
     public function bundles(): JsonResponse
     {
-        return response()->json(['data' => Bundle::query()->with('category')->where('is_active', true)->get()]);
+        return response()->json(['data' => Bundle::query()
+            ->with(['category', 'fnbItems'])
+            ->where('is_active', true)
+            ->get()]);
     }
 
     public function operatingHours(): JsonResponse
@@ -182,9 +198,22 @@ class PlayBookController extends Controller
     public function bookings(Request $request): JsonResponse
     {
         $bookings = $request->user()->bookings()
-            ->with(['room', 'bundle', 'items', 'transaction', 'ticket'])
+            ->with(['room.photos', 'bundle', 'items', 'transaction', 'ticket'])
             ->latest()
             ->paginate(20);
+
+        $bookings->getCollection()->transform(function (Booking $booking): array {
+            $data = $booking->toArray();
+
+            if ($booking->room !== null) {
+                $data['room'] = array_merge($booking->room->toArray(), [
+                    'photos' => $booking->room->photosForApi(),
+                    'cover_url' => $booking->room->coverUrl(),
+                ]);
+            }
+
+            return $data;
+        });
 
         return response()->json(['data' => $bookings]);
     }
@@ -239,11 +268,12 @@ class PlayBookController extends Controller
     public function storeBooking(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'room_id' => ['required', 'integer', 'exists:rooms,id'],
+            // Mode paket (bundle tanpa room_id) menentukan room, jam, dan durasi sendiri.
+            'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
             'booking_date' => ['required', 'date_format:Y-m-d'],
-            'start_time' => ['required', 'date_format:H:i'],
-            'end_time' => ['required', 'date_format:H:i'],
-            'duration_hours' => ['required', 'integer', 'min:1', 'max:24'],
+            'start_time' => ['nullable', 'date_format:H:i'],
+            'end_time' => ['nullable', 'date_format:H:i'],
+            'duration_hours' => ['nullable', 'integer', 'min:1', 'max:24'],
             'payment_method' => ['required', 'string', 'max:50'],
             'bundle_id' => ['nullable', 'integer', 'exists:bundles,id'],
             'items' => ['array'],
@@ -251,25 +281,101 @@ class PlayBookController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
         ]);
 
+        $packageMode = empty($validated['room_id']) && !empty($validated['bundle_id']);
+
+        if (! $packageMode && (empty($validated['room_id']) || empty($validated['start_time']) || empty($validated['end_time']) || empty($validated['duration_hours']))) {
+            throw ValidationException::withMessages([
+                'room_id' => 'Pilih ruangan, jam mulai, dan durasi terlebih dahulu.',
+            ]);
+        }
+
+        if ($packageMode) {
+            $package = Bundle::query()->where('is_active', true)->findOrFail($validated['bundle_id']);
+            $operating = OperatingHour::query()
+                ->where('day_of_week', Carbon::createFromFormat('Y-m-d', $validated['booking_date'])->dayOfWeek)
+                ->first();
+
+            if ($operating === null || ! $operating->is_open) {
+                throw ValidationException::withMessages(['booking_date' => 'Tempat tutup pada tanggal yang dipilih.']);
+            }
+
+            $openTime = substr((string) $operating->open_time, 0, 5);
+            $closeTime = substr((string) $operating->close_time, 0, 5);
+            $packageDuration = max(1, (int) ($package->duration_hours ?: 2));
+            // Customer memilih jam mulai setelah memilih tanggal; kalau tidak dikirim,
+            // paket dimulai saat tempat buka.
+            $packageStart = Carbon::createFromFormat('H:i', $validated['start_time'] ?? $openTime);
+            $packageEnd = $packageStart->copy()->addHours($packageDuration);
+
+            $crossesMidnight = $packageEnd->format('H:i') <= $packageStart->format('H:i');
+            if ($crossesMidnight || $packageStart->format('H:i') < $openTime || $packageEnd->format('H:i') > $closeTime) {
+                throw ValidationException::withMessages([
+                    'start_time' => "Jam main paket harus di antara {$openTime} dan {$closeTime} (durasi {$packageDuration} jam).",
+                ]);
+            }
+
+            $validated['duration_hours'] = $packageDuration;
+            $validated['start_time'] = $packageStart->format('H:i');
+            $validated['end_time'] = $packageEnd->format('H:i');
+
+            $candidateRooms = Room::query()
+                ->where('type', $package->room_type)
+                ->where('status', 'Available')
+                ->where('is_closed', false)
+                ->orderBy('id')
+                ->get();
+
+            $selectedRoom = null;
+            foreach ($candidateRooms as $candidate) {
+                $booked = Booking::query()
+                    ->where('room_id', $candidate->id)
+                    ->where('booking_date', $validated['booking_date'])
+                    ->whereNotIn('status', ['cancelled', 'completed'])
+                    ->where('start_time', '<', $validated['end_time'])
+                    ->where('end_time', '>', $validated['start_time'])
+                    ->count();
+                $running = Ticket::query()
+                    ->join('bookings', 'bookings.id', '=', 'tickets.booking_id')
+                    ->where('bookings.room_id', $candidate->id)
+                    ->whereNotNull('tickets.checked_in_at')
+                    ->whereNull('tickets.checked_out_at')
+                    ->whereNotIn('bookings.status', ['cancelled', 'completed'])
+                    ->count();
+
+                if ($candidate->quantity > 0 && ($booked + $running) < $candidate->quantity) {
+                    $selectedRoom = $candidate;
+                    break;
+                }
+            }
+
+            if ($selectedRoom === null) {
+                throw ValidationException::withMessages([
+                    'bundle_id' => 'Semua ruangan untuk paket ini sudah dipesan pada jadwal tersebut.',
+                ]);
+            }
+
+            $validated['room_id'] = $selectedRoom->id;
+        }
+
         $start = Carbon::createFromFormat('H:i', $validated['start_time']);
         $end = Carbon::createFromFormat('H:i', $validated['end_time']);
         if ($end->lessThanOrEqualTo($start)) {
             throw ValidationException::withMessages([
-                'end_time' => 'Bookings cannot cross midnight; end time must be after start time.',
+                'end_time' => 'Booking tidak boleh melewati tengah malam; jam selesai harus setelah jam mulai.',
             ]);
         }
         $durationMinutes = $start->diffInMinutes($end);
         if ($durationMinutes % 60 !== 0 || intdiv($durationMinutes, 60) !== $validated['duration_hours']) {
             throw ValidationException::withMessages([
-                'duration_hours' => 'Duration must match the selected start and end times.',
+                'duration_hours' => 'Durasi harus sesuai dengan jam mulai dan jam selesai yang dipilih.',
             ]);
         }
         $bookingDate = Carbon::createFromFormat('Y-m-d', $validated['booking_date']);
         if ($bookingDate->isPast() && !$bookingDate->isToday()) {
-            throw ValidationException::withMessages(['booking_date' => 'The booking date cannot be in the past.']);
+            throw ValidationException::withMessages(['booking_date' => 'Tanggal booking tidak boleh di masa lalu.']);
         }
         if ($bookingDate->isToday() && $start->isPast()) {
-            throw ValidationException::withMessages(['start_time' => 'The selected start time has already passed.']);
+            throw ValidationException::withMessages(['start_time' => 'Jam mulai yang dipilih sudah lewat.']);
         }
         $maxDate = Carbon::today()->addDays(7);
         if ($bookingDate->gt($maxDate)) {
@@ -281,21 +387,21 @@ class PlayBookController extends Controller
             return $replayed;
         }
 
-        $booking = DB::transaction(function () use ($validated, $request): Booking {
+        $booking = DB::transaction(function () use ($validated, $request, $packageMode): Booking {
             $room = Room::query()->lockForUpdate()->findOrFail($validated['room_id']);
             if ($room->is_closed || $room->status !== 'Available') {
-                throw ValidationException::withMessages(['room_id' => 'Room is not available.']);
+                throw ValidationException::withMessages(['room_id' => 'Ruangan tidak tersedia.']);
             }
             $operatingHour = OperatingHour::query()
                 ->where('day_of_week', Carbon::createFromFormat('Y-m-d', $validated['booking_date'])->dayOfWeek)
                 ->first();
             if ($operatingHour === null || !$operatingHour->is_open) {
-                throw ValidationException::withMessages(['booking_date' => 'The venue is closed on the selected date.']);
+                throw ValidationException::withMessages(['booking_date' => 'Tempat tutup pada tanggal yang dipilih.']);
             }
             $openTime = substr((string) $operatingHour->open_time, 0, 5);
             $closeTime = substr((string) $operatingHour->close_time, 0, 5);
             if ($validated['start_time'] < $openTime || $validated['end_time'] > $closeTime) {
-                throw ValidationException::withMessages(['booking_date' => 'The selected time is outside operating hours.']);
+                throw ValidationException::withMessages(['booking_date' => 'Jam yang dipilih di luar jam operasional.']);
             }
 
             $activeBookings = Booking::query()
@@ -313,15 +419,15 @@ class PlayBookController extends Controller
                 ->whereNotIn('bookings.status', ['cancelled', 'completed'])
                 ->count();
             if ($room->quantity <= 0) {
-                throw ValidationException::withMessages(['room_id' => 'Room stock is empty.']);
+                throw ValidationException::withMessages(['room_id' => 'Stok ruangan habis.']);
             }
             if (($activeBookings + $runningCount) >= $room->quantity) {
-                throw ValidationException::withMessages(['room_id' => 'All room units are already booked or currently running.']);
+                throw ValidationException::withMessages(['room_id' => 'Semua unit ruangan sudah dibooking atau sedang dipakai.']);
             }
 
             $bundle = !empty($validated['bundle_id']) ? Bundle::findOrFail($validated['bundle_id']) : null;
             if ($bundle && (!$bundle->is_active || $bundle->room_type !== $room->type)) {
-                throw ValidationException::withMessages(['bundle_id' => 'The selected bundle is not available for this room.']);
+                throw ValidationException::withMessages(['bundle_id' => 'Paket yang dipilih tidak tersedia untuk ruangan ini.']);
             }
             $items = collect($validated['items'] ?? [])->map(function (array $item) {
                 $fnbItem = \App\Models\FnbItem::query()
@@ -337,7 +443,8 @@ class PlayBookController extends Controller
                 return $fnbItem->setAttribute('requested_quantity', $item['quantity']);
             });
             $fnbSubtotal = $items->sum(fn ($item) => $item->price * $item->requested_quantity);
-            $roomTotal = $room->price_per_hour * $validated['duration_hours'];
+            // Paket sudah termasuk room, jadi mode paket tidak menagih sewa room lagi.
+            $roomTotal = $packageMode ? 0 : $room->price_per_hour * $validated['duration_hours'];
             $bundlePrice = $bundle?->price ?? 0;
             $booking = $request->user()->bookings()->create([
                 'booking_code' => 'BK-'.strtoupper(Str::random(10)),
@@ -382,7 +489,7 @@ class PlayBookController extends Controller
             \Log::warning('Booking broadcast skipped: '.$e->getMessage());
         }
 
-        $payload = ['data' => $booking];
+        $payload = $this->bookingPayload($booking);
         $this->rememberIdempotent($request, 'bookings.store', $idempotencyKey, $payload, 201);
 
         return response()->json($payload, 201);
@@ -400,7 +507,7 @@ class PlayBookController extends Controller
         DB::transaction(function () use ($booking): void {
             $locked = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             if (!in_array($locked->status, ['pending', 'confirmed'], true)) {
-                throw ValidationException::withMessages(['booking' => 'This booking cannot be cancelled.']);
+                throw ValidationException::withMessages(['booking' => 'Booking ini tidak bisa dibatalkan.']);
             }
             $locked->update(['status' => 'cancelled']);
 
@@ -409,7 +516,7 @@ class PlayBookController extends Controller
             }
         });
 
-        $payload = ['data' => $booking->fresh()->load(['room', 'bundle', 'items', 'transaction', 'ticket'])];
+        $payload = $this->bookingPayload($booking->fresh());
         $this->rememberIdempotent($request, 'bookings.cancel', $idempotencyKey, $payload, 200);
 
         try {
@@ -434,10 +541,10 @@ class PlayBookController extends Controller
         $booking = DB::transaction(function () use ($request, $booking, $validated): Booking {
             $locked = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             if (!in_array($locked->status, ['pending', 'confirmed'], true)) {
-                throw ValidationException::withMessages(['booking' => 'This booking cannot be rescheduled.']);
+                throw ValidationException::withMessages(['booking' => 'Booking ini tidak bisa dijadwalkan ulang.']);
             }
             if ($locked->transaction?->payment_status === 'refunded') {
-                throw ValidationException::withMessages(['booking' => 'This booking cannot be rescheduled because the payment has been refunded.']);
+                throw ValidationException::withMessages(['booking' => 'Booking tidak bisa dijadwalkan ulang karena pembayaran sudah dikembalikan.']);
             }
 
             $oldStartAt = Carbon::createFromFormat(
@@ -453,12 +560,12 @@ class PlayBookController extends Controller
 
             $startAt = Carbon::createFromFormat('Y-m-d H:i', $validated['booking_date'].' '.$validated['start_time']);
             if ($startAt->lessThanOrEqualTo($now)) {
-                throw ValidationException::withMessages(['booking_date' => 'The new booking time cannot be in the past.']);
+                throw ValidationException::withMessages(['booking_date' => 'Jadwal baru tidak boleh di masa lalu.']);
             }
 
             $endAt = $startAt->copy()->addHours($locked->duration_hours);
             if ($endAt->toDateString() !== $startAt->toDateString()) {
-                throw ValidationException::withMessages(['start_time' => 'Bookings cannot cross midnight.']);
+                throw ValidationException::withMessages(['start_time' => 'Booking tidak boleh melewati tengah malam.']);
             }
             $endTime = $endAt->format('H:i');
 
@@ -466,17 +573,17 @@ class PlayBookController extends Controller
                 ->where('day_of_week', $startAt->dayOfWeek)
                 ->first();
             if ($operatingHour === null || !$operatingHour->is_open) {
-                throw ValidationException::withMessages(['booking_date' => 'The venue is closed on the selected date.']);
+                throw ValidationException::withMessages(['booking_date' => 'Tempat tutup pada tanggal yang dipilih.']);
             }
             $openTime = substr((string) $operatingHour->open_time, 0, 5);
             $closeTime = substr((string) $operatingHour->close_time, 0, 5);
             if ($validated['start_time'] < $openTime || $endTime > $closeTime) {
-                throw ValidationException::withMessages(['booking_date' => 'The selected time is outside operating hours.']);
+                throw ValidationException::withMessages(['booking_date' => 'Jam yang dipilih di luar jam operasional.']);
             }
 
             $room = Room::query()->lockForUpdate()->findOrFail($locked->room_id);
             if ($room->is_closed || $room->status !== 'Available') {
-                throw ValidationException::withMessages(['room_id' => 'Room is not available.']);
+                throw ValidationException::withMessages(['room_id' => 'Ruangan tidak tersedia.']);
             }
 
             $activeBookings = Booking::query()
@@ -488,7 +595,7 @@ class PlayBookController extends Controller
                 ->where('end_time', '>', $validated['start_time'])
                 ->count();
             if ($activeBookings >= $room->quantity) {
-                throw ValidationException::withMessages(['room_id' => 'All room units are already booked for the selected time.']);
+                throw ValidationException::withMessages(['room_id' => 'Semua unit ruangan sudah dibooking pada jam tersebut.']);
             }
 
             BookingReschedule::query()->create([
@@ -512,7 +619,7 @@ class PlayBookController extends Controller
         });
 
         $booking->load(['room', 'bundle', 'items', 'transaction', 'ticket']);
-        $payload = ['data' => $booking];
+        $payload = $this->bookingPayload($booking);
         $this->rememberIdempotent($request, 'bookings.reschedule', $idempotencyKey, $payload, 200);
 
         try {
@@ -522,6 +629,26 @@ class PlayBookController extends Controller
         }
 
         return response()->json($payload);
+    }
+
+    /**
+     * One serialization path for booking responses and idempotent replays, so a retried
+     * request returns byte-identical JSON. Also exposes room photos for the mobile cards.
+     */
+    private function bookingPayload(Booking $booking): array
+    {
+        $booking->loadMissing(['user', 'room.photos', 'bundle', 'items', 'transaction', 'ticket']);
+
+        $data = $booking->toArray();
+
+        if ($booking->room !== null) {
+            $data['room'] = array_merge($booking->room->toArray(), [
+                'photos' => $booking->room->photosForApi(),
+                'cover_url' => $booking->room->coverUrl(),
+            ]);
+        }
+
+        return ['data' => $data];
     }
 
     private function replayIdempotent(Request $request, string $endpoint, ?string $key): ?JsonResponse

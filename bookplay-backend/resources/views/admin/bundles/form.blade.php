@@ -1,5 +1,5 @@
 @extends('layouts.admin')
-@section('title', $bundle->exists ? 'Edit bundle' : 'Add bundle')
+@section('title', $bundle->exists ? 'Edit bundling' : 'Tambah bundling')
 @section('content')
 @php
     $selectedCategory = old('room_category_id', $bundle->room_category_id ?: \App\Models\RoomCategory::query()->where('name', $bundle->room_type)->value('id'));
@@ -54,68 +54,84 @@
     }
 @endphp
 
-<div class="mb-6">
-    <p class="text-sm text-text-muted">{{ $bundle->exists ? 'Update bundle details' : 'Create a room package' }}</p>
-    <h2 class="text-2xl font-bold sm:text-3xl">{{ $bundle->exists ? 'Edit bundle' : 'Add bundle' }}</h2>
-</div>
+<x-page-header
+    :title="$bundle->exists ? 'Edit bundling' : 'Tambah bundling'"
+    subtitle="Gabungkan sewa room dengan item F&B dalam satu harga paket."
+    :breadcrumb="['Bundling' => route('admin.bundles.index'), $bundle->exists ? $bundle->name : 'Baru' => null]"
+    :back="route('admin.bundles.index')"
+/>
 
 @if ($categories->isEmpty())
-    <div class="mb-4 rounded-lg border border-warning/30 bg-warning-light p-4 text-sm text-warning">
-        No room categories yet. Create a category first before adding a bundle.
-        <a class="ml-1 font-semibold text-primary underline" href="{{ route('admin.room-categories.create') }}">Add room category</a>
+    <div class="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-warning/25 bg-warning-light px-4 py-3 text-sm text-warning">
+        <x-icon name="alert" class="size-4" />
+        <span>Belum ada kategori room.</span>
+        <a class="font-semibold underline" href="{{ route('admin.room-categories.create') }}">Tambah kategori room</a>
     </div>
 @endif
 
-<form method="post" action="{{ $bundle->exists ? route('admin.bundles.update', $bundle) : route('admin.bundles.store') }}" class="max-w-4xl space-y-5 rounded-xl border border-border bg-surface p-6 shadow-sm" id="bundle-form">
+<form method="post" action="{{ $bundle->exists ? route('admin.bundles.update', $bundle) : route('admin.bundles.store') }}" id="bundle-form" class="pb-24">
     @csrf
     @if ($bundle->exists) @method('PUT') @endif
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div class="space-y-1 sm:col-span-2">
-            <label for="bundle-name" class="block text-sm font-medium text-text-primary">Name</label>
-            <input id="bundle-name" name="name" value="{{ old('name', $bundle->name) }}" placeholder="e.g. Paket Seru PlayStation" required class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-        </div>
+    <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <x-card title="Informasi paket" subtitle="Nama dan deskripsi tampil di aplikasi.">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <x-field name="name" label="Nama paket" required hint="Contoh: Paket Seru PlayStation.">
+                        <input id="bundle-name" name="name" value="{{ old('name', $bundle->name) }}" required
+                               class="w-full rounded-md border bg-surface px-3 py-2.5 text-sm placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-primary/15 {{ $errors->has('name') ? 'border-error' : 'border-border-strong focus:border-primary' }}">
+                    </x-field>
+                </div>
 
-        <div class="space-y-1 sm:col-span-2">
-            <label for="bundle-description" class="block text-sm font-medium text-text-primary">Description</label>
-            <textarea id="bundle-description" name="included_description" rows="3" placeholder="Deskripsi paket dan fasilitas yang didapatkan..." required class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">{{ old('included_description', $bundle->included_description) }}</textarea>
-        </div>
+                <div class="sm:col-span-2">
+                    <x-field name="included_description" label="Deskripsi paket" required hint="Sebutkan isi paket secara singkat.">
+                        <textarea id="bundle-description" name="included_description" rows="3" required
+                                  class="w-full rounded-md border bg-surface px-3 py-2.5 text-sm placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-primary/15 {{ $errors->has('included_description') ? 'border-error' : 'border-border-strong focus:border-primary' }}">{{ old('included_description', $bundle->included_description) }}</textarea>
+                    </x-field>
+                </div>
 
-        <div class="space-y-1">
-            <label for="bundle-price" class="block text-sm font-medium text-text-primary">Price (Rp)</label>
-            <input id="bundle-price" name="price" type="number" min="0" value="{{ old('price', $bundle->price) }}" placeholder="e.g. 100000" required class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-        </div>
+                <x-field name="price" label="Harga paket" required hint="Total harga yang dibayar pelanggan.">
+                    <div class="relative">
+                        <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-text-muted">Rp</span>
+                        <input id="bundle-price" name="price" type="number" min="0" step="500" value="{{ old('price', $bundle->price) }}" required
+                               class="tnum w-full rounded-md border bg-surface py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/15 {{ $errors->has('price') ? 'border-error' : 'border-border-strong focus:border-primary' }}">
+                    </div>
+                </x-field>
 
-        <div class="space-y-1">
-            <label for="bundle-room-category" class="block text-sm font-medium text-text-primary">Room category</label>
-            <select id="bundle-room-category" name="room_category_id" required class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-                <option value="">-- Select category --</option>
-                @foreach ($categories as $category)
-                    <option value="{{ $category->id }}" @selected((string) $selectedCategory === (string) $category->id)>{{ $category->name }}@unless($category->is_active) (Inactive) @endunless</option>
-                @endforeach
-            </select>
-            <p class="text-xs text-text-muted">The category name is saved as the room type and is used to match rooms.</p>
-        </div>
+                <x-field name="duration_hours" label="Durasi" required hint="1–24 jam.">
+                    <div class="relative">
+                        <input id="bundle-duration" name="duration_hours" type="number" min="1" max="24" value="{{ old('duration_hours', $bundle->duration_hours) }}" required
+                               class="tnum w-full rounded-md border bg-surface py-2.5 pl-3 pr-14 text-sm focus:outline-none focus:ring-2 focus:ring-primary/15 {{ $errors->has('duration_hours') ? 'border-error' : 'border-border-strong focus:border-primary' }}">
+                        <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-text-muted">jam</span>
+                    </div>
+                </x-field>
+            </div>
+        </x-card>
 
-        <div class="space-y-1">
-            <label for="bundle-duration" class="block text-sm font-medium text-text-primary">Duration (hours)</label>
-            <input id="bundle-duration" name="duration_hours" type="number" min="1" max="24" value="{{ old('duration_hours', $bundle->duration_hours) }}" placeholder="e.g. 2" required class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-        </div>
+        <x-card title="Tipe room & status">
+            <x-field name="room_category_id" label="Kategori room" required hint="Nama kategori dipakai untuk mencocokkan room.">
+                <select id="bundle-room-category" name="room_category_id" required
+                        class="w-full rounded-md border bg-surface px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/15 {{ $errors->has('room_category_id') ? 'border-error' : 'border-border-strong focus:border-primary' }}">
+                    <option value="">Pilih kategori</option>
+                    @foreach ($categories as $category)
+                        <option value="{{ $category->id }}" @selected((string) $selectedCategory === (string) $category->id)>{{ $category->name }}@unless($category->is_active) (nonaktif) @endunless</option>
+                    @endforeach
+                </select>
+            </x-field>
 
-        <div class="flex items-center pt-6">
-            <label class="inline-flex items-center gap-2 text-sm font-medium cursor-pointer">
-                <input name="is_active" type="checkbox" value="1" @checked(old('is_active', $bundle->is_active ?? true)) class="size-4 rounded border-border text-primary focus:ring-primary">
-                Bundle Aktif
+            <label class="mt-4 flex cursor-pointer items-start gap-2.5 rounded-md border border-border-subtle bg-surface-sunken/50 p-3">
+                <input name="is_active" type="checkbox" value="1" @checked(old('is_active', $bundle->is_active ?? true)) class="mt-0.5 size-4 rounded border-border-strong text-primary focus:ring-primary/30">
+                <span>
+                    <span class="block text-sm font-medium text-text-primary">Aktif</span>
+                    <span class="mt-0.5 block text-xs text-text-muted">Paket nonaktif tidak tampil di aplikasi.</span>
+                </span>
             </label>
-        </div>
+        </x-card>
     </div>
 
-    <!-- F&B Selection Component -->
-    <div class="pt-6 border-t border-border">
-        <div>
-            <h3 class="text-lg font-bold text-text-primary">Komponen F&B Bundle</h3>
-            <p class="text-xs text-text-muted mt-0.5">Pilih kategori menu untuk menambahkan item makanan, minuman, dan snack ke dalam bundle ini.</p>
-        </div>
+    <div class="mt-5 rounded-lg border border-border-subtle bg-surface p-5 shadow-sm">
+        <h3 class="text-sm font-semibold text-text-primary">Komponen F&B</h3>
+        <p class="mt-0.5 text-xs text-text-muted">Pilih item makanan, minuman, dan snack yang termasuk dalam paket.</p>
 
         <!-- Category Selection Cards -->
         <div class="bundle-fnb-categories">
@@ -224,13 +240,17 @@
         </div>
     </div>
 
-    <!-- Submit buttons -->
-    <div class="flex items-center gap-3 border-t border-border pt-5">
-        <x-app-button type="submit">
-            <x-icon name="save" class="size-4" />
-            Save Bundle
-        </x-app-button>
-        <x-app-button href="{{ route('admin.bundles.index') }}" variant="secondary">Cancel</x-app-button>
+    <div class="sticky bottom-0 z-10 mt-5 -mx-4 border-t border-border-subtle bg-surface/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div class="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3">
+            <p class="text-xs text-text-muted">Item F&B yang dipilih menentukan isi paket.</p>
+            <div class="flex items-center gap-2">
+                <x-app-button href="{{ route('admin.bundles.index') }}" variant="secondary">Batal</x-app-button>
+                <x-app-button type="submit">
+                    <x-icon name="save" class="size-4" />
+                    Simpan bundling
+                </x-app-button>
+            </div>
+        </div>
     </div>
 </form>
 

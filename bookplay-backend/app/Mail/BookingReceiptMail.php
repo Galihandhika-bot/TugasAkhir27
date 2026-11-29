@@ -26,8 +26,9 @@ class BookingReceiptMail extends Mailable
             'transaction' => $this->booking->transaction,
         ])->setPaper('a4');
 
-        return $this->subject('Invoice Booking '.$this->booking->booking_code)
+        return $this->subject('Invoice '.$this->booking->booking_code.' · PlayBook')
             ->view('emails.booking-receipt', ['booking' => $this->booking])
+            ->text('emails.booking-receipt-text', ['booking' => $this->booking])
             ->attachData(
                 $pdf->output(),
                 'Invoice-'.$this->booking->booking_code.'.pdf',

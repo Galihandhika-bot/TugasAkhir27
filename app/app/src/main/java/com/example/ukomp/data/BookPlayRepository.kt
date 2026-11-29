@@ -31,6 +31,7 @@ import com.example.ukomp.data.model.MidtransPaymentResult
 import com.example.ukomp.data.model.OperatingHoursResponse
 import com.example.ukomp.data.model.ProfileUpdateRequest
 import com.example.ukomp.data.model.RegisterPendingResponse
+import com.example.ukomp.data.model.ResetPasswordResponse
 import com.example.ukomp.data.model.RescheduleBookingRequest
 import com.example.ukomp.data.model.RoomCategoriesDetailResponse
 import com.example.ukomp.data.model.RoomCategoryDetail
@@ -121,7 +122,10 @@ class BookPlayRepository(private val context: Context) {
 
     suspend fun syncRemoteBookings(userId: Int, bookings: List<com.example.ukomp.data.model.BookingResponseItem>) = database.withTransaction {
         if (bookings.isEmpty() && dao.bookingCount(userId) > 0) return@withTransaction
-        val bookingEntities = bookings.map { b -> BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at) }
+        val bookingEntities = bookings.map { b ->
+            val lines = b.items.orEmpty().map { com.example.ukomp.data.model.BookingItemLine(it.item_name, it.quantity, it.subtotal) }
+            BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at, itemsJson = com.google.gson.Gson().toJson(lines))
+        }
         val transactions = bookings.mapNotNull { b -> b.transaction?.let { TransactionEntity(userId, it.id, b.id, it.payment_status, it.payment_method, it.amount, it.paid_at, it.midtrans_transaction_id, null, it.snap_token, it.midtrans_redirect_url) } }
         val tickets = bookings.mapNotNull { b -> b.ticket?.let { TicketEntity(userId, it.id, b.id, it.status, it.checked_in_at, it.checked_out_at) } }
         dao.putBookings(bookingEntities); if (bookingEntities.isNotEmpty()) dao.deleteBookingsNotIn(userId, bookingEntities.map { it.id })
@@ -132,7 +136,10 @@ class BookPlayRepository(private val context: Context) {
     suspend fun cacheOperatingHours(hours: List<OperatingHourEntity>) = database.withTransaction { if (hours.isNotEmpty() || dao.operatingHourCount() == 0) { dao.clearOperatingHours(); dao.putOperatingHours(hours) } }
 
     suspend fun applyRemoteBookings(userId: Int, bookings: List<com.example.ukomp.data.model.BookingResponseItem>) = database.withTransaction {
-        val bookingEntities = bookings.map { b -> BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at) }
+        val bookingEntities = bookings.map { b ->
+            val lines = b.items.orEmpty().map { com.example.ukomp.data.model.BookingItemLine(it.item_name, it.quantity, it.subtotal) }
+            BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at, itemsJson = com.google.gson.Gson().toJson(lines))
+        }
         val transactions = bookings.mapNotNull { b -> b.transaction?.let { TransactionEntity(userId, it.id, b.id, it.payment_status, it.payment_method, it.amount, it.paid_at, it.midtrans_transaction_id, null, it.snap_token, it.midtrans_redirect_url) } }
         val tickets = bookings.mapNotNull { b -> b.ticket?.let { TicketEntity(userId, it.id, b.id, it.status, it.checked_in_at, it.checked_out_at) } }
         if (bookingEntities.isNotEmpty() || dao.bookingCount(userId) == 0) { dao.putBookings(bookingEntities); if (bookingEntities.isEmpty()) dao.clearBookings(userId) else dao.deleteBookingsNotIn(userId, bookingEntities.map { it.id }) }
@@ -182,6 +189,10 @@ class BookPlayRepository(private val context: Context) {
     fun verifyOtp(email: String, code: String): ApiResponse<AuthResponse> = response(apiService.verifyOtp(email, code), "Verifikasi gagal.")
 
     fun resendOtp(email: String): ApiResponse<RegisterPendingResponse> = response(apiService.resendOtp(email), "Gagal mengirim ulang kode.")
+
+    fun forgotPassword(email: String): ApiResponse<RegisterPendingResponse> = response(apiService.forgotPassword(email), "Gagal mengirim kode atur ulang.")
+
+    fun resetPassword(email: String, code: String, password: String): ApiResponse<ResetPasswordResponse> = response(apiService.resetPassword(email, code, password), "Gagal mengubah kata sandi.")
 
     fun login(email: String, password: String): ApiResponse<AuthResponse> = response(apiService.login(email, password), "Login gagal.")
 

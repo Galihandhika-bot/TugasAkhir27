@@ -20,7 +20,7 @@ class BundleController extends Controller
         Gate::authorize('viewAny', Bundle::class);
 
         return view('admin.bundles.index', [
-            'bundles' => Bundle::with('category')->withCount('bookings')->latest()->paginate(15),
+            'bundles' => Bundle::with(['category', 'fnbItems'])->withCount('bookings')->latest()->paginate(15),
         ]);
     }
 
@@ -42,7 +42,7 @@ class BundleController extends Controller
         $bundle = Bundle::create($this->withCategory($request->validated()) + ['is_active' => $request->boolean('is_active')]);
         $this->syncFnbItems($bundle, $request->validated('fnb_items') ?? []);
 
-        return redirect()->route('admin.bundles.index')->with('success', 'Bundle created.');
+        return redirect()->route('admin.bundles.index')->with('success', 'Bundling dibuat.');
     }
 
     public function edit(Bundle $bundle): View
@@ -63,7 +63,7 @@ class BundleController extends Controller
         $bundle->update($this->withCategory($request->validated()) + ['is_active' => $request->boolean('is_active')]);
         $this->syncFnbItems($bundle, $request->validated('fnb_items') ?? []);
 
-        return redirect()->route('admin.bundles.index')->with('success', 'Bundle updated.');
+        return redirect()->route('admin.bundles.index')->with('success', 'Bundling diperbarui.');
     }
 
     public function destroy(Bundle $bundle): RedirectResponse

@@ -1,145 +1,198 @@
 @extends('layouts.admin')
 @section('title', 'Transaksi')
+@section('breadcrumb_eyebrow', 'Operasional · Transaksi')
+
 @section('content')
-<div class="mb-6">
-    <p class="text-sm text-text-muted">Rekonsiliasi pembayaran dan verifikasi transaksi</p>
-    <h2 class="text-2xl font-bold sm:text-3xl">Transaksi</h2>
-</div>
+    @php
+        $hasFilter = request()->hasAny(['search', 'payment_status', 'payment_method', 'start_date', 'end_date']);
+        $tone = fn (?string $status) => match ($status) {
+            'paid' => 'success',
+            'pending' => 'warning',
+            'failed', 'expired' => 'danger',
+            'refunded' => 'info',
+            default => 'neutral',
+        };
+        $labels = ['pending' => 'Belum dibayar', 'paid' => 'Lunas', 'failed' => 'Gagal', 'refunded' => 'Dikembalikan', 'expired' => 'Kedaluwarsa'];
+    @endphp
 
-@if ($mismatchCount > 0)
-    <div class="mb-4 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error" role="alert">
-        <p class="font-semibold">{{ $mismatchCount }} transaksi memiliki selisih nominal antara transaksi dan booking.</p>
-    </div>
-@endif
+    <x-page-header
+        title="Transaksi"
+        subtitle="Rekonsiliasi pembayaran Midtrans dan pembayaran tunai di tempat."
+        :breadcrumb="['Operasional' => null, 'Transaksi' => null]"
+    >
+        <x-slot:actions>
+            <x-app-button href="{{ route('admin.reports.index') }}" variant="secondary" size="sm">
+                <x-icon name="bar-chart" class="size-4" />
+                Laporan
+            </x-app-button>
+        </x-slot:actions>
+    </x-page-header>
 
-<form method="get" class="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
-    <div class="min-w-[200px] flex-1">
-        <label for="filter-search" class="mb-1 block text-xs font-medium uppercase text-text-muted">Cari</label>
-        <input id="filter-search" name="search" value="{{ request('search') }}" placeholder="Kode booking atau nama pelanggan" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-    </div>
-    <div class="min-w-[180px] flex-1">
-        <label for="filter-payment-status" class="mb-1 block text-xs font-medium uppercase text-text-muted">Status pembayaran</label>
-        <select id="filter-payment-status" name="payment_status" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-            <option value="">Semua</option>
-            @foreach (['pending', 'paid', 'failed', 'refunded', 'expired'] as $s)
-                <option value="{{ $s }}" @selected(request('payment_status') === $s)>{{ ucfirst($s) }}</option>
-            @endforeach
-        </select>
-    </div>
-    <div class="min-w-[180px] flex-1">
-        <label for="filter-payment-method" class="mb-1 block text-xs font-medium uppercase text-text-muted">Metode</label>
-        <select id="filter-payment-method" name="payment_method" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-            <option value="">Semua metode</option>
-            <option value="cash_at_counter" @selected(request('payment_method') === 'cash_at_counter')">Cash di tempat</option>
-            <option value="midtrans" @selected(request('payment_method') === 'midtrans')">Midtrans</option>
-        </select>
-    </div>
-    <div class="min-w-[180px] flex-1">
-        <label for="filter-start" class="mb-1 block text-xs font-medium uppercase text-text-muted">Tanggal bayar awal</label>
-        <input id="filter-start" type="date" name="start_date" value="{{ request('start_date') }}" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-    </div>
-    <div class="min-w-[180px] flex-1">
-        <label for="filter-end" class="mb-1 block text-xs font-medium uppercase text-text-muted">Tanggal bayar akhir</label>
-        <input id="filter-end" type="date" name="end_date" value="{{ request('end_date') }}" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-    </div>
-    <x-app-button type="submit">
-        <x-icon name="filter" class="size-4" />
-        Filter
-    </x-app-button>
-    @if (request()->hasAny(['search', 'payment_status', 'payment_method', 'start_date', 'end_date']))
-        <x-app-button href="{{ route('admin.transactions.index') }}" variant="ghost">Reset</x-app-button>
+    @if ($mismatchCount > 0)
+        <div class="mb-4 flex items-start gap-2 rounded-md border border-error/25 bg-error-light px-4 py-3 text-sm text-error" role="alert">
+            <x-icon name="alert" class="mt-0.5 size-4 shrink-0" />
+            <p>
+                <span class="font-semibold">{{ $mismatchCount }} transaksi</span> memiliki selisih nominal antara transaksi dan booking.
+                Periksa baris yang ditandai sebelum menutup laporan harian.
+            </p>
+        </div>
     @endif
-</form>
 
-<div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
-    <table class="w-full min-w-[900px] text-left text-sm">
-        <thead class="bg-surface-variant text-xs uppercase text-text-muted">
-            <tr>
-                <th class="p-3">Kode booking</th>
-                <th class="p-3">Pelanggan</th>
-                <th class="p-3">Ruangan</th>
-                <th class="p-3">Tanggal booking</th>
-                <th class="p-3 text-right">Jumlah booking</th>
-                <th class="p-3 text-right">Jumlah transaksi</th>
-                <th class="p-3">Metode</th>
-                <th class="p-3">Status</th>
-                <th class="p-3">Tanggal bayar</th>
-                <th class="p-3 text-right">Aksi</th>
-            </tr>
-        </thead>
-        <tbody id="transactions-table-body">
-            @forelse ($transactions as $transaction)
-                <?php $mismatch = $transaction->amount !== ($transaction->booking->total_amount ?? 0); ?>
-                <tr id="transaction-{{ $transaction->booking->booking_code }}" class="border-t border-border transition-colors hover:bg-surface-variant {{ $mismatch ? 'border-l-4 border-error' : '' }}">
-                    <td class="p-3 font-medium">{{ $transaction->booking->booking_code }}</td>
-                    <td class="p-3">
-                        {{ $transaction->booking->user?->name ?? '-' }}<br>
-                        <span class="text-xs text-text-muted">{{ $transaction->booking->user?->email ?? '-' }}</span>
-                    </td>
-                    <td class="p-3">{{ $transaction->booking->room?->name ?? '-' }}</td>
-                    <td class="p-3">{{ $transaction->booking->booking_date?->format('Y-m-d') }}</td>
-                    <td class="p-3 text-right">Rp{{ number_format($transaction->booking->total_amount, 0, ',', '.') }}</td>
-                    <td class="p-3 text-right font-medium {{ $mismatch ? 'text-error' : '' }}">Rp{{ number_format($transaction->amount, 0, ',', '.') }}</td>
-                    <td class="p-3">{{ ucfirst($transaction->payment_method) }}</td>
-                    <td class="p-3">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-medium
-                            {{ $transaction->payment_status === 'paid' ? 'bg-success/10 text-success' : ($transaction->payment_status === 'pending' ? 'bg-warning/10 text-warning' : 'bg-error/10 text-error') }}">
-                            {{ ucfirst($transaction->payment_status) }}
-                        </span>
-                    </td>
-                    <td class="p-3">{{ $transaction->paid_at?->format('Y-m-d H:i') ?? '-' }}</td>
-                    <td class="p-3 text-right">
-                        <x-app-button href="{{ route('admin.transactions.show', $transaction) }}" variant="secondary" size="sm">
-                            <x-icon name="eye" class="size-4" />
-                            Detail
-                        </x-app-button>
-                        @if ($transaction->payment_status === 'pending')
-                            <form method="post" action="{{ route('admin.transactions.status', $transaction) }}" class="inline" onsubmit="return confirm('Tandai sebagai lunas?')">
-                                @csrf
-                                @method('PATCH')
-                                <input name="payment_status" value="paid">
-                                <input name="payment_method" value="{{ $transaction->payment_method }}">
-                                <x-app-button type="submit" variant="success" size="sm" class="ml-1">
-                                    <x-icon name="check" class="size-4" />
-                                    Lunas
-                                </x-app-button>
-                            </form>
-                        @endif
-                    </td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="10" class="p-3 text-center text-text-muted">Tidak ada transaksi yang cocok.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
-    <div class="border-t border-border p-4">{{ $transactions->links() }}</div>
-</div>
+    <form method="get" class="mb-4 flex flex-wrap items-end gap-2">
+        <div class="min-w-[220px] flex-1">
+            <label for="filter-search" class="mb-1.5 block text-xs font-medium text-text-secondary">Cari</label>
+            <div class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-tertiary" />
+                <input id="filter-search" name="search" value="{{ request('search') }}" placeholder="Kode booking atau nama pelanggan"
+                       class="w-full rounded-md border border-border-strong bg-surface py-2 pl-9 pr-3 text-sm placeholder:text-text-tertiary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+            </div>
+        </div>
 
-<script>
-    if (window.BookPlayEcho) {
-        window.BookPlayEcho.private('channel.admin.transactions')
-            .listen('.transaction.updated', (event) => {
-                const rowId = 'transaction-' + event.booking_code;
-                const row = document.getElementById(rowId);
-                if (row) {
-                    const statusCell = row.querySelector('td:nth-child(8)');
-                    if (statusCell) {
-                        statusCell.innerHTML = `
-                            <span class="rounded-full px-2.5 py-1 text-xs font-medium
-                                ${event.payment_status === 'paid' ? 'bg-success/10 text-success' : (event.payment_status === 'pending' ? 'bg-warning/10 text-warning' : 'bg-error/10 text-error')}">
-                                ${event.payment_status.charAt(0).toUpperCase() + event.payment_status.slice(1)}
-                            </span>
-                        `;
-                    }
-                }
-                window.PlayBookToast?.show('Transaksi ${event.booking_code} diupdate: ${event.payment_status}', 'info');
-            });
-        window.BookPlayEcho.private('channel.admin.bookings')
-            .listen('.booking.created', () => {
-                window.location.reload();
-            });
-    }
-</script>
+        <div class="w-40">
+            <label for="filter-payment-status" class="mb-1.5 block text-xs font-medium text-text-secondary">Status</label>
+            <select id="filter-payment-status" name="payment_status" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                <option value="">Semua</option>
+                @foreach ($labels as $value => $label)
+                    <option value="{{ $value }}" @selected(request('payment_status') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div class="w-40">
+            <label for="filter-payment-method" class="mb-1.5 block text-xs font-medium text-text-secondary">Metode</label>
+            <select id="filter-payment-method" name="payment_method" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                <option value="">Semua</option>
+                <option value="cash_at_counter" @selected(request('payment_method') === 'cash_at_counter')>Tunai di tempat</option>
+                <option value="midtrans" @selected(request('payment_method') === 'midtrans')>Midtrans</option>
+            </select>
+        </div>
+
+        <div class="w-40">
+            <label for="filter-start" class="mb-1.5 block text-xs font-medium text-text-secondary">Dari tanggal</label>
+            <input id="filter-start" type="date" name="start_date" value="{{ request('start_date') }}"
+                   class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+        </div>
+
+        <div class="w-40">
+            <label for="filter-end" class="mb-1.5 block text-xs font-medium text-text-secondary">Sampai</label>
+            <input id="filter-end" type="date" name="end_date" value="{{ request('end_date') }}"
+                   class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+        </div>
+
+        <x-app-button type="submit" variant="secondary">
+            <x-icon name="filter" class="size-4" />
+            Terapkan
+        </x-app-button>
+
+        @if ($hasFilter)
+            <x-app-button href="{{ route('admin.transactions.index') }}" variant="ghost">Reset</x-app-button>
+        @endif
+    </form>
+
+    <x-card :padding="false">
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[980px] text-left text-sm">
+                <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
+                    <tr>
+                        <th class="px-5 py-2.5 font-medium">Booking</th>
+                        <th class="px-3 py-2.5 font-medium">Pelanggan</th>
+                        <th class="px-3 py-2.5 font-medium">Room</th>
+                        <th class="px-3 py-2.5 text-right font-medium">Nilai booking</th>
+                        <th class="px-3 py-2.5 text-right font-medium">Dibayar</th>
+                        <th class="px-3 py-2.5 font-medium">Metode</th>
+                        <th class="px-3 py-2.5 font-medium">Status</th>
+                        <th class="px-3 py-2.5 font-medium">Tanggal bayar</th>
+                        <th class="px-5 py-2.5 text-right font-medium">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="transactions-table-body" class="divide-y divide-border-subtle">
+                    @forelse ($transactions as $transaction)
+                        @php
+                            $mismatch = $transaction->amount !== ($transaction->booking->total_amount ?? 0);
+                        @endphp
+                        <tr id="transaction-{{ $transaction->booking->booking_code }}"
+                            class="transition-colors duration-150 hover:bg-surface-sunken/60 {{ $mismatch ? 'bg-error-light/40' : '' }}">
+                            <td class="px-5 py-3">
+                                <a href="{{ route('admin.transactions.show', $transaction) }}" class="font-medium text-text-primary hover:text-secondary hover:underline">
+                                    {{ $transaction->booking->booking_code }}
+                                </a>
+                                <p class="tnum text-xs text-text-muted">{{ $transaction->booking->booking_date?->format('d M Y') ?? '—' }}</p>
+                            </td>
+                            <td class="max-w-[180px] px-3 py-3">
+                                <p class="truncate text-text-primary">{{ $transaction->booking->user?->name ?? '—' }}</p>
+                                <p class="truncate text-xs text-text-muted">{{ $transaction->booking->user?->email ?? '—' }}</p>
+                            </td>
+                            <td class="px-3 py-3 text-text-secondary">{{ $transaction->booking->room?->name ?? '—' }}</td>
+                            <td class="tnum whitespace-nowrap px-3 py-3 text-right text-text-secondary">Rp{{ number_format($transaction->booking->total_amount, 0, ',', '.') }}</td>
+                            <td class="tnum whitespace-nowrap px-3 py-3 text-right font-medium {{ $mismatch ? 'text-error' : 'text-text-primary' }}">
+                                Rp{{ number_format($transaction->amount, 0, ',', '.') }}
+                                @if ($mismatch)
+                                    <span class="block text-[11px] font-normal">selisih Rp{{ number_format(abs($transaction->amount - $transaction->booking->total_amount), 0, ',', '.') }}</span>
+                                @endif
+                            </td>
+                            <td class="px-3 py-3 text-text-secondary">{{ $transaction->payment_method === 'cash_at_counter' ? 'Tunai' : ucfirst($transaction->payment_method) }}</td>
+                            <td class="px-3 py-3">
+                                <x-badge :variant="$tone($transaction->payment_status)">{{ $labels[$transaction->payment_status] ?? $transaction->payment_status }}</x-badge>
+                            </td>
+                            <td class="tnum whitespace-nowrap px-3 py-3 text-text-secondary">{{ $transaction->paid_at?->format('d M Y, H:i') ?? '—' }}</td>
+                            <td class="px-5 py-3">
+                                <div class="flex items-center justify-end gap-1">
+                                    @if ($transaction->payment_status === 'pending')
+                                        <form method="post" action="{{ route('admin.transactions.status', $transaction) }}" onsubmit="return confirm('Tandai transaksi {{ $transaction->booking->booking_code }} sebagai lunas?')">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="payment_status" value="paid">
+                                            <input type="hidden" name="payment_method" value="{{ $transaction->payment_method }}">
+                                            <button type="submit" class="rounded-md border border-success/30 bg-success-light px-2 py-1 text-xs font-medium text-success transition-colors hover:bg-success hover:text-white">
+                                                Tandai lunas
+                                            </button>
+                                        </form>
+                                    @endif
+                                    <x-app-button href="{{ route('admin.transactions.show', $transaction) }}" variant="ghost" size="sm">
+                                        <x-icon name="eye" class="size-4" />
+                                        Detail
+                                    </x-app-button>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-5 py-10">
+                                <x-empty-state
+                                    icon="wallet"
+                                    title="{{ $hasFilter ? 'Tidak ada transaksi yang cocok' : 'Belum ada transaksi' }}"
+                                    description="{{ $hasFilter ? 'Ubah rentang tanggal atau status pembayaran.' : 'Transaksi muncul setelah pelanggan menyelesaikan pembayaran.' }}"
+                                >
+                                    <x-slot:action>
+                                        @if ($hasFilter)
+                                            <x-app-button href="{{ route('admin.transactions.index') }}" variant="secondary" size="sm">Reset filter</x-app-button>
+                                        @endif
+                                    </x-slot:action>
+                                </x-empty-state>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if ($transactions->hasPages())
+            <div class="border-t border-border-subtle px-5 py-3">{{ $transactions->links() }}</div>
+        @endif
+    </x-card>
+
+    @push('scripts')
+    <script>
+        if (window.BookPlayEcho) {
+            window.BookPlayEcho.private('channel.admin.transactions')
+                .listen('.transaction.updated', (event) => {
+                    window.PlayBookToast?.show('Transaksi ' + event.booking_code + ' diperbarui: ' + event.payment_status, 'info');
+                    window.location.reload();
+                });
+
+            window.BookPlayEcho.private('channel.admin.bookings')
+                .listen('.booking.created', () => window.location.reload());
+        }
+    </script>
+    @endpush
 @endsection

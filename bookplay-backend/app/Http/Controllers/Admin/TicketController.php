@@ -7,6 +7,7 @@ use App\Events\TicketCheckedOut;
 use App\Models\Ticket;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,7 +21,7 @@ class TicketController extends Controller
         Gate::authorize('viewAny', Ticket::class);
 
         $tickets = Ticket::query()
-            ->with(['booking.user', 'booking.room', 'booking.transaction'])
+            ->with(['booking.user', 'booking.room', 'booking.transaction', 'booking.bundle'])
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = (string) $request->string('search');
                 $query->where(function ($q) use ($search): void {
@@ -42,6 +43,16 @@ class TicketController extends Controller
                     $query->whereNull('checked_in_at');
                 }
             })
+            // Default: hanya tiket yang belum check-in, agar tiket yang sudah
+            // discan tidak muncul lagi dan tidak terpakai dua kali.
+            ->when(! $request->filled('checked_in'), function ($query) use ($request): void {
+                match ((string) $request->string('stage', 'ready')) {
+                    'all' => null,
+                    'playing' => $query->whereNotNull('checked_in_at')->whereNull('checked_out_at'),
+                    'done' => $query->whereNotNull('checked_out_at'),
+                    default => $query->whereNull('checked_in_at'),
+                };
+            })
             ->when($request->filled('booking_date'), fn ($q) => $q->whereHas('booking', function ($bq) use ($request): void {
                 $bq->whereDate('booking_date', $request->string('booking_date'));
             }))
@@ -62,25 +73,30 @@ class TicketController extends Controller
         return view('admin.tickets.show', compact('ticket'));
     }
 
-    public function checkOut(Ticket $ticket): JsonResponse
+    /**
+     * Check-out dipanggil dari form biasa di halaman check-in maupun dari fetch/AJAX.
+     * Form biasa harus diarahkan balik; hanya pemanggil JSON yang menerima JSON.
+     */
+    public function checkOut(Request $request, Ticket $ticket): JsonResponse|RedirectResponse
     {
         Gate::authorize('update', $ticket);
 
-        DB::transaction(function () use ($ticket): void {
+        $wantsJson = $request->isJson() || $request->ajax();
+        $error = null;
+
+        DB::transaction(function () use ($ticket, &$error): void {
             $locked = Ticket::query()->lockForUpdate()->findOrFail($ticket->id);
 
             if ($locked->checked_in_at === null) {
-                throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
-                    'success' => false,
-                    'message' => 'Tiket belum check-in.',
-                ], 422));
+                $error = 'Tiket belum check-in.';
+
+                return;
             }
 
             if ($locked->checked_out_at !== null) {
-                throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
-                    'success' => false,
-                    'message' => 'Tiket sudah check-out.',
-                ], 422));
+                $error = 'Tiket sudah check-out.';
+
+                return;
             }
 
             $booking = $locked->booking;
@@ -89,11 +105,21 @@ class TicketController extends Controller
             $locked->update(['checked_out_at' => $endAt]);
         });
 
+        $bookingCode = $ticket->booking?->booking_code;
+
+        if ($error !== null) {
+            if ($wantsJson) {
+                return response()->json(['success' => false, 'message' => $error], 422);
+            }
+
+            return back()->with('error', $error);
+        }
+
         $ticket->refresh();
 
         Log::info('Ticket checked out by admin', [
             'ticket_id' => $ticket->id,
-            'booking_code' => $ticket->booking->booking_code,
+            'booking_code' => $bookingCode,
             'admin_id' => auth()->id(),
         ]);
 
@@ -103,10 +129,16 @@ class TicketController extends Controller
             \Log::warning('Ticket check-out broadcast skipped: '.$e->getMessage());
         }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Check-out berhasil.',
-            'checked_out_at' => $ticket->checked_out_at?->toIso8601String(),
-        ]);
+        if ($wantsJson) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Check-out berhasil.',
+                'checked_out_at' => $ticket->checked_out_at?->toIso8601String(),
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.check-in.index')
+            ->with('success', 'Check-out berhasil untuk '.($bookingCode ?? 'tiket ini').'. Ruangan siap dipakai booking berikutnya.');
     }
 }

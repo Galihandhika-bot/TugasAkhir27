@@ -44,7 +44,7 @@ class RoomCategoryController extends Controller
 
         RoomCategory::create($request->validated() + ['is_active' => $request->boolean('is_active')]);
 
-        return redirect()->route('admin.room-categories.index')->with('success', 'Room category created.');
+        return redirect()->route('admin.room-categories.index')->with('success', 'Kategori room dibuat.');
     }
 
     public function show(RoomCategory $roomCategory): View
@@ -52,8 +52,9 @@ class RoomCategoryController extends Controller
         Gate::authorize('view', $roomCategory);
 
         $facilities = $roomCategory->facilities()->orderBy('sort_order')->get();
+        $rooms = $roomCategory->rooms()->with('photos')->orderBy('name')->get();
 
-        return view('admin.room-categories.detail', compact('roomCategory', 'facilities'));
+        return view('admin.room-categories.detail', compact('roomCategory', 'facilities', 'rooms'));
     }
 
     public function edit(RoomCategory $roomCategory): View
@@ -69,7 +70,7 @@ class RoomCategoryController extends Controller
 
         $roomCategory->update($request->validated() + ['is_active' => $request->boolean('is_active')]);
 
-        return redirect()->route('admin.room-categories.index')->with('success', 'Room category updated.');
+        return redirect()->route('admin.room-categories.index')->with('success', 'Kategori room diperbarui.');
     }
 
     public function destroy(RoomCategory $roomCategory): RedirectResponse

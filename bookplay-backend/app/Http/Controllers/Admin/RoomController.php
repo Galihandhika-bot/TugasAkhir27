@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateRoomRequest;
 use App\Http\Requests\Admin\RoomIndexRequest;
 use App\Models\Room;
 use App\Models\RoomCategory;
+use App\Services\RoomPhotoUploader;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -15,10 +16,13 @@ use Illuminate\View\View;
 
 class RoomController extends Controller
 {
+    public function __construct(private readonly RoomPhotoUploader $photoUploader)
+    {
+    }
     public function index(RoomIndexRequest $request): View
     {
         Gate::authorize('viewAny', Room::class);
-        $rooms = Room::query()->with('category')->withCount('bookings')
+        $rooms = Room::query()->with(['category', 'photos'])->withCount('bookings')
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = (string) $request->string('search');
                 $query->where(function ($query) use ($search): void {
@@ -45,14 +49,32 @@ class RoomController extends Controller
     {
         Gate::authorize('create', Room::class);
 
+        $maxFiles = (int) config('room_photos.max_per_room', 8);
+        $maxKb = (int) config('room_photos.max_kilobytes', 4096);
+        $request->validate([
+            'photos' => ['nullable', 'array', 'max:'.$maxFiles],
+            'photos.*' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxKb],
+        ]);
+
         $room = Room::create($this->withCategory($request->validated()) + ['is_closed' => $request->boolean('is_closed')]);
 
-        return redirect()->route('admin.rooms.index')->with('success', "Room {$room->name} created.");
+        $files = $request->file('photos', []);
+        if (! empty($files)) {
+            $result = $this->photoUploader->store($room, $files);
+
+            return redirect()->route('admin.rooms.edit', $room)
+                ->with('success', $result['error'] ?? "Room {$room->name} dibuat dengan {$result['uploaded']} foto.");
+        }
+
+        return redirect()->route('admin.rooms.index')
+            ->with('success', "Room {$room->name} dibuat. Buka Edit untuk menambahkan foto.");
     }
 
     public function edit(Room $room): View
     {
         Gate::authorize('view', $room);
+
+        $room->load('photos');
 
         return view('admin.rooms.form', [
             'room' => $room,
@@ -68,7 +90,7 @@ class RoomController extends Controller
 
         $room->update($this->withCategory($request->validated()) + ['is_closed' => $request->boolean('is_closed')]);
 
-        return redirect()->route('admin.rooms.index')->with('success', "Room {$room->name} updated.");
+        return redirect()->route('admin.rooms.index')->with('success', "Room {$room->name} diperbarui.");
     }
 
     public function destroy(Room $room): RedirectResponse
@@ -78,11 +100,11 @@ class RoomController extends Controller
         if ($room->bookings()->exists()) {
             $room->update(['status' => 'Unavailable', 'is_closed' => true]);
 
-            return back()->with('success', "Room {$room->name} was deactivated because it has booking history.");
+            return back()->with('success', "Room {$room->name} dinonaktifkan karena sudah memiliki riwayat booking.");
         }
         $room->delete();
 
-        return redirect()->route('admin.rooms.index')->with('success', 'Room deleted.');
+        return redirect()->route('admin.rooms.index')->with('success', 'Room dihapus.');
     }
 
     private function withCategory(array $data): array

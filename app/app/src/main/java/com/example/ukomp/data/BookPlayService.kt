@@ -16,6 +16,7 @@ import com.example.ukomp.data.model.MidtransPaymentResult
 import com.example.ukomp.data.model.OperatingHoursResponse
 import com.example.ukomp.data.model.ProfileUpdateRequest
 import com.example.ukomp.data.model.RegisterPendingResponse
+import com.example.ukomp.data.model.ResetPasswordResponse
 import com.example.ukomp.data.model.RescheduleBookingRequest
 import com.example.ukomp.data.model.RoomCategoriesDetailResponse
 import com.example.ukomp.data.model.RoomCategoryDetail
@@ -60,6 +61,20 @@ interface BookPlayService {
     fun resendOtp(
         @Field("email") email: String
     ): Call<ApiResponse<RegisterPendingResponse>>
+
+    @POST("auth/forgot-password")
+    @FormUrlEncoded
+    fun forgotPassword(
+        @Field("email") email: String
+    ): Call<ApiResponse<RegisterPendingResponse>>
+
+    @POST("auth/reset-password")
+    @FormUrlEncoded
+    fun resetPassword(
+        @Field("email") email: String,
+        @Field("code") code: String,
+        @Field("password") password: String
+    ): Call<ApiResponse<ResetPasswordResponse>>
 
     @POST("auth/login")
     @FormUrlEncoded

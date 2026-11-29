@@ -1,190 +1,186 @@
 @extends('layouts.admin')
-@section('title', 'Facilities - ' . $roomCategory->name)
+@section('title', 'Fasilitas — '.$roomCategory->name)
+@section('breadcrumb_eyebrow', 'Katalog · Fasilitas')
+
 @section('content')
-<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <p class="text-sm text-text-muted">Manage facilities for {{ $roomCategory->name }}</p>
-        <h2 class="text-2xl font-bold sm:text-3xl">Facilities <span class="text-primary font-normal">/</span> {{ $roomCategory->name }}</h2>
-    </div>
-    <x-app-button href="{{ route('admin.room-facilities.create', $roomCategory) }}">
-        <x-icon name="plus" class="size-4" />
-        Tambah Fasilitas
-    </x-app-button>
-</div>
-
-<form method="get" class="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface p-4 shadow-sm">
-    <div class="min-w-[240px] flex-1">
-        <label for="filter-search" class="mb-1 block text-xs font-medium uppercase text-text-muted">Search</label>
-        <input id="filter-search" name="search" value="{{ request('search') }}" placeholder="Nama fasilitas" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-    </div>
-    <x-app-button type="submit" variant="secondary">
-        <x-icon name="search" class="size-4" />
-        Search
-    </x-app-button>
-    @if (request()->filled('search'))
-        <x-app-button href="{{ route('admin.room-facilities.index', $roomCategory) }}" variant="ghost">Reset</x-app-button>
-    @endif
-</div>
-
-<div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
-    <table class="w-full min-w-[640px] text-left text-sm">
-        <thead class="bg-surface-variant text-xs uppercase text-text-muted">
-            <tr>
-                <th class="p-3">Urutan</th>
-                <th class="p-3">Ikon</th>
-                <th class="p-3">Nama Fasilitas</th>
-                <th class="p-3">Deskripsi</th>
-                <th class="p-3">Status</th>
-                <th class="p-3 text-right">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($facilities as $facility)
-                <tr class="border-t border-border transition-colors hover:bg-surface-variant">
-                    <td class="p-3 font-mono text-text-secondary">{{ $facility->sort_order }}</td>
-                    <td class="p-3">
-                        @if ($facility->icon)
-                            <i class="{{ $facility->icon }} text-2xl text-primary" aria-hidden="true"></i>
-                        @else
-                            <span class="text-text-muted">-</span>
-                        @endif
-                    </td>
-                    <td class="p-3 font-medium">{{ $facility->name }}</td>
-                    <td class="p-3 text-text-secondary max-w-xs truncate">{{ $facility->description ?? '-' }}</td>
-                    <td class="p-3">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ $facility->is_active ? 'bg-success/10 text-success' : 'bg-border-medium/10 text-text-muted' }}">
-                            {{ $facility->is_active ? 'Aktif' : 'Nonaktif' }}
-                        </span>
-                    </td>
-                    <td class="p-3">
-                        <div class="flex items-center justify-end gap-2">
-                            <x-app-button href="{{ route('admin.room-facilities.edit', [$roomCategory, $facility]) }}" variant="secondary" size="sm">
-                                <x-icon name="pencil" class="size-4" />
-                                Edit
-                            </x-app-button>
-                            <form method="post" action="{{ route('admin.room-facilities.destroy', [$roomCategory, $facility]) }}" onsubmit="return confirm('Hapus fasilitas ini?')">
-                                @csrf
-                                @method('DELETE')
-                                <x-app-button type="submit" variant="danger" size="sm">
-                                    <x-icon name="trash" class="size-4" />
-                                    Hapus
-                                </x-app-button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="6" class="p-3 text-center text-text-muted">Belum ada fasilitas untuk kategori ini.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
-    <div class="border-t border-border p-4">{{ $facilities->links() }}</div>
-</div>
-
-@if ($facilities->count() > 1)
-<div class="mt-6 rounded-xl border border-border bg-surface p-6 shadow-sm">
-    <h3 class="mb-4 text-lg font-semibold">Atur Urutan Tampilan</h3>
-    <p class="mb-4 text-sm text-text-muted">Seret baris untuk mengubah urutan. Urutan ditampilkan dari atas ke bawah.</p>
-    <form method="post" action="{{ route('admin.room-facilities.reorder', $roomCategory) }}" id="reorder-form">
-        @csrf
-        <input type="hidden" name="order" id="reorder-input">
-        <table class="w-full min-w-[640px] text-left text-sm" id="sortable-table">
-            <thead class="bg-surface-variant text-xs uppercase text-text-muted">
-                <tr>
-                    <th class="p-3 w-12">Drag</th>
-                    <th class="p-3">Ikon</th>
-                    <th class="p-3">Nama Fasilitas</th>
-                    <th class="p-3">Status</th>
-                </tr>
-            </thead>
-            <tbody class="sortable-body">
-                @foreach ($facilities as $facility)
-                    <tr class="border-t border-border transition-colors hover:bg-surface-variant sortable-item" data-id="{{ $facility->id }}">
-                        <td class="p-3 cursor-grab text-text-muted">
-                            <x-icon name="grip-vertical" class="size-5" />
-                        </td>
-                        <td class="p-3">
-                            @if ($facility->icon)
-                                <i class="{{ $facility->icon }} text-xl text-primary" aria-hidden="true"></i>
-                            @else
-                                <span class="text-text-muted">-</span>
-                            @endif
-                        </td>
-                        <td class="p-3 font-medium">{{ $facility->name }}</td>
-                        <td class="p-3">
-                            <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ $facility->is_active ? 'bg-success/10 text-success' : 'bg-border-medium/10 text-text-muted' }}">
-                                {{ $facility->is_active ? 'Aktif' : 'Nonaktif' }}
-                            </span>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-        <div class="mt-4 flex justify-end">
-            <x-app-button type="submit" form="reorder-form" variant="secondary">
-                <x-icon name="save" class="size-4" />
-                Simpan Urutan
+    <x-page-header
+        title="Fasilitas"
+        subtitle="Fasilitas {{ $roomCategory->name }} yang ditampilkan di halaman detail room."
+        :breadcrumb="['Kategori room' => route('admin.room-categories.index'), $roomCategory->name => route('admin.room-categories.show', $roomCategory), 'Fasilitas' => null]"
+        :back="route('admin.room-categories.show', $roomCategory)"
+    >
+        <x-slot:actions>
+            <x-app-button href="{{ route('admin.room-facilities.create', $roomCategory) }}">
+                <x-icon name="plus" class="size-4" />
+                Tambah fasilitas
             </x-app-button>
+        </x-slot:actions>
+    </x-page-header>
+
+    <form method="get" class="mb-4 flex flex-wrap items-end gap-2">
+        <div class="min-w-[240px] flex-1">
+            <label for="filter-search" class="mb-1.5 block text-xs font-medium text-text-secondary">Cari fasilitas</label>
+            <div class="relative">
+                <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-tertiary" />
+                <input id="filter-search" name="search" value="{{ request('search') }}" placeholder="Nama fasilitas"
+                       class="w-full rounded-md border border-border-strong bg-surface py-2 pl-9 pr-3 text-sm placeholder:text-text-tertiary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+            </div>
         </div>
+        <x-app-button type="submit" variant="secondary">
+            <x-icon name="search" class="size-4" />
+            Cari
+        </x-app-button>
+        @if (request()->filled('search'))
+            <x-app-button href="{{ route('admin.room-facilities.index', $roomCategory) }}" variant="ghost">Reset</x-app-button>
+        @endif
     </form>
-</div>
-@endif
+
+    <x-card :padding="false">
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[720px] text-left text-sm">
+                <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
+                    <tr>
+                        <th class="w-16 px-5 py-2.5 font-medium">Urutan</th>
+                        <th class="px-3 py-2.5 font-medium">Nama</th>
+                        <th class="px-3 py-2.5 font-medium">Deskripsi</th>
+                        <th class="px-3 py-2.5 font-medium">Status</th>
+                        <th class="px-5 py-2.5 text-right font-medium">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    @forelse ($facilities as $facility)
+                        <tr class="transition-colors duration-150 hover:bg-surface-sunken/60">
+                            <td class="px-5 py-3">
+                                <span class="tnum inline-flex size-6 items-center justify-center rounded bg-surface-sunken text-xs font-medium text-text-secondary">{{ $facility->sort_order }}</span>
+                            </td>
+                            <td class="px-3 py-3">
+                                <div class="flex items-center gap-2">
+                                    @if ($facility->icon)
+                                        <i class="{{ $facility->icon }} text-base text-text-secondary" aria-hidden="true"></i>
+                                    @else
+                                        <x-icon name="package" class="size-4 text-text-tertiary" />
+                                    @endif
+                                    <span class="font-medium text-text-primary">{{ $facility->name }}</span>
+                                </div>
+                            </td>
+                            <td class="max-w-xs truncate px-3 py-3 text-text-secondary">{{ $facility->description ?? '—' }}</td>
+                            <td class="px-3 py-3">
+                                <x-badge :variant="$facility->is_active ? 'success' : 'neutral'">{{ $facility->is_active ? 'Aktif' : 'Nonaktif' }}</x-badge>
+                            </td>
+                            <td class="px-5 py-3">
+                                <div class="flex items-center justify-end gap-1">
+                                    <x-app-button href="{{ route('admin.room-facilities.edit', [$roomCategory, $facility]) }}" variant="ghost" size="sm">
+                                        <x-icon name="pencil" class="size-4" />
+                                        Edit
+                                    </x-app-button>
+                                    <form method="post" action="{{ route('admin.room-facilities.destroy', [$roomCategory, $facility]) }}" onsubmit="return confirm('Hapus fasilitas {{ $facility->name }}?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="rounded p-1.5 text-text-muted transition-colors hover:bg-error-light hover:text-error" aria-label="Hapus {{ $facility->name }}">
+                                            <x-icon name="trash" class="size-4" />
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="px-5 py-10">
+                                <x-empty-state
+                                    icon="package"
+                                    title="{{ request()->filled('search') ? 'Tidak ada fasilitas yang cocok' : 'Belum ada fasilitas' }}"
+                                    description="Fasilitas membantu pelanggan memahami apa yang mereka dapatkan."
+                                >
+                                    <x-slot:action>
+                                        <x-app-button href="{{ route('admin.room-facilities.create', $roomCategory) }}" size="sm">Tambah fasilitas</x-app-button>
+                                    </x-slot:action>
+                                </x-empty-state>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if ($facilities->hasPages())
+            <div class="border-t border-border-subtle px-5 py-3">{{ $facilities->links() }}</div>
+        @endif
+    </x-card>
+
+    @if ($facilities->count() > 1)
+        <x-card title="Atur urutan tampilan" subtitle="Seret baris, lalu simpan. Urutan atas tampil lebih dulu di aplikasi." class="mt-5">
+            <form method="post" action="{{ route('admin.room-facilities.reorder', $roomCategory) }}" id="reorder-form">
+                @csrf
+                <input type="hidden" name="order" id="reorder-input">
+
+                <ul class="space-y-1.5" id="sortable-list">
+                    @foreach ($facilities as $facility)
+                        <li class="sortable-item flex cursor-grab items-center gap-3 rounded-md border border-border-subtle bg-surface px-3 py-2.5" data-id="{{ $facility->id }}">
+                            <x-icon name="grip" class="size-4 shrink-0 text-text-tertiary" />
+                            @if ($facility->icon)
+                                <i class="{{ $facility->icon }} text-base text-text-secondary" aria-hidden="true"></i>
+                            @endif
+                            <span class="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{{ $facility->name }}</span>
+                            <x-badge :variant="$facility->is_active ? 'success' : 'neutral'">{{ $facility->is_active ? 'Aktif' : 'Nonaktif' }}</x-badge>
+                        </li>
+                    @endforeach
+                </ul>
+
+                <div class="mt-4 flex justify-end">
+                    <x-app-button type="submit" variant="secondary">
+                        <x-icon name="save" class="size-4" />
+                        Simpan urutan
+                    </x-app-button>
+                </div>
+            </form>
+        </x-card>
+    @endif
 @endsection
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const tbody = document.querySelector('.sortable-body');
-    if (!tbody) return;
+    document.addEventListener('DOMContentLoaded', () => {
+        const list = document.getElementById('sortable-list');
+        if (!list) return;
 
-    let draggedItem = null;
+        let dragged = null;
 
-    tbody.querySelectorAll('.sortable-item').forEach(item => {
-        item.setAttribute('draggable', 'true');
+        const afterElement = (y) => {
+            const items = [...list.querySelectorAll('.sortable-item:not(.opacity-40)')];
+            return items.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                return offset < 0 && offset > closest.offset ? { offset, element: child } : closest;
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        };
 
-        item.addEventListener('dragstart', e => {
-            draggedItem = item;
-            item.classList.add('opacity-50');
-            e.dataTransfer.effectAllowed = 'move';
+        list.querySelectorAll('.sortable-item').forEach((item) => {
+            item.setAttribute('draggable', 'true');
+
+            item.addEventListener('dragstart', () => {
+                dragged = item;
+                item.classList.add('opacity-40');
+                item.classList.add('ring-2', 'ring-secondary/40');
+            });
+
+            item.addEventListener('dragend', () => {
+                item.classList.remove('opacity-40');
+                item.classList.remove('ring-2', 'ring-secondary/40');
+                dragged = null;
+            });
+
+            item.addEventListener('dragover', (event) => {
+                event.preventDefault();
+                if (!dragged) return;
+                const target = afterElement(event.clientY);
+                target ? list.insertBefore(dragged, target) : list.appendChild(dragged);
+            });
         });
 
-        item.addEventListener('dragend', () => {
-            item.classList.remove('opacity-50');
-            draggedItem = null;
-        });
-
-        item.addEventListener('dragover', e => {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            const afterElement = getDragAfterElement(tbody, e.clientY);
-            if (afterElement == null) {
-                tbody.appendChild(draggedItem);
-            } else {
-                tbody.insertBefore(draggedItem, afterElement);
-            }
+        document.getElementById('reorder-form')?.addEventListener('submit', () => {
+            const order = [...list.querySelectorAll('.sortable-item')].map((item) => item.dataset.id);
+            document.getElementById('reorder-input').value = JSON.stringify(order);
         });
     });
-
-    function getDragAfterElement(container, y) {
-        const draggableElements = [...container.querySelectorAll('.sortable-item:not(.opacity-50)')];
-
-        return draggableElements.reduce((closest, child) => {
-            const box = child.getBoundingClientRect();
-            const offset = y - box.top - box.height / 2;
-            if (offset < 0 && offset > closest.offset) {
-                return { offset: offset, element: child };
-            } else {
-                return closest;
-            }
-        }, { offset: Number.NEGATIVE_INFINITY }).element;
-    }
-
-    document.getElementById('reorder-form').addEventListener('submit', function(e) {
-        const order = [...tbody.querySelectorAll('.sortable-item')].map(item => item.dataset.id);
-        document.getElementById('reorder-input').value = JSON.stringify(order);
-    });
-});
 </script>
 @endpush

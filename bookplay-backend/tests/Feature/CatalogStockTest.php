@@ -176,7 +176,7 @@ class CatalogStockTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.rooms.edit', $room))
             ->assertOk()
-            ->assertSee('Jumlah tersedia');
+            ->assertSee('Jumlah unit');
 
         $this->actingAs($admin)->put(route('admin.rooms.update', $room), [
             'name' => $room->name,

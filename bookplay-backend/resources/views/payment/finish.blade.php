@@ -3,56 +3,102 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Status Pembayaran - PlayBook</title>
+    <title>Status pembayaran · PlayBook</title>
     @vite(['resources/css/app.css'])
 </head>
-<body class="flex min-h-screen items-center justify-center bg-background p-6">
+<body class="min-h-screen bg-background text-text-primary">
 @php
+    use Illuminate\Support\Carbon;
+
     $success = in_array($transactionStatus, ['settlement', 'capture'], true);
     $pending = in_array($transactionStatus, ['pending'], true);
     $deepLink = 'ukomp://payment/finish' . ($query ? '?' . $query : '');
+
+    $booking = $transaction?->booking;
+    $amount = $transaction?->amount ?: $booking?->total_amount;
+    $roomName = $booking?->room?->name;
+
+    [$title, $note] = match (true) {
+        $success => ['Pembayaran diterima', 'Tiket sudah aktif. Halaman ini boleh ditutup, tiket tetap ada di menu Tiket aplikasi.'],
+        $pending => ['Menunggu pembayaran', 'Selesaikan pembayaran di aplikasi. Status di halaman ini ikut berubah setelah pembayaran masuk.'],
+        default => ['Pembayaran tidak selesai', 'Pembayaran dibatalkan atau kedaluwarsa. Buka aplikasi untuk mencoba lagi.'],
+    };
+
+    $statusLabel = $success ? 'Lunas' : ($pending ? 'Menunggu' : 'Gagal');
+    $statusTone = $success ? 'bg-mint text-success' : ($pending ? 'bg-warning-light text-warning' : 'bg-error-light text-error');
+
+    $schedule = null;
+    if ($booking?->booking_date) {
+        $date = Carbon::parse($booking->booking_date)->locale('id')->translatedFormat('j M Y');
+        $start = substr((string) $booking->start_time, 0, 5);
+        $end = substr((string) $booking->end_time, 0, 5);
+        $schedule = $date . ' · ' . $start . '–' . $end;
+    }
+
+    $rows = array_values(array_filter([
+        $roomName ? ['Ruangan', $roomName] : null,
+        $schedule ? ['Jadwal', $schedule] : null,
+        $booking?->booking_code ? ['Kode booking', $booking->booking_code] : null,
+    ]));
 @endphp
-<div class="w-full max-w-md rounded-xl bg-surface p-8 shadow-lg text-center">
-    <div class="mx-auto mb-4 flex size-14 items-center justify-center rounded-full {{ $success ? 'bg-mint text-success' : ($pending ? 'bg-warning-light text-warning' : 'bg-error-light text-error') }}">
-        <svg class="size-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            @if ($success)
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
-            @elseif ($pending)
-                <circle cx="12" cy="12" r="10" stroke-width="2.5" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 16v-4M12 8h.01" />
-            @else
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M18 6 6 18M6 6l12 12" />
-            @endif
-        </svg>
+
+<main class="mx-auto w-full max-w-[420px] px-5 py-9">
+    <div class="flex items-center gap-2">
+        <span class="grid size-7 place-items-center rounded-sm bg-primary text-[11px] font-semibold text-primary-foreground">P</span>
+        <span class="text-sm font-semibold tracking-tight">PlayBook</span>
     </div>
-    <h1 class="mb-2 text-lg font-semibold">
-        @if ($success)
-            Pembayaran berhasil
-        @elseif ($pending)
-            Pembayaran sedang diproses
-        @else
-            Pembayaran belum selesai
-        @endif
-    </h1>
-    <p class="mb-4 text-sm text-text-muted">
-        @if ($success)
-            Pembayaran sudah diterima. Kembali ke aplikasi PlayBook untuk melihat tiket dan status booking.
-        @elseif ($pending)
-            Selesaikan pembayaran sesuai instruksi. Status akan diperbarui otomatis di aplikasi.
-        @else
-            Pembayaran dibatalkan atau gagal. Kembali ke aplikasi untuk mencoba lagi.
-        @endif
-    </p>
-    @if ($orderId !== '')
-        <div class="mb-5 text-xs text-text-muted">Order ID: {{ $orderId }}</div>
+
+    <p class="mt-9 text-[11px] font-medium uppercase tracking-[0.14em] text-text-tertiary">Status pembayaran</p>
+    <h1 class="mt-1.5 text-[22px] font-semibold leading-7">{{ $title }}</h1>
+
+    @if ($amount)
+        <p class="tnum mt-3 text-[30px] font-semibold leading-9">Rp{{ number_format((int) $amount, 0, ',', '.') }}</p>
     @endif
-    <a class="block rounded-lg bg-primary px-5 py-3 text-base font-medium text-white hover:bg-primary/90" href="{{ $deepLink }}">Kembali ke aplikasi</a>
-    <p class="mt-4 text-xs text-text-muted">Jika aplikasi tidak terbuka otomatis, tekan tombol di atas.</p>
-</div>
+
+    @if ($orderId !== '')
+        <p class="mt-1 text-[13px] text-text-tertiary">Order <span class="tnum">{{ $orderId }}</span></p>
+    @endif
+
+    <dl class="mt-8 border-t border-border-subtle text-sm">
+        <div class="flex items-center justify-between gap-3 border-b border-border-subtle py-2.5">
+            <dt class="text-text-secondary">Status</dt>
+            <dd>
+                <span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $statusTone }}">
+                    <span class="size-1.5 rounded-full bg-current"></span>{{ $statusLabel }}
+                </span>
+            </dd>
+        </div>
+        @foreach ($rows as [$label, $value])
+            <div class="flex items-baseline justify-between gap-4 border-b border-border-subtle py-2.5">
+                <dt class="shrink-0 text-text-secondary">{{ $label }}</dt>
+                <dd class="min-w-0 text-right font-medium">{{ $value }}</dd>
+            </div>
+        @endforeach
+    </dl>
+
+    <a href="{{ $deepLink }}"
+       class="mt-8 flex h-11 w-full items-center justify-center gap-2 rounded-sm bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
+        Buka aplikasi
+        <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+    </a>
+
+    <p class="mt-3 text-[13px] leading-relaxed text-text-secondary">{{ $note }}</p>
+</main>
+
+<footer class="mx-auto w-full max-w-[420px] px-5 pb-9">
+    <p class="border-t border-border-subtle pt-4 text-xs leading-relaxed text-text-tertiary">
+        Ada yang tidak cocok? Tunjukkan order di atas ke kasir PlayBook.
+    </p>
+</footer>
+
 <script>
     (function () {
         var link = @json($deepLink);
-        setTimeout(function () { window.location.href = link; }, 800);
+        if (link.indexOf('://') > -1) {
+            setTimeout(function () { window.location.href = link; }, 1400);
+        }
     })();
 </script>
 </body>

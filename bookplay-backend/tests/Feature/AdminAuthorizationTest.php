@@ -18,7 +18,7 @@ class AdminAuthorizationTest extends TestCase
         $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
         $this->actingAs($user)->get(route('admin.dashboard'))
             ->assertForbidden()
-            ->assertSee('Access denied');
+            ->assertSee('Akses ditolak');
     }
 
     public function test_active_admin_can_login_and_inactive_admin_cannot(): void

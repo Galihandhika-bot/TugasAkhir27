@@ -39,19 +39,104 @@
     --color-border-medium: #CBD5E1;
 
     --color-text-primary: var(--color-ink);
-    --color-text-secondary: #4A5568;
-    --color-text-muted: #94A3B8;
+    --color-text-secondary: #475569;
+    --color-text-muted: #64748B;
+    --color-text-tertiary: #94A3B8;
 
-    --radius-sm: 8px;
-    --radius-md: 12px;
+    /* Surfaces (role-based) */
+    --color-surface-raised: #FFFFFF;
+    --color-surface-sunken: #F1F5F9;
+    --color-border-subtle: #E9EEF5;
+    --color-border-strong: #CBD5E1;
+    --color-brand: var(--color-coral);
+    --color-brand-soft: #FFF1EE;
+    --color-info: #2563EB;
+    --color-info-light: #EFF6FF;
+
+    /* 4pt spacing reference (use Tailwind scale in markup) */
+    --radius-sm: 6px;
+    --radius-md: 10px;
     --radius-lg: 16px;
-    --radius-xl: 24px;
+    --radius-xl: 20px;
     --radius-full: 9999px;
 
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    --shadow-sm: 0 1px 2px 0 rgb(16 42 67 / 0.06);
+    --shadow-md: 0 6px 16px -4px rgb(16 42 67 / 0.12), 0 2px 4px -2px rgb(16 42 67 / 0.06);
+    --shadow-lg: 0 12px 32px -8px rgb(16 42 67 / 0.18);
 }
+
+/* ------------------------------------------------------------------------
+ | Base polish
+ | ---------------------------------------------------------------------- */
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    font-feature-settings: 'cv11', 'ss01';
+    line-height: 1.55;
+}
+
+h1, h2, h3, h4 {
+    letter-spacing: -0.011em;
+    line-height: 1.22;
+}
+
+/* Money, counts and codes line up vertically */
+.tnum,
+table td.tnum,
+table th.tnum {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Single focus language: coral untuk aksi, navy untuk isian teks
+   supaya fokus pada input tidak terbaca sebagai galat. */
+:where(a, button, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-coral);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+:where(input, select, textarea):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/* Quiet scrollbars so dense tables stay readable */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+}
+
+/* Chrome/Edge: tipis, tanpa tombol panah bawaan Windows */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-border-strong) 85%, transparent);
+    background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border-strong);
+    background-clip: content-box;
+}
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+}
+
 
 @keyframes toast-in {
     from {

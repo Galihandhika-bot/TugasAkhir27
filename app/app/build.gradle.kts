@@ -103,4 +103,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.zxing:core:3.4.1")
     testImplementation(libs.junit)
+
+    // Instrumen (jalan di HP) — dipakai ApiFeatureTest untuk memverifikasi alur fitur.
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation("androidx.test:runner:1.5.2")
 }

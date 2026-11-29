@@ -23,12 +23,12 @@ class AdminAuthController extends Controller
         ]);
 
         if (!Auth::attempt([...$credentials, 'role' => 'admin', 'status' => 'active'], $request->boolean('remember'))) {
-            return back()->withErrors(['email' => 'The credentials are invalid or the account is not an active admin.'])->onlyInput('email');
+            return back()->withErrors(['email' => 'Email atau kata sandi salah, atau akun ini bukan admin aktif.'])->onlyInput('email');
         }
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('admin.dashboard'))->with('success', 'Signed in successfully.');
+        return redirect()->intended(route('admin.dashboard'))->with('success', 'Berhasil masuk.');
     }
 
     public function destroy(Request $request): RedirectResponse

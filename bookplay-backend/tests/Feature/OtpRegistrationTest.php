@@ -96,17 +96,32 @@ class OtpRegistrationTest extends TestCase
         ])->assertStatus(422)->assertJsonPath('error', 'otp_expired');
     }
 
-    public function test_too_many_attempts_consumes_code(): void
+    public function test_three_wrong_attempts_consume_code(): void
     {
         $code = $this->registerUser();
 
-        foreach (range(1, 5) as $attempt) {
-            $this->postJson('/api/v1/auth/verify-otp', [
-                'email' => 'otp@example.test',
-                'code' => '000000',
-            ])->assertStatus(422);
-        }
+        // Percobaan 1 dan 2 masih memberi sisa kesempatan.
+        $this->postJson('/api/v1/auth/verify-otp', [
+            'email' => 'otp@example.test',
+            'code' => '000000',
+        ])->assertStatus(422)
+            ->assertJsonPath('error', 'otp_invalid')
+            ->assertJsonPath('message', 'Kode OTP salah. Sisa percobaan: 2.');
 
+        $this->postJson('/api/v1/auth/verify-otp', [
+            'email' => 'otp@example.test',
+            'code' => '000000',
+        ])->assertStatus(422)
+            ->assertJsonPath('error', 'otp_invalid')
+            ->assertJsonPath('message', 'Kode OTP salah. Sisa percobaan: 1.');
+
+        // Percobaan ke-3 menutup kode.
+        $this->postJson('/api/v1/auth/verify-otp', [
+            'email' => 'otp@example.test',
+            'code' => '000000',
+        ])->assertStatus(422)->assertJsonPath('error', 'otp_too_many_attempts');
+
+        // Kode yang benar pun tidak bisa dipakai lagi.
         $this->postJson('/api/v1/auth/verify-otp', [
             'email' => 'otp@example.test',
             'code' => $code,

@@ -45,7 +45,7 @@ class AdminRoomCategoryTest extends TestCase
         $this->actingAs($admin)->get(route('admin.room-categories.index'))
             ->assertOk()
             ->assertSee('Deluxe Suite')
-            ->assertSee('Inactive');
+            ->assertSee('Nonaktif');
     }
 
     public function test_deactivating_room_category_keeps_rooms_and_bundles_attached(): void
@@ -86,7 +86,7 @@ class AdminRoomCategoryTest extends TestCase
         $this->actingAs($admin)->get(route('admin.rooms.create'))
             ->assertOk()
             ->assertSee('Active Type')
-            ->assertSee('Retired Type (Inactive)');
+            ->assertSee('Retired Type (nonaktif)');
     }
 
     public function test_editing_a_room_keeps_its_inactive_category_selected(): void
@@ -97,7 +97,7 @@ class AdminRoomCategoryTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.rooms.edit', $room))
             ->assertOk()
-            ->assertSee('Legacy Type (Inactive)')
+            ->assertSee('Legacy Type (nonaktif)')
             ->assertSee('value="'.$category->id.'" selected', false);
     }
 
@@ -111,7 +111,7 @@ class AdminRoomCategoryTest extends TestCase
         $this->actingAs($admin)->get(route('admin.room-categories.index'))
             ->assertOk()
             ->assertSee('Family')
-            ->assertSee('Room Categories');
+            ->assertSee('Kategori room');
     }
 
     public function test_room_form_offers_category_selector(): void
@@ -123,7 +123,7 @@ class AdminRoomCategoryTest extends TestCase
         $this->actingAs($admin)->get(route('admin.rooms.create'))
             ->assertOk()
             ->assertSee('name="room_category_id"', false)
-            ->assertSee('-- Select category --')
+            ->assertSee('Pilih kategori')
             ->assertSee('Standard')
             ->assertSee('VIP');
     }

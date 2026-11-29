@@ -6,20 +6,20 @@
     <style>
         @page { margin: 18mm 16mm; }
         * { box-sizing: border-box; }
-        body { font-family: DejaVu Sans, Arial, sans-serif; color: #111827; font-size: 11px; line-height: 1.5; margin: 0; }
-        .header { border-bottom: 3px solid #111827; padding-bottom: 12px; margin-bottom: 18px; }
+        body { font-family: DejaVu Sans, Arial, sans-serif; color: #102A43; font-size: 11px; line-height: 1.5; margin: 0; }
+        .header { border-bottom: 3px solid #102A43; padding-bottom: 12px; margin-bottom: 18px; }
         .brand { font-size: 18px; font-weight: bold; margin: 0; }
         .muted { color: #6b7280; }
         .invoice-title { margin-top: 6px; font-size: 12px; color: #6b7280; }
         .invoice-number { font-size: 20px; font-weight: bold; margin: 4px 0 0; }
-        .section-title { font-size: 12px; font-weight: bold; margin: 18px 0 8px; color: #111827; }
+        .section-title { font-size: 12px; font-weight: bold; margin: 18px 0 8px; color: #102A43; }
         table { width: 100%; border-collapse: collapse; }
         td, th { padding: 7px 6px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
         th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; }
         .label { width: 40%; color: #6b7280; }
         .value { font-weight: bold; }
         .right { text-align: right; }
-        .total-row td { border-top: 2px solid #111827; border-bottom: none; padding-top: 12px; font-size: 14px; font-weight: bold; }
+        .total-row td { border-top: 2px solid #102A43; border-bottom: none; padding-top: 12px; font-size: 14px; font-weight: bold; }
         .paid { color: #047857; font-weight: bold; }
         .footer { margin-top: 28px; padding-top: 10px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 9px; }
         .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #ecfdf5; color: #047857; font-size: 9px; font-weight: bold; text-transform: uppercase; }

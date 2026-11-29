@@ -37,7 +37,7 @@ class AdminDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Dashboard Active')
             ->assertSee('Dashboard Closed')
-            ->assertSee('Completed bookings')
+            ->assertSee('Sesi selesai')
             ->assertSee('75.000');
     }
 
@@ -47,8 +47,8 @@ class AdminDashboardTest extends TestCase
 
         $this->actingAs($admin)->get('/admin/dashboard')
             ->assertOk()
-            ->assertSee('No bookings yet')
-            ->assertSee('No rooms configured');
+            ->assertSee('Belum ada booking')
+            ->assertSee('Belum ada room yang dikonfigurasi');
     }
 
     public function test_dashboard_shows_room_status_counts_and_paginates_latest_bookings(): void
@@ -64,7 +64,7 @@ class AdminDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('Available')
             ->assertSee('Maintenance')
-            ->assertSee('Closed')
+            ->assertSee('Ditutup')
             ->assertSee('bookings_page=2');
     }
 }

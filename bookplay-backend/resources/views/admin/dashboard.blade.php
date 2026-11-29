@@ -1,138 +1,221 @@
 @extends('layouts.admin')
 @section('title', 'Dashboard')
+@section('breadcrumb_eyebrow', 'Ringkasan operasional')
+
 @section('content')
-<div class="mb-6">
-    <p class="text-sm text-text-muted">Overview of your PlayBook operation</p>
-    <h2 class="text-2xl font-bold sm:text-3xl">Dashboard</h2>
-</div>
+    @php
+        $occupancy = $roomsCount > 0 ? round(($occupiedRooms / $roomsCount) * 100) : 0;
+        $statusMap = [
+            'success' => ['Available', 'Open'],
+            'warning' => ['Maintenance'],
+            'neutral' => ['Unavailable', 'Closed'],
+        ];
+        $bookingTone = fn (?string $status) => match ($status) {
+            'confirmed', 'completed', 'active' => 'success',
+            'pending' => 'warning',
+            'cancelled', 'expired', 'failed' => 'danger',
+            default => 'neutral',
+        };
+    @endphp
 
-<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <p class="text-sm text-text-muted">Total users</p>
-        <p class="mt-2 text-2xl font-bold">{{ number_format($usersCount) }}</p>
-        <p class="mt-1 text-xs text-text-muted">Registered accounts</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <p class="text-sm text-text-muted">Total rooms</p>
-        <p class="mt-2 text-2xl font-bold">{{ number_format($roomsCount) }}</p>
-        <p class="mt-1 text-xs text-text-muted">Configured rooms</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <p class="text-sm text-text-muted">Active rooms</p>
-        <p class="mt-2 text-2xl font-bold">{{ number_format($activeRoomsCount) }}</p>
-        <p class="mt-1 text-xs text-text-muted">Available and open</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <p class="text-sm text-text-muted">Today bookings</p>
-        <p class="mt-2 text-2xl font-bold">{{ number_format($todayBookings) }}</p>
-        <p class="mt-1 text-xs text-text-muted">Bookings for today</p>
-    </div>
-</div>
-
-<div class="mt-4 grid gap-4 sm:grid-cols-3">
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <p class="text-sm text-text-muted">Pending bookings</p>
-        <p class="mt-2 text-2xl font-bold">{{ number_format($pendingBookings) }}</p>
-        <p class="mt-1 text-xs text-text-muted">Awaiting confirmation</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <p class="text-sm text-text-muted">Completed bookings</p>
-        <p class="mt-2 text-2xl font-bold">{{ number_format($completedBookings) }}</p>
-        <p class="mt-1 text-xs text-text-muted">Finished sessions</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
-        <p class="text-sm text-text-muted">Paid revenue</p>
-        <p class="mt-2 text-2xl font-bold">Rp{{ number_format($totalPayments, 0, ',', '.') }}</p>
-        <p class="mt-1 text-xs text-text-muted">Settled payments</p>
-    </div>
-</div>
-
-<div class="mt-8 grid gap-6 xl:grid-cols-3">
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-sm xl:col-span-2">
-        <div class="mb-4 flex items-center justify-between">
-            <h3 class="text-lg font-semibold">Latest bookings</h3>
+    <x-page-header
+        title="Dashboard"
+        subtitle="Kondisi operasional hari ini, {{ now()->locale('id')->translatedFormat('l, d F Y') }}."
+    >
+        <x-slot:actions>
             <x-app-button href="{{ route('admin.bookings.index') }}" variant="secondary" size="sm">
-                View all
-                <x-icon name="chevron-right" class="size-4" />
+                <x-icon name="calendar-check" class="size-4" />
+                Semua booking
             </x-app-button>
-        </div>
+            <x-app-button href="{{ route('admin.check-in.index') }}" size="sm">
+                <x-icon name="qr-code" class="size-4" />
+                Check-in
+            </x-app-button>
+        </x-slot:actions>
+    </x-page-header>
 
-        <div class="overflow-x-auto">
-            <table class="w-full min-w-[640px] text-left text-sm">
-                <thead class="text-xs uppercase text-text-muted">
-                    <tr>
-                        <th class="p-3">Code</th>
-                        <th class="p-3">User</th>
-                        <th class="p-3">Room</th>
-                        <th class="p-3">Date</th>
-                        <th class="p-3">Status</th>
-                        <th class="p-3">Payment</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($latestBookings as $booking)
-                        <tr class="border-t border-border transition-colors hover:bg-surface-variant">
-                            <td class="p-3 font-medium">{{ $booking->booking_code }}</td>
-                            <td class="p-3">{{ $booking->user?->email ?? '-' }}</td>
-                            <td class="p-3">{{ $booking->room?->name ?? '-' }}</td>
-                            <td class="p-3">{{ $booking->booking_date?->format('Y-m-d') }}</td>
-                            <td class="p-3">{{ $booking->status }}</td>
-                            <td class="p-3">{{ $booking->transaction?->payment_status ?? 'pending' }}</td>
+    {{-- Primary metrics: money and volume first, catalog counts last --}}
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <x-stat
+            label="Pendapatan hari ini"
+            value="Rp{{ number_format($revenueToday, 0, ',', '.') }}"
+            :delta="$revenueDelta"
+            delta-label="vs kemarin"
+            icon="wallet"
+        />
+        <x-stat
+            label="Booking hari ini"
+            :value="number_format($todayBookings)"
+            :delta="$bookingsDelta"
+            icon="calendar-check"
+        />
+        <x-stat
+            label="Menunggu pembayaran"
+            :value="number_format($pendingBookings)"
+            hint="Perlu ditindaklanjuti"
+            icon="clock"
+        />
+        <x-stat
+            label="Room terpakai"
+            :value="$occupiedRooms.' / '.$roomsCount"
+            :hint="$occupancy.'% okupansi saat ini'"
+            icon="monitor"
+        />
+    </div>
+
+    <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <x-card title="Booking terbaru" subtitle="8 aktivitas terakhir" :padding="false">
+            <x-slot:actions>
+                <x-app-button href="{{ route('admin.bookings.index') }}" variant="ghost" size="sm">
+                    Lihat semua
+                    <x-icon name="chevron-right" class="size-3.5" />
+                </x-app-button>
+            </x-slot:actions>
+
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[660px] text-left text-sm">
+                    <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
+                        <tr>
+                            <th class="px-5 py-2.5 font-medium">Kode</th>
+                            <th class="px-3 py-2.5 font-medium">Pelanggan</th>
+                            <th class="px-3 py-2.5 font-medium">Room</th>
+                            <th class="px-3 py-2.5 font-medium">Jadwal</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Total</th>
+                            <th class="px-5 py-2.5 text-right font-medium">Status</th>
                         </tr>
-                    @empty
-                        <tr><td colspan="6" class="p-3 text-center text-text-muted">No bookings yet.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        <div class="mt-4">{{ $latestBookings->links() }}</div>
-    </section>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        @forelse ($latestBookings as $booking)
+                            <tr class="transition-colors duration-150 hover:bg-surface-sunken/60">
+                                <td class="whitespace-nowrap px-5 py-3">
+                                    <a href="{{ route('admin.bookings.show', $booking) }}" class="font-medium text-text-primary hover:text-secondary hover:underline">
+                                        {{ $booking->booking_code }}
+                                    </a>
+                                </td>
+                                <td class="max-w-[180px] truncate px-3 py-3 text-text-secondary">{{ $booking->user?->name ?? $booking->user?->email ?? '—' }}</td>
+                                <td class="px-3 py-3 text-text-secondary">{{ $booking->room?->name ?? '—' }}</td>
+                                <td class="whitespace-nowrap px-3 py-3 text-text-secondary">
+                                    <span class="tnum">{{ $booking->booking_date?->format('d M') ?? '—' }}</span>
+                                    <span class="text-text-tertiary">·</span>
+                                    <span class="tnum">{{ $booking->start_time ? \Illuminate\Support\Str::substr($booking->start_time, 0, 5) : '—' }}</span>
+                                </td>
+                                <td class="tnum whitespace-nowrap px-3 py-3 text-right font-medium">Rp{{ number_format($booking->total_amount, 0, ',', '.') }}</td>
+                                <td class="whitespace-nowrap px-5 py-3 text-right">
+                                    <x-badge :variant="$bookingTone($booking->transaction?->payment_status === 'paid' ? 'completed' : $booking->status)">
+                                        {{ ucfirst($booking->transaction?->payment_status === 'paid' ? 'Lunas' : $booking->status) }}
+                                    </x-badge>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="px-5 py-10">
+                                    <x-empty-state
+                                        icon="calendar-check"
+                                        title="Belum ada booking"
+                                        description="Booking yang masuk dari aplikasi akan tampil di sini secara otomatis."
+                                    >
+                                        <x-slot:action>
+                                            <x-app-button href="{{ route('admin.rooms.index') }}" variant="secondary" size="sm">Atur room dulu</x-app-button>
+                                        </x-slot:action>
+                                    </x-empty-state>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
 
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <h3 class="mb-4 text-lg font-semibold">Room status</h3>
+            @if ($latestBookings->hasPages())
+                <div class="border-t border-border-subtle px-5 py-3">{{ $latestBookings->links() }}</div>
+            @endif
+        </x-card>
 
-        <div class="mb-4 grid grid-cols-2 gap-2">
-            @forelse ($roomStatusCounts as $label => $total)
-                <div class="rounded-lg bg-surface-variant p-3">
-                    <p class="text-xs uppercase text-text-muted">{{ $label }}</p>
-                    <p class="text-xl font-bold">{{ number_format($total) }}</p>
-                </div>
-            @empty
-                <p class="col-span-2 text-sm text-text-muted">No rooms configured.</p>
-            @endforelse
-        </div>
+        <div class="space-y-6">
+            <x-card title="Status room" subtitle="Distribusi seluruh room">
+                @php
+                    $statusTotal = max(1, (int) $roomStatusCounts->sum());
+                    $tones = ['Available' => 'bg-success', 'Maintenance' => 'bg-warning', 'Unavailable' => 'bg-border-strong', 'Closed' => 'bg-error'];
+                @endphp
 
-        <div class="space-y-3">
-            @forelse ($rooms as $room)
-                <div class="flex items-center justify-between border-b border-border pb-3 last:border-0">
-                    <div>
-                        <p class="font-medium">{{ $room->name }}</p>
-                        <p class="text-xs text-text-muted">{{ $room->type }}</p>
+                @forelse ($roomStatusCounts as $label => $total)
+                    @php $pct = round(($total / $statusTotal) * 100); @endphp
+                    <div class="{{ $loop->first ? '' : 'mt-3' }}">
+                        <div class="mb-1 flex items-center justify-between text-xs">
+                            <span class="font-medium text-text-secondary">{{ $label === 'Closed' ? 'Ditutup' : $label }}</span>
+                            <span class="tnum text-text-muted">{{ $total }} room · {{ $pct }}%</span>
+                        </div>
+                        <div class="h-1.5 overflow-hidden rounded-full bg-surface-sunken">
+                            <div class="h-full rounded-full {{ $tones[$label] ?? 'bg-primary' }}" style="width: {{ max(2, $pct) }}%"></div>
+                        </div>
                     </div>
-                    <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ $room->is_closed || $room->status !== 'Available' ? 'bg-error/10 text-error' : 'bg-success/10 text-success' }}">
-                        {{ $room->is_closed ? 'Closed' : $room->status }}
-                    </span>
-                </div>
-            @empty
-                <p class="text-sm text-text-muted">No rooms configured.</p>
-            @endforelse
-        </div>
-    </section>
-</div>
+                @empty
+                    <p class="text-sm text-text-muted">Belum ada room yang dikonfigurasi.</p>
+                @endforelse
 
-<script>
-    if (window.BookPlayEcho) {
-        window.BookPlayEcho.private('channel.admin.bookings')
-            .listen('.booking.created', () => {
-                window.location.reload();
-            })
-            .listen('.booking.updated', () => {
-                window.location.reload();
-            });
-        window.BookPlayEcho.private('channel.admin.transactions')
-            .listen('.transaction.updated', () => {
-                window.location.reload();
-            });
-    }
-</script>
+                <div class="mt-5 grid grid-cols-2 gap-3 border-t border-border-subtle pt-4">
+                    <div>
+                        <p class="text-[11px] uppercase tracking-wide text-text-muted">Total room</p>
+                        <p class="tnum text-lg font-semibold">{{ number_format($roomsCount) }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[11px] uppercase tracking-wide text-text-muted">Siap dipakai</p>
+                        <p class="tnum text-lg font-semibold">{{ number_format($activeRoomsCount) }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[11px] uppercase tracking-wide text-text-muted">Pengguna</p>
+                        <p class="tnum text-lg font-semibold">{{ number_format($usersCount) }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[11px] uppercase tracking-wide text-text-muted">Sesi selesai</p>
+                        <p class="tnum text-lg font-semibold">{{ number_format($completedBookings) }}</p>
+                    </div>
+                </div>
+
+                @if ($rooms->isNotEmpty())
+                    <ul class="mt-5 space-y-1.5 border-t border-border-subtle pt-4">
+                        @foreach ($rooms as $room)
+                            <li class="flex items-center justify-between gap-3">
+                                <a href="{{ route('admin.rooms.edit', $room) }}" class="min-w-0 truncate text-sm text-text-secondary hover:text-text-primary hover:underline">{{ $room->name }}</a>
+                                <x-badge :variant="$room->is_closed ? 'danger' : ($room->status === 'Available' ? 'success' : 'warning')">
+                                    {{ $room->is_closed ? 'Ditutup' : ($room->status === 'Available' ? 'Tersedia' : $room->status) }}
+                                </x-badge>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </x-card>
+
+            <x-card title="Akses cepat">
+                <div class="grid gap-1">
+                    @foreach ([
+                        ['Tambah room', 'monitor', route('admin.rooms.create')],
+                        ['Kelola bundling', 'package', route('admin.bundles.index')],
+                        ['Jam operasional', 'clock', route('admin.operating-hours.index')],
+                        ['Lihat laporan', 'bar-chart', route('admin.reports.index')],
+                    ] as [$label, $icon, $url])
+                        <a href="{{ $url }}" class="group flex items-center gap-2.5 rounded-md px-2 py-2 text-sm text-text-secondary transition-colors duration-150 hover:bg-surface-sunken hover:text-text-primary">
+                            <x-icon name="{{ $icon }}" class="size-4 text-text-tertiary group-hover:text-secondary" />
+                            {{ $label }}
+                            <x-icon name="chevron-right" class="ml-auto size-3.5 text-text-tertiary" />
+                        </a>
+                    @endforeach
+                </div>
+            </x-card>
+        </div>
+    </div>
+
+    <p class="mt-6 flex items-center gap-1.5 text-xs text-text-muted">
+        <x-icon name="info" class="size-3.5" />
+        Halaman ini menyegarkan data otomatis saat ada booking atau pembayaran baru.
+    </p>
+
+    <script>
+        if (window.BookPlayEcho) {
+            window.BookPlayEcho.private('channel.admin.bookings')
+                .listen('.booking.created', () => window.location.reload())
+                .listen('.booking.updated', () => window.location.reload());
+            window.BookPlayEcho.private('channel.admin.transactions')
+                .listen('.transaction.updated', () => window.location.reload());
+        }
+    </script>
 @endsection

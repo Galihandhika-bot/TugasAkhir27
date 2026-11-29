@@ -29,6 +29,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Admins get the Indonesian branded reset email instead of Laravel's default one.
+     */
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Notifications\AdminResetPasswordNotification((string) $token));
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

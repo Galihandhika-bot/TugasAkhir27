@@ -74,11 +74,12 @@ val LightColorScheme = androidx.compose.material3.lightColorScheme(
 
 // Dark Color Scheme for Material3
 val DarkColorScheme = androidx.compose.material3.darkColorScheme(
-    primary = Mint,
-    onPrimary = Ink,
-    primaryContainer = Navy,
+    // Coral stays the action colour in dark mode; mint would look like a disabled button.
+    primary = Coral,
+    onPrimary = White,
+    primaryContainer = Color(0xFF1B3A5A),
     onPrimaryContainer = Mint,
-    secondary = Coral,
+    secondary = Color(0xFFFFB4A8),
     onSecondary = Ink,
     secondaryContainer = CoralDark,
     onSecondaryContainer = White,

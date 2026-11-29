@@ -13,12 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
+// Mirrors docs/design-system.md: 6 / 10 / 16 / 20dp. Nothing is fully rounded
+// except avatars and chips, which draw their own CircleShape.
 val Shapes = Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
     small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
     large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
 )
 
 @Composable

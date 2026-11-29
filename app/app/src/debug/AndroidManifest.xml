@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Hanya ikut di build debug: dipakai untuk self check alur fitur lewat ViewModel. -->
+    <application>
+        <activity
+            android:name=".SelfCheckActivity"
+            android:exported="true"
+            android:label="PlayBook Self Check" />
+    </application>
+</manifest>

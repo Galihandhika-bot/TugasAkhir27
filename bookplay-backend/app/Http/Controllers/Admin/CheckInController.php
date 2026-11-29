@@ -33,7 +33,22 @@ class CheckInController extends Controller
             ->orderBy('start_time')
             ->get();
 
-        return view('admin.check-in.index', compact('runningBookings'));
+        // Tiket yang masih menunggu scan: dipakai sebagai pintasan di kartu input manual.
+        $readyBookings = Booking::query()
+            ->with(['room', 'user', 'ticket', 'transaction'])
+            ->where('booking_date', '>=', now()->toDateString())
+            ->whereIn('status', ['pending', 'confirmed'])
+            ->whereHas('transaction', fn ($query) => $query->where('payment_status', 'paid'))
+            ->where(function ($query): void {
+                $query->whereDoesntHave('ticket')
+                    ->orWhereHas('ticket', fn ($ticket) => $ticket->whereNull('checked_in_at'));
+            })
+            ->orderBy('booking_date')
+            ->orderBy('start_time')
+            ->limit(5)
+            ->get();
+
+        return view('admin.check-in.index', compact('runningBookings', 'readyBookings'));
     }
 
     private function autoCheckOutExpired(): void
@@ -58,7 +73,7 @@ class CheckInController extends Controller
             $expiresAt = $startAt->copy()->addHours((int) $booking->duration_hours);
 
             if ($now->greaterThanOrEqualTo($expiresAt)) {
-                DB::transaction(function () use ($booking, $ticket): void {
+                DB::transaction(function () use ($booking, $ticket, $expiresAt): void {
                     $ticket->update(['checked_out_at' => $expiresAt]);
                     $booking->update(['status' => 'completed']);
                 });
@@ -103,6 +118,14 @@ class CheckInController extends Controller
     public function checkIn(Booking $booking): JsonResponse
     {
         Gate::authorize('update', $booking);
+
+        $opensAt = $this->checkInOpensAt($booking);
+        if ($opensAt !== null && now()->lessThan($opensAt)) {
+            return response()->json([
+                'success' => false,
+                'message' => $this->tooEarlyMessage($opensAt),
+            ], 422);
+        }
 
         DB::transaction(function () use ($booking): void {
             $locked = Booking::query()
@@ -166,6 +189,30 @@ class CheckInController extends Controller
         ]);
     }
 
+    /** Check-in baru boleh dilakukan sekian menit sebelum jam mulai. */
+    private function checkInOpensAt(Booking $booking): ?Carbon
+    {
+        if ($booking->booking_date === null) {
+            return null;
+        }
+
+        $startTime = substr((string) $booking->start_time, 0, 5);
+        if ($startTime === '') {
+            return null;
+        }
+
+        return Carbon::createFromFormat(
+            'Y-m-d H:i',
+            $booking->booking_date->toDateString().' '.$startTime
+        )->subMinutes((int) config('booking.check_in_lead_minutes', 30));
+    }
+
+    private function tooEarlyMessage(Carbon $opensAt): string
+    {
+        return 'Check-in dibuka '.config('booking.check_in_lead_minutes', 30)
+            .' menit sebelum jam mulai, yaitu '.$opensAt->format('H:i').'.';
+    }
+
     private function normalizeCode(string $code): string
     {
         $code = trim($code);
@@ -179,6 +226,8 @@ class CheckInController extends Controller
     private function bookingPayload(Booking $booking): array
     {
         $ticket = $booking->ticket;
+        $opensAt = $this->checkInOpensAt($booking);
+        $isEarly = $opensAt !== null && now()->lessThan($opensAt);
 
         return [
             'id' => $booking->id,
@@ -195,7 +244,11 @@ class CheckInController extends Controller
             'checked_in_at' => optional($ticket?->checked_in_at)->toIso8601String(),
             'can_check_in' => $booking->transaction?->payment_status === 'paid'
                 && in_array($booking->status, ['pending', 'confirmed'], true)
-                && $ticket?->checked_in_at === null,
+                && $ticket?->checked_in_at === null
+                && ! $isEarly,
+            'check_in_opens_at' => $opensAt?->toIso8601String(),
+            'check_in_too_early' => $isEarly,
+            'check_in_message' => $isEarly && $opensAt !== null ? $this->tooEarlyMessage($opensAt) : null,
         ];
     }
 }

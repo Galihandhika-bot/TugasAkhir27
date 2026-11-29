@@ -31,7 +31,7 @@ class AdminFnbCategoryDeleteTest extends TestCase
         $this->actingAs($admin)->get(route('admin.fnb.categories.index'))
             ->assertOk()
             ->assertSee('Snacks')
-            ->assertSee('Inactive');
+            ->assertSee('Nonaktif');
     }
 
     public function test_deactivating_category_also_deactivates_its_items(): void
@@ -83,7 +83,7 @@ class AdminFnbCategoryDeleteTest extends TestCase
         $this->actingAs($admin)->get(route('admin.fnb.items.create'))
             ->assertOk()
             ->assertSee('Active Drinks')
-            ->assertSee('Retired Drinks (Inactive)');
+            ->assertSee('Retired Drinks (nonaktif)');
     }
 
     public function test_editing_an_item_keeps_its_inactive_category_selected(): void
@@ -94,7 +94,7 @@ class AdminFnbCategoryDeleteTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.fnb.items.edit', $item))
             ->assertOk()
-            ->assertSee('Legacy Drinks (Inactive)')
+            ->assertSee('Legacy Drinks (nonaktif)')
             ->assertSee('value="'.$category->id.'" selected', false);
     }
 }

@@ -1,69 +1,87 @@
 @extends('layouts.admin')
-@section('title', 'F&B Items')
-@section('content')
-<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <p class="text-sm text-text-muted">Menu items available for add-ons</p>
-        <h2 class="text-2xl font-bold sm:text-3xl">F&B Items</h2>
-    </div>
-    <x-app-button href="{{ route('admin.fnb.items.create') }}">
-        <x-icon name="plus" class="size-4" />
-        Add item
-    </x-app-button>
-</div>
+@section('title', 'Item F&B')
+@section('breadcrumb_eyebrow', 'Katalog · Item F&B')
 
-<div class="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
-    <table class="w-full min-w-[700px] text-left text-sm">
-        <thead class="bg-surface-variant text-xs uppercase text-text-muted">
-            <tr>
-                <th class="p-3">Name</th>
-                <th class="p-3">Category</th>
-                <th class="p-3">Price</th>
-                <th class="p-3">Stok</th>
-                <th class="p-3">Available</th>
-                <th class="p-3 text-right">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($items as $item)
-                <tr class="border-t border-border transition-colors hover:bg-surface-variant">
-                    <td class="p-3 font-medium">{{ $item->name }}</td>
-                    <td class="p-3">{{ $item->category?->name ?? '-' }}</td>
-                    <td class="p-3">Rp{{ number_format($item->price, 0, ',', '.') }}</td>
-                    <td class="p-3">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ $item->quantity > 0 ? 'bg-success/10 text-success' : 'bg-error/10 text-error' }}">
-                            {{ $item->quantity > 0 ? $item->quantity.' stok' : 'Habis' }}
-                        </span>
-                    </td>
-                    <td class="p-3">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-medium {{ $item->is_available ? 'bg-success/10 text-success' : 'bg-border-medium/10 text-text-muted' }}">
-                            {{ $item->is_available ? 'Available' : 'Unavailable' }}
-                        </span>
-                    </td>
-                    <td class="p-3">
-                        <div class="flex items-center justify-end gap-2">
-                            <x-app-button href="{{ route('admin.fnb.items.edit', $item) }}" variant="secondary" size="sm">
-                                <x-icon name="pencil" class="size-4" />
-                                Edit
-                            </x-app-button>
-                            <form method="post" action="{{ route('admin.fnb.items.destroy', $item) }}" onsubmit="return confirm('Delete this item?')">
-                                @csrf
-                                @method('DELETE')
-                                <x-app-button type="submit" variant="danger" size="sm">
-                                    <x-icon name="trash" class="size-4" />
-                                    Delete
-                                </x-app-button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="6" class="p-3 text-center text-text-muted">No items yet.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
-    <div class="border-t border-border p-4">{{ $items->links() }}</div>
-</div>
+@section('content')
+    <x-page-header
+        title="Item F&B"
+        subtitle="Menu yang bisa ditambahkan pelanggan saat booking."
+        :breadcrumb="['Katalog' => null, 'Item F&B' => null]"
+    >
+        <x-slot:actions>
+            <x-app-button href="{{ route('admin.fnb.categories.index') }}" variant="secondary" size="sm">
+                <x-icon name="tags" class="size-4" />
+                Kategori
+            </x-app-button>
+            <x-app-button href="{{ route('admin.fnb.items.create') }}">
+                <x-icon name="plus" class="size-4" />
+                Tambah item
+            </x-app-button>
+        </x-slot:actions>
+    </x-page-header>
+
+    <x-card :padding="false">
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[760px] text-left text-sm">
+                <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
+                    <tr>
+                        <th class="px-5 py-2.5 font-medium">Item</th>
+                        <th class="px-3 py-2.5 font-medium">Kategori</th>
+                        <th class="px-3 py-2.5 text-right font-medium">Harga</th>
+                        <th class="px-3 py-2.5 text-right font-medium">Stok</th>
+                        <th class="px-3 py-2.5 font-medium">Status</th>
+                        <th class="px-5 py-2.5 text-right font-medium">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    @forelse ($items as $item)
+                        <tr class="transition-colors duration-150 hover:bg-surface-sunken/60">
+                            <td class="px-5 py-3 font-medium text-text-primary">{{ $item->name }}</td>
+                            <td class="px-3 py-3 text-text-secondary">{{ $item->category?->name ?? '—' }}</td>
+                            <td class="tnum whitespace-nowrap px-3 py-3 text-right font-medium">Rp{{ number_format($item->price, 0, ',', '.') }}</td>
+                            <td class="tnum px-3 py-3 text-right {{ $item->quantity > 0 ? 'text-text-secondary' : 'text-error' }}">{{ $item->quantity }}</td>
+                            <td class="px-3 py-3">
+                                @if (! $item->is_available)
+                                    <x-badge variant="neutral">Nonaktif</x-badge>
+                                @elseif ($item->quantity > 0)
+                                    <x-badge variant="success">Tersedia</x-badge>
+                                @else
+                                    <x-badge variant="danger">Habis</x-badge>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3">
+                                <div class="flex items-center justify-end gap-1">
+                                    <x-app-button href="{{ route('admin.fnb.items.edit', $item) }}" variant="ghost" size="sm">
+                                        <x-icon name="pencil" class="size-4" />
+                                        Edit
+                                    </x-app-button>
+                                    <form method="post" action="{{ route('admin.fnb.items.destroy', $item) }}" onsubmit="return confirm('Hapus item {{ $item->name }}?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="rounded p-1.5 text-text-muted transition-colors hover:bg-error-light hover:text-error" aria-label="Hapus {{ $item->name }}">
+                                            <x-icon name="trash" class="size-4" />
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-5 py-10">
+                                <x-empty-state icon="utensils" title="Belum ada item F&B" description="Tambahkan menu pertama agar pelanggan bisa memesan makanan atau minuman.">
+                                    <x-slot:action>
+                                        <x-app-button href="{{ route('admin.fnb.items.create') }}" size="sm">Tambah item</x-app-button>
+                                    </x-slot:action>
+                                </x-empty-state>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        @if ($items->hasPages())
+            <div class="border-t border-border-subtle px-5 py-3">{{ $items->links() }}</div>
+        @endif
+    </x-card>
 @endsection

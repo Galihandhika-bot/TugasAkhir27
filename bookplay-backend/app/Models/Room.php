@@ -26,4 +26,26 @@ class Room extends Model
     {
         return $this->hasMany(Booking::class);
     }
+
+    public function photos(): HasMany
+    {
+        return $this->hasMany(RoomPhoto::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** Cover photo, falling back to the first uploaded photo. */
+    public function coverPhoto(): ?RoomPhoto
+    {
+        return $this->photos->firstWhere('is_cover', true) ?? $this->photos->first();
+    }
+
+    public function coverUrl(): ?string
+    {
+        // Path relatif supaya klien (Android) bisa menyelesaikannya ke host API-nya sendiri.
+        return $this->coverPhoto()?->relativeUrl();
+    }
+
+    public function photosForApi(): array
+    {
+        return $this->photos->map(fn (RoomPhoto $photo) => $photo->toApiArray())->values()->all();
+    }
 }

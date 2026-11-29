@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\BookingItem;
 use App\Models\FnbItem;
 use App\Models\OperatingHour;
+use App\Models\Report;
 use App\Models\Room;
 use App\Models\Ticket;
 use App\Models\Transaction;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
@@ -129,7 +131,7 @@ class ReportController extends Controller
 
     public function exportCsv(Request $request): StreamedResponse
     {
-        Gate::authorize('export', ReportPolicy::class);
+        Gate::authorize('export', \App\Models\Report::class);
 
         $startDate = $request->filled('start_date') ? \Carbon\Carbon::parse($request->string('start_date'))->startOfDay() : now()->startOfMonth();
         $endDate = $request->filled('end_date') ? \Carbon\Carbon::parse($request->string('end_date'))->endOfDay() : now()->endOfMonth();
@@ -145,7 +147,7 @@ class ReportController extends Controller
 
         $filename = 'laporan-' . $startDate->format('Y-m-d') . '_' . $endDate->format('Y-m-d') . '.csv';
 
-        return (new StreamedResponse(function () use ($bookings): void {
+        return new StreamedResponse(function () use ($bookings): void {
             $handle = fopen('php://output', 'w');
             fputs($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
             fputcsv($handle, ['Tanggal', 'Jenis', 'Keterangan', 'Jumlah']);
@@ -160,15 +162,15 @@ class ReportController extends Controller
             }
 
             fclose($handle);
-        }))->withHeaders([
+        }, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
         ]);
     }
 
-    public function exportPdf(Request $request): RedirectResponse
+    public function exportPdf(Request $request): Response
     {
-        Gate::authorize('export', ReportPolicy::class);
+        Gate::authorize('export', Report::class);
 
         $startDate = $request->filled('start_date') ? \Carbon\Carbon::parse($request->string('start_date'))->startOfDay() : now()->startOfMonth();
         $endDate = $request->filled('end_date') ? \Carbon\Carbon::parse($request->string('end_date'))->endOfDay() : now()->endOfMonth();

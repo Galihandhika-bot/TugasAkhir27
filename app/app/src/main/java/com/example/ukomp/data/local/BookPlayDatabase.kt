@@ -30,7 +30,7 @@ data class PendingSyncEntity(@PrimaryKey val operationId: String, val userId: In
 data class BookingDraftEntity(@PrimaryKey val requestId: String, val userId: Int, val payloadJson: String, val createdAt: Long = System.currentTimeMillis())
 
 @Entity(tableName = "bookings", primaryKeys = ["userId", "id"])
-data class BookingEntity(val userId: Int, val id: Int, val bookingCode: String, val roomId: Int?, val roomName: String, val bookingDate: String, val startTime: String, val endTime: String, val durationHours: Int, val roomPricePerHour: Int, val totalAmount: Int, val bookingStatus: String, val paymentStatus: String, val paymentMethod: String, val ticketStatus: String, val fnbSubtotal: Int, val bundlePrice: Int, val bundleName: String, val cachedAt: Long = System.currentTimeMillis(), val updatedAt: String? = null)
+data class BookingEntity(val userId: Int, val id: Int, val bookingCode: String, val roomId: Int?, val roomName: String, val bookingDate: String, val startTime: String, val endTime: String, val durationHours: Int, val roomPricePerHour: Int, val totalAmount: Int, val bookingStatus: String, val paymentStatus: String, val paymentMethod: String, val ticketStatus: String, val fnbSubtotal: Int, val bundlePrice: Int, val bundleName: String, val cachedAt: Long = System.currentTimeMillis(), val updatedAt: String? = null, val itemsJson: String = "")
 @Entity(tableName = "transactions", primaryKeys = ["userId", "id"])
 data class TransactionEntity(
     val userId: Int,
@@ -105,7 +105,7 @@ interface BookPlayDao {
     @Query("DELETE FROM tickets WHERE userId = :userId AND id NOT IN (:ids)") suspend fun deleteTicketsNotIn(userId: Int, ids: List<Int>)
 }
 
-@Database(entities = [ProfileEntity::class, OperatingHourEntity::class, RoomEntity::class, FnbEntity::class, BundleEntity::class, BookingEntity::class, TransactionEntity::class, TicketEntity::class, PendingSyncEntity::class, BookingDraftEntity::class], version = 7, exportSchema = true)
+@Database(entities = [ProfileEntity::class, OperatingHourEntity::class, RoomEntity::class, FnbEntity::class, BundleEntity::class, BookingEntity::class, TransactionEntity::class, TicketEntity::class, PendingSyncEntity::class, BookingDraftEntity::class], version = 8, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class BookPlayDatabase : RoomDatabase() {
     abstract fun bookPlayDao(): BookPlayDao
@@ -141,10 +141,15 @@ abstract class BookPlayDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN midtransRedirectUrl TEXT")
             }
         }
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bookings ADD COLUMN itemsJson TEXT NOT NULL DEFAULT ''")
+            }
+        }
         @Volatile private var instance: BookPlayDatabase? = null
         fun get(context: android.content.Context): BookPlayDatabase = instance ?: synchronized(this) {
             instance ?: androidx.room.Room.databaseBuilder(context.applicationContext, BookPlayDatabase::class.java, "bookplay-local.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build().also { instance = it }
         }
     }

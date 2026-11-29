@@ -21,7 +21,11 @@ class AdminController extends Controller
 {
     public function rooms(Request $request): JsonResponse
     {
-        $rooms = Room::query()->with('category')->orderBy('type')->paginate(50);
+        $rooms = Room::query()->with(['category', 'photos'])->orderBy('type')->paginate(50);
+        $rooms->getCollection()->transform(fn (Room $room) => array_merge($room->toArray(), [
+            'photos' => $room->photosForApi(),
+            'cover_url' => $room->coverUrl(),
+        ]));
 
         return response()->json(['data' => $rooms]);
     }

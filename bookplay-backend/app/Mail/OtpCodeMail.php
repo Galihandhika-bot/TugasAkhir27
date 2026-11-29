@@ -16,12 +16,15 @@ class OtpCodeMail extends Mailable
         public string $recipientName,
         public string $code,
         public int $expiresInMinutes,
+        public string $purpose = 'register',
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Kode Verifikasi PlayBook',
+            subject: $this->purpose === 'reset_password'
+                ? 'Kode atur ulang kata sandi PlayBook: ' . $this->code
+                : 'Kode verifikasi PlayBook: ' . $this->code,
         );
     }
 
@@ -29,6 +32,7 @@ class OtpCodeMail extends Mailable
     {
         return new Content(
             view: 'emails.otp-code',
+            text: 'emails.otp-code-text',
         );
     }
 }

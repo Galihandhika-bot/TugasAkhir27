@@ -29,7 +29,17 @@ data class AuthUser(
 
 data class LogoutResponse(val message: String)
 
+data class ResetPasswordResponse(val message: String? = null)
+
 data class UserResponse(val id: Int, val name: String, val email: String, val role: String? = null, val status: String? = null)
+
+data class RoomPhotoItem(
+    val id: Int,
+    val url: String? = null,
+    val alt_text: String? = null,
+    val is_cover: Boolean = false,
+    val sort_order: Int? = null
+)
 
 data class RoomItem(
     val id: Int,
@@ -39,7 +49,11 @@ data class RoomItem(
     val status: String,
     val is_closed: Boolean,
     val quantity: Int? = null,
-    val remaining: Int? = null
+    val remaining: Int? = null,
+    // Nullable: Gson tidak memakai nilai default Kotlin saat field absen di JSON,
+    // jadi payload lama/parsial bisa menghasilkan null. Pakai `.orEmpty()`.
+    val photos: List<RoomPhotoItem>? = null,
+    val cover_url: String? = null
 )
 
 data class RoomsResponse(
@@ -94,6 +108,15 @@ data class FnbCategoryResponse(
 
 typealias FnbCategoriesResponse = List<FnbCategoryResponse>
 
+data class BundleFnbItem(
+    val id: Int,
+    val name: String,
+    val price: Int,
+    val pivot: BundleFnbPivot? = null
+)
+
+data class BundleFnbPivot(val quantity: Int = 1)
+
 data class BundleItem(
     val id: Int,
     val name: String,
@@ -101,7 +124,8 @@ data class BundleItem(
     val price: Int,
     val room_type: String,
     val duration_hours: Int,
-    val is_active: Boolean
+    val is_active: Boolean,
+    val fnb_items: List<BundleFnbItem> = emptyList()
 )
 
 typealias BundlesResponse = List<BundleItem>
@@ -197,12 +221,15 @@ data class TicketItemResponse(val data: TicketResponse)
 
 typealias BookingResponse = BookingResponseItem
 
+data class BookingItemLine(val name: String, val quantity: Int, val subtotal: Int)
+
 data class BookingRequest(
-    val room_id: Int,
+    // Mode paket bundling tidak memilih room/jam: server yang menentukan.
+    val room_id: Int? = null,
     val booking_date: String,
-    val start_time: String,
-    val end_time: String,
-    val duration_hours: Int,
+    val start_time: String? = null,
+    val end_time: String? = null,
+    val duration_hours: Int? = null,
     val payment_method: String,
     val bundle_id: Int? = null,
     val items: List<BookingItemRequest>? = null

@@ -1,242 +1,236 @@
 @extends('layouts.admin')
 @section('title', 'Laporan')
+@section('breadcrumb_eyebrow', 'Pengaturan · Laporan')
+
 @section('content')
-<div class="mb-6">
-    <p class="text-sm text-text-muted">Pantau kinerja bisnis, pendapatan, okupansi, dan F&B</p>
-    <h2 class="text-2xl font-bold sm:text-3xl">Laporan</h2>
-</div>
+    @php
+        $hasFilter = request()->hasAny(['start_date', 'end_date', 'room_id', 'status']);
+        $occupancyRate = isset($occupancy[0]) ? $occupancy[0]['occupancy_rate'] : 0;
+        $statusLabels = ['pending' => 'Menunggu', 'confirmed' => 'Dikonfirmasi', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan'];
+    @endphp
 
-<form method="get" class="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
-    <div class="min-w-[180px] flex-1">
-        <label for="filter-start" class="mb-1 block text-xs font-medium uppercase text-text-muted">Tanggal awal</label>
-        <input id="filter-start" type="date" name="start_date" value="{{ $startDate->format('Y-m-d') }}" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-    </div>
-    <div class="min-w-[180px] flex-1">
-        <label for="filter-end" class="mb-1 block text-xs font-medium uppercase text-text-muted">Tanggal akhir</label>
-        <input id="filter-end" type="date" name="end_date" value="{{ $endDate->format('Y-m-d') }}" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-    </div>
-    <div class="min-w-[200px] flex-1">
-        <label for="filter-room" class="mb-1 block text-xs font-medium uppercase text-text-muted">Ruangan</label>
-        <select id="filter-room" name="room_id" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-            <option value="">Semua ruangan</option>
-            @foreach ($rooms as $room)
-                <option value="{{ $room->id }}" @selected($roomId == $room->id)>{{ $room->name }}</option>
-            @endforeach
-        </select>
-    </div>
-    <div class="min-w-[160px] flex-1">
-        <label for="filter-status" class="mb-1 block text-xs font-medium uppercase text-text-muted">Status booking</label>
-        <select id="filter-status" name="status" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-            <option value="">Semua status</option>
-            @foreach (['pending', 'confirmed', 'completed', 'cancelled'] as $s)
-                <option value="{{ $s }}" @selected($status === $s)>{{ ucfirst($s) }}</option>
-            @endforeach
-        </select>
-    </div>
-    <x-app-button type="submit">
-        <x-icon name="filter" class="size-4" />
-        Filter
-    </x-app-button>
-    @if (request()->hasAny(['start_date', 'end_date', 'room_id', 'status']))
-        <x-app-button href="{{ route('admin.reports.index') }}" variant="ghost">Reset</x-app-button>
-    @endif
-    <div class="flex-1 flex justify-end gap-2">
-        <a href="{{ route('admin.reports.export-csv', request()->query()) }}" class="x-app-button rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-variant">
-            <x-icon name="download" class="size-4" />
-            Export CSV
-        </a>
-        <a href="{{ route('admin.reports.export-pdf', request()->query()) }}" class="x-app-button rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-variant">
-            <x-icon name="file-text" class="size-4" />
-            Export PDF
-        </a>
-    </div>
-</form>
+    <x-page-header
+        title="Laporan"
+        subtitle="Pendapatan, okupansi, dan performa F&B pada rentang tanggal yang dipilih."
+        :breadcrumb="['Pengaturan' => null, 'Laporan' => null]"
+    >
+        <x-slot:actions>
+            <x-app-button href="{{ route('admin.reports.export-csv', request()->query()) }}" variant="secondary" size="sm">
+                <x-icon name="download" class="size-4" />
+                CSV
+            </x-app-button>
+            <x-app-button href="{{ route('admin.reports.export-pdf', request()->query()) }}" variant="secondary" size="sm">
+                <x-icon name="printer" class="size-4" />
+                PDF
+            </x-app-button>
+        </x-slot:actions>
+    </x-page-header>
 
-<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <p class="text-sm text-text-muted">Total pendapatan</p>
-        <p class="mt-2 text-2xl font-bold">Rp{{ number_format($revenueTotal, 0, ',', '.') }}</p>
-        <p class="mt-1 text-xs text-text-muted">Transaksi yang sudah lunas</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <p class="text-sm text-text-muted">Total booking</p>
-        <p class="mt-2 text-2xl font-bold">{{ number_format($bookingsCount) }}</p>
-        <p class="mt-1 text-xs text-text-muted">Semua booking dalam rentang</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <p class="text-sm text-text-muted">Tingkat okupansi</p>
-        <p class="mt-2 text-2xl font-bold">{{ isset($occupancy[0]) ? $occupancy[0]['occupancy_rate'] : 0 }}%</p>
-        <p class="mt-1 text-xs text-text-muted">Rata-rata semua ruangan</p>
-    </div>
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <p class="text-sm text-text-muted">Total F&B</p>
-        <p class="mt-2 text-2xl font-bold">Rp{{ number_format($fnbTotal, 0, ',', '.') }}</p>
-        <p class="mt-1 text-xs text-text-muted">Pendapatan makanan &amp; minuman</p>
-    </div>
-</div>
+    <form method="get" class="mb-5 flex flex-wrap items-end gap-2">
+        <div class="w-40">
+            <label for="filter-start" class="mb-1.5 block text-xs font-medium text-text-secondary">Dari tanggal</label>
+            <input id="filter-start" type="date" name="start_date" value="{{ $startDate->format('Y-m-d') }}"
+                   class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+        </div>
+        <div class="w-40">
+            <label for="filter-end" class="mb-1.5 block text-xs font-medium text-text-secondary">Sampai</label>
+            <input id="filter-end" type="date" name="end_date" value="{{ $endDate->format('Y-m-d') }}"
+                   class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+        </div>
+        <div class="w-44">
+            <label for="filter-room" class="mb-1.5 block text-xs font-medium text-text-secondary">Room</label>
+            <select id="filter-room" name="room_id" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                <option value="">Semua room</option>
+                @foreach ($rooms as $room)
+                    <option value="{{ $room->id }}" @selected($roomId == $room->id)>{{ $room->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="w-40">
+            <label for="filter-status" class="mb-1.5 block text-xs font-medium text-text-secondary">Status</label>
+            <select id="filter-status" name="status" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                <option value="">Semua</option>
+                @foreach ($statusLabels as $value => $label)
+                    <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+        <x-app-button type="submit" variant="secondary">
+            <x-icon name="filter" class="size-4" />
+            Terapkan
+        </x-app-button>
+        @if ($hasFilter)
+            <x-app-button href="{{ route('admin.reports.index') }}" variant="ghost">Reset</x-app-button>
+        @endif
+    </form>
 
-<div class="mt-6 grid gap-6 xl:grid-cols-3">
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-sm xl:col-span-2">
-        <div class="mb-4 flex items-center justify-between">
-            <h3 class="text-lg font-semibold">Pendapatan per tanggal</h3>
-        </div>
-        <div class="h-[300px]">
-            <canvas id="revenueChart"></canvas>
-        </div>
-    </section>
-
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <div class="mb-4 flex items-center justify-between">
-            <h3 class="text-lg font-semibold">Okupansi ruangan</h3>
-        </div>
-        <div class="h-[300px]">
-            <canvas id="occupancyChart"></canvas>
-        </div>
-    </section>
-
-    <section class="rounded-xl border border-border bg-surface p-5 shadow-sm xl:col-span-2">
-        <div class="mb-4 flex items-center justify-between">
-            <h3 class="text-lg font-semibold">Top item F&B</h3>
-        </div>
-        <div class="h-[300px]">
-            <canvas id="fnbChart"></canvas>
-        </div>
-    </section>
-</div>
-
-<section class="mt-6 rounded-xl border border-border bg-surface p-5 shadow-sm">
-    <div class="mb-4 flex items-center justify-between">
-        <h3 class="text-lg font-semibold">Transaksi pendapatan</h3>
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <x-stat label="Total pendapatan" value="Rp{{ number_format($revenueTotal, 0, ',', '.') }}" hint="Transaksi lunas" icon="wallet" />
+        <x-stat label="Total booking" :value="number_format($bookingsCount)" hint="Semua status dalam rentang" icon="calendar-check" />
+        <x-stat label="Okupansi rata-rata" :value="$occupancyRate.'%'" hint="Semua room terpilih" icon="monitor" />
+        <x-stat label="Pendapatan F&B" value="Rp{{ number_format($fnbTotal, 0, ',', '.') }}" hint="Makanan & minuman" icon="utensils" />
     </div>
-    <div class="overflow-x-auto">
-        <table class="w-full min-w-[700px] text-left text-sm">
-            <thead class="bg-surface-variant text-xs uppercase text-text-muted">
-                <tr>
-                    <th class="p-3">Tanggal</th>
-                    <th class="p-3">Kode booking</th>
-                    <th class="p-3">Pelanggan</th>
-                    <th class="p-3">Ruangan</th>
-                    <th class="p-3 text-right">Jumlah</th>
-                    <th class="p-3">Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($bookings as $booking)
-                    <tr class="border-t border-border transition-colors hover:bg-surface-variant">
-                        <td class="p-3">{{ $booking->booking_date->format('Y-m-d') }}</td>
-                        <td class="p-3 font-medium">{{ $booking->booking_code }}</td>
-                        <td class="p-3">{{ $booking->user?->name ?? '-' }}</td>
-                        <td class="p-3">{{ $booking->room?->name ?? '-' }}</td>
-                        <td class="p-3 text-right font-medium">Rp{{ number_format($booking->transaction?->amount ?? 0, 0, ',', '.') }}</td>
-                        <td class="p-3">
-                            <span class="rounded-full px-2.5 py-1 text-xs font-medium
-                                {{ $booking->transaction?->payment_status === 'paid' ? 'bg-success/10 text-success' : 'bg-surface-variant text-text-secondary' }}">
-                                {{ $booking->transaction?->payment_status ?? 'pending' }}
-                            </span>
-                        </td>
-                    </tr>
-                @empty
+
+    @php
+        $hasRevenue = array_sum($revenueByDate) > 0;
+        $hasOccupancy = collect($occupancy)->sum('occupancy_rate') > 0;
+        $hasFnb = $fnbTop->isNotEmpty();
+    @endphp
+
+    <div class="mt-5 grid gap-5 xl:grid-cols-3">
+        <x-card title="Pendapatan per tanggal" subtitle="Transaksi lunas" class="xl:col-span-2">
+            @if ($hasRevenue)
+                <div class="h-[280px]"><canvas id="revenueChart"></canvas></div>
+            @else
+                <x-empty-state icon="wallet" title="Belum ada pendapatan"
+                    description="Tidak ada transaksi lunas pada rentang tanggal ini. Coba perluas rentangnya." />
+            @endif
+        </x-card>
+
+        <x-card title="Okupansi room" subtitle="Persentase pemakaian">
+            @if ($hasOccupancy)
+                <div class="h-[280px]"><canvas id="occupancyChart"></canvas></div>
+            @else
+                <x-empty-state icon="monitor" title="Room belum terpakai"
+                    description="Belum ada sesi bermain yang tercatat pada rentang ini." />
+            @endif
+        </x-card>
+
+        <x-card title="Item F&B terlaris" subtitle="Berdasarkan jumlah terjual" class="xl:col-span-3">
+            @if ($hasFnb)
+                <div class="h-[260px]"><canvas id="fnbChart"></canvas></div>
+            @else
+                <x-empty-state icon="utensils" title="Belum ada penjualan F&B"
+                    description="Item makanan atau minuman yang terjual akan muncul di sini." />
+            @endif
+        </x-card>
+    </div>
+
+    <x-card title="Transaksi dalam rentang" :padding="false" class="mt-5">
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[760px] text-left text-sm">
+                <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                     <tr>
-                        <td colspan="6" class="p-3 text-center text-text-muted">Tidak ada transaksi dalam rentang yang dipilih.</td>
+                        <th class="px-5 py-2.5 font-medium">Tanggal</th>
+                        <th class="px-3 py-2.5 font-medium">Kode booking</th>
+                        <th class="px-3 py-2.5 font-medium">Pelanggan</th>
+                        <th class="px-3 py-2.5 font-medium">Room</th>
+                        <th class="px-3 py-2.5 text-right font-medium">Jumlah</th>
+                        <th class="px-5 py-2.5 text-right font-medium">Status</th>
                     </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-</section>
+                </thead>
+                <tbody class="divide-y divide-border-subtle">
+                    @forelse ($bookings as $booking)
+                        @php $paid = $booking->transaction?->payment_status === 'paid'; @endphp
+                        <tr class="transition-colors duration-150 hover:bg-surface-sunken/60">
+                            <td class="tnum whitespace-nowrap px-5 py-3 text-text-secondary">{{ $booking->booking_date->format('d M Y') }}</td>
+                            <td class="px-3 py-3">
+                                <a href="{{ route('admin.bookings.show', $booking) }}" class="font-medium text-text-primary hover:text-secondary hover:underline">{{ $booking->booking_code }}</a>
+                            </td>
+                            <td class="max-w-[180px] truncate px-3 py-3 text-text-secondary">{{ $booking->user?->name ?? '—' }}</td>
+                            <td class="px-3 py-3 text-text-secondary">{{ $booking->room?->name ?? '—' }}</td>
+                            <td class="tnum whitespace-nowrap px-3 py-3 text-right font-medium">Rp{{ number_format($booking->transaction?->amount ?? 0, 0, ',', '.') }}</td>
+                            <td class="px-5 py-3 text-right">
+                                <x-badge :variant="$paid ? 'success' : 'warning'">{{ $paid ? 'Lunas' : 'Belum dibayar' }}</x-badge>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-5 py-10">
+                                <x-empty-state icon="bar-chart" title="Belum ada transaksi" description="Tidak ada transaksi pada rentang tanggal ini. Coba perluas rentangnya." />
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </x-card>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-    const revenueLabels = @json(array_keys($revenueByDate));
-    const revenueData = @json(array_values($revenueByDate));
+    @push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        const money = (value) => 'Rp' + Number(value).toLocaleString('id-ID');
+        // Warna diambil dari token desain supaya grafik ikut berubah bersama tema.
+        const token = (name, fallback) => {
+            const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+            return value || fallback;
+        };
+        const accent = token('--color-secondary', '#FF725E');
+        const navy = token('--color-primary', '#102A43');
+        const muted = token('--color-text-tertiary', '#64748B');
+        const gridLine = token('--color-border-subtle', '#E2E8F0');
+        const grid = { color: gridLine };
 
-    new Chart(document.getElementById('revenueChart'), {
-        type: 'line',
-        data: {
-            labels: revenueLabels,
-            datasets: [{
-                label: 'Pendapatan',
-                data: revenueData,
-                borderColor: '#0ea5e9',
-                backgroundColor: 'rgba(14, 165, 233, 0.1)',
-                fill: true,
-                tension: 0.4,
-                pointRadius: 3,
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: { beginAtZero: true, ticks: { callback: v => 'Rp' + v } }
+        const revenueEl = document.getElementById('revenueChart');
+        if (revenueEl) new Chart(revenueEl, {
+            type: 'line',
+            data: {
+                labels: @json(array_keys($revenueByDate)),
+                datasets: [{
+                    data: @json(array_values($revenueByDate)),
+                    borderColor: accent,
+                    backgroundColor: accent + '1a',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 2.5,
+                    pointBackgroundColor: accent,
+                }],
             },
-            plugins: { legend: { display: false } }
-        }
-    });
-
-    const occLabels = @json(array_column($occupancy, 'room_name'));
-    const occData = @json(array_column($occupancy, 'occupancy_rate'));
-
-    new Chart(document.getElementById('occupancyChart'), {
-        type: 'bar',
-        data: {
-            labels: occLabels,
-            datasets: [{
-                label: 'Tingkat okupansi (%)',
-                data: occData,
-                backgroundColor: '#f59e0b',
-                borderRadius: 4,
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%' } }
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: muted, font: { size: 11 } } },
+                    y: { beginAtZero: true, grid, ticks: { color: muted, font: { size: 11 }, callback: (v) => 'Rp' + v.toLocaleString('id-ID') } },
+                },
+                plugins: { legend: { display: false } },
             },
-            plugins: { legend: { display: false } }
-        }
-    });
+        });
 
-    const fnbLabels = @json($fnbTop->map(fn($i) => $i->item_name));
-    const fnbData = @json($fnbTop->map(fn($i) => (int) $i->total_qty));
-
-    new Chart(document.getElementById('fnbChart'), {
-        type: 'bar',
-        data: {
-            labels: fnbLabels,
-            datasets: [{
-                label: 'Terjual (pcs)',
-                data: fnbData,
-                backgroundColor: '#10b981',
-                borderRadius: 4,
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: { beginAtZero: true, ticks: { stepSize: 1 } }
+        const occupancyEl = document.getElementById('occupancyChart');
+        if (occupancyEl) new Chart(occupancyEl, {
+            type: 'bar',
+            data: {
+                labels: @json(array_column($occupancy, 'room_name')),
+                datasets: [{ data: @json(array_column($occupancy, 'occupancy_rate')), backgroundColor: navy, borderRadius: 4, maxBarThickness: 28 }],
             },
-            plugins: { legend: { display: false } }
-        }
-    });
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: muted, font: { size: 11 } } },
+                    y: { beginAtZero: true, max: 100, grid, ticks: { color: muted, font: { size: 11 }, callback: (v) => v + '%' } },
+                },
+                plugins: { legend: { display: false } },
+            },
+        });
 
-    /* ------------------------------------------------------------------
-     | Real-time updates via Reverb
-     |------------------------------------------------------------------ */
-    if (window.BookPlayEcho) {
-        window.BookPlayEcho.private('channel.admin.bookings')
-            .listen('.booking.created', (event) => {
-                window.location.reload();
-            })
-            .listen('.booking.updated', (event) => {
-                window.location.reload();
-            });
-        window.BookPlayEcho.private('channel.admin.transactions')
-            .listen('.transaction.updated', (event) => {
-                window.location.reload();
-            });
-    }
-</script>
+        const fnbEl = document.getElementById('fnbChart');
+        if (fnbEl) new Chart(fnbEl, {
+            type: 'bar',
+            data: {
+                labels: @json($fnbTop->map(fn ($i) => $i->item_name)),
+                datasets: [{ data: @json($fnbTop->map(fn ($i) => (int) $i->total_qty)), backgroundColor: token('--color-success', '#16A34A'), borderRadius: 4, maxBarThickness: 24 }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                scales: {
+                    x: { beginAtZero: true, grid, ticks: { color: muted, font: { size: 11 } } },
+                    y: { grid: { display: false }, ticks: { color: muted, font: { size: 11 } } },
+                },
+                plugins: { legend: { display: false } },
+            },
+        });
+
+        if (window.BookPlayEcho) {
+            window.BookPlayEcho.private('channel.admin.bookings')
+                .listen('.booking.created', () => window.location.reload())
+                .listen('.booking.updated', () => window.location.reload());
+            window.BookPlayEcho.private('channel.admin.transactions')
+                .listen('.transaction.updated', () => window.location.reload());
+        }
+    </script>
+    @endpush
 @endsection

@@ -22,11 +22,14 @@ class AdminCheckInTest extends TestCase
     private function booking(User $user, string $status = 'pending', string $paymentStatus = 'paid'): Booking
     {
         $room = Room::factory()->create(['quantity' => 1]);
+        // Check-in hanya terbuka 30 menit sebelum jam mulai, jadi pakai sesi yang
+        // dimulai sebentar lagi agar bisa diuji.
+        $start = now()->addMinutes(10);
         $booking = Booking::factory()->for($user)->for($room)->create([
             'status' => $status,
-            'booking_date' => now()->addDay()->toDateString(),
-            'start_time' => '10:00',
-            'end_time' => '12:00',
+            'booking_date' => $start->toDateString(),
+            'start_time' => $start->format('H:i'),
+            'end_time' => $start->copy()->addHours(2)->format('H:i'),
             'duration_hours' => 2,
         ]);
         Transaction::factory()->for($booking)->create(['payment_status' => $paymentStatus]);
@@ -60,6 +63,62 @@ class AdminCheckInTest extends TestCase
             'id' => $booking->id,
             'status' => 'confirmed',
         ]);
+        $this->assertNotNull($booking->fresh()->ticket->checked_in_at);
+    }
+
+    public function test_check_in_is_rejected_more_than_thirty_minutes_early(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $room = Room::factory()->create(['quantity' => 1]);
+        $start = now()->addHours(3)->startOfHour();
+        $booking = Booking::factory()->for($user)->for($room)->create([
+            'status' => 'confirmed',
+            'booking_date' => $start->toDateString(),
+            'start_time' => $start->format('H:i'),
+            'end_time' => $start->copy()->addHours(2)->format('H:i'),
+            'duration_hours' => 2,
+        ]);
+        Transaction::factory()->for($booking)->create(['payment_status' => 'paid']);
+        Ticket::factory()->for($booking)->create(['status' => 'paid']);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.check-in.lookup'), ['code' => $booking->booking_code])
+            ->assertOk()
+            ->assertJsonPath('booking.can_check_in', false)
+            ->assertJsonPath('booking.check_in_too_early', true)
+            ->assertJsonPath('booking.check_in_opens_at', $start->copy()->subMinutes(30)->toIso8601String());
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.bookings.check-in', $booking))
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Check-in dibuka 30 menit sebelum jam mulai, yaitu '.$start->copy()->subMinutes(30)->format('H:i').'.');
+
+        $this->assertNull($booking->fresh()->ticket->checked_in_at);
+    }
+
+    public function test_check_in_is_allowed_inside_the_thirty_minute_window(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $room = Room::factory()->create(['quantity' => 1]);
+        $start = now()->addMinutes(20);
+        $booking = Booking::factory()->for($user)->for($room)->create([
+            'status' => 'confirmed',
+            'booking_date' => $start->toDateString(),
+            'start_time' => $start->format('H:i'),
+            'end_time' => $start->copy()->addHours(2)->format('H:i'),
+            'duration_hours' => 2,
+        ]);
+        Transaction::factory()->for($booking)->create(['payment_status' => 'paid']);
+        Ticket::factory()->for($booking)->create(['status' => 'paid']);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.bookings.check-in', $booking))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
         $this->assertNotNull($booking->fresh()->ticket->checked_in_at);
     }
 

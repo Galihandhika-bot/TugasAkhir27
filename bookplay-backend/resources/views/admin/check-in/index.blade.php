@@ -2,6 +2,28 @@
 @section('title', 'Check-in')
 @section('content')
 <style>
+    /* Palet panel kamera. Semua warna scanner didefinisikan di sini supaya tidak
+       berserakan sebagai literal di dalam aturan CSS. Nilai inti memakai token tema. */
+    :root {
+        --scan-surface: var(--color-primary);
+        --scan-surface-deep: color-mix(in srgb, var(--color-primary) 72%, #000);
+        --scan-surface-ready: color-mix(in srgb, var(--color-success) 22%, var(--color-primary));
+        --scan-on: var(--color-primary-foreground);
+        --scan-muted: color-mix(in srgb, var(--color-primary-foreground) 78%, transparent);
+        --scan-line: var(--color-border-subtle);
+        --scan-success: var(--color-success);
+        --scan-success-soft: var(--color-success-light);
+        --scan-success-ink: color-mix(in srgb, var(--color-success) 55%, #000);
+        --scan-warning: var(--color-warning);
+        --scan-warning-soft: var(--color-warning-light);
+        --scan-warning-ink: color-mix(in srgb, var(--color-warning) 70%, #000);
+        --scan-danger: var(--color-error);
+        --scan-danger-soft: var(--color-error-light);
+        --scan-danger-ink: color-mix(in srgb, var(--color-error) 70%, #000);
+        --scan-ink: var(--color-text-primary);
+        --scan-text: var(--color-text-secondary);
+        --scan-panel: var(--color-surface-sunken);
+    }
     /* ---------------- QR scanner ---------------- */
     .scanner-shell {
         position: relative;
@@ -9,7 +31,7 @@
         min-height: 280px;
         overflow: hidden;
         border-radius: 0.75rem;
-        background: #0b1220;
+        background: var(--scan-surface);
         isolation: isolate;
     }
 
@@ -46,6 +68,8 @@
         display: none !important;
     }
 
+    /* Area kamera saat belum aktif: permukaan datar dengan bingkai bidik,
+       bukan empty-state template dengan ikon QR besar di tengah. */
     .scanner-placeholder {
         position: absolute;
         inset: 0;
@@ -54,78 +78,171 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.35rem;
-        padding: 1rem;
-        text-align: center;
-        color: #cbd5e1;
-        background: radial-gradient(circle at 50% 45%, rgba(30, 41, 59, 0.9), #0b1220 70%);
-    }
-
-    /* Panel hasil check-in berhasil (kamera sudah dilepas) */
-    .scanner-complete {
-        position: absolute;
-        inset: 0;
-        z-index: 4;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.3rem;
         padding: 1.25rem;
         text-align: center;
-        color: #ecfdf5;
-        background: radial-gradient(circle at 50% 40%, rgba(6, 78, 59, 0.65), #06131f 72%);
-        animation: scan-fade-in 0.25s ease-out 1;
+        color: var(--scan-muted);
+        background: var(--scan-surface-deep);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
     }
 
-    .scanner-complete[hidden] {
+    .scanner-viewfinder {
+        position: relative;
+        width: 164px;
+        height: 164px;
+        margin-bottom: 0.9rem;
+        border: 1px solid rgb(255 255 255 / 22%);
+        border-radius: 12px;
+    }
+
+    /* Empat sudut bidik dengan bobot sama, seperti jendela kamera. */
+    .scanner-viewfinder span {
+        position: absolute;
+        width: 18px;
+        height: 18px;
+        border-color: rgb(255 255 255 / 78%);
+        border-style: solid;
+    }
+
+    .scanner-viewfinder span:nth-child(1) {
+        top: -1px;
+        left: -1px;
+        border-width: 2px 0 0 2px;
+        border-radius: 5px 0 0 0;
+    }
+
+    .scanner-viewfinder span:nth-child(2) {
+        top: -1px;
+        right: -1px;
+        border-width: 2px 2px 0 0;
+        border-radius: 0 5px 0 0;
+    }
+
+    .scanner-viewfinder span:nth-child(3) {
+        bottom: -1px;
+        left: -1px;
+        border-width: 0 0 2px 2px;
+        border-radius: 0 0 0 5px;
+    }
+
+    .scanner-viewfinder span:nth-child(4) {
+        right: -1px;
+        bottom: -1px;
+        border-width: 0 2px 2px 0;
+        border-radius: 0 0 5px 0;
+    }
+
+    .scanner-placeholder__title {
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1.25;
+        color: var(--color-primary-foreground);
+    }
+
+    .scanner-placeholder__note {
+        max-width: 17rem;
+        margin-top: 0.2rem;
+        font-size: 0.75rem;
+        line-height: 1.35;
+        color: var(--scan-muted);
+    }
+
+    /* Hasil scan tampil sebagai strip ringkas di bawah kamera, bukan menutupi kamera. */
+    /* Pintasan tiket yang menunggu scan di kartu input manual */
+    .manual-ready-item {
+        display: flex;
+        width: 100%;
+        align-items: baseline;
+        gap: 0.5rem;
+        border-radius: 0.375rem;
+        padding: 0.35rem 0.5rem;
+        text-align: left;
+    }
+
+    .manual-ready-item:hover {
+        background: var(--color-surface-sunken);
+    }
+
+    .manual-ready-item:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 1px;
+    }
+
+    .manual-ready-item__code {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--color-text-primary);
+    }
+
+    .manual-ready-item__meta {
+        font-size: 0.75rem;
+        color: var(--color-text-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .scan-result {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        margin-top: 0.875rem;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid color-mix(in srgb, var(--color-success) 24%, transparent);
+        border-radius: 0.5rem;
+        background: color-mix(in srgb, var(--color-success) 5%, var(--color-surface));
+    }
+
+    .scan-result[hidden] {
         display: none;
     }
 
-    .scanner-complete__icon {
+    .scan-result__icon {
         display: flex;
+        flex: 0 0 auto;
         align-items: center;
         justify-content: center;
-        width: 56px;
-        height: 56px;
-        margin-bottom: 0.4rem;
+        width: 22px;
+        height: 22px;
         border-radius: 999px;
-        background: rgba(34, 197, 94, 0.16);
-        color: #4ade80;
-        box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.35), 0 0 26px rgba(74, 222, 128, 0.25);
+        background: color-mix(in srgb, var(--color-success) 16%, transparent);
+        color: var(--color-success);
     }
 
-    .scanner-complete__title {
-        font-size: 1rem;
-        font-weight: 700;
-        color: #bbf7d0;
+    .scan-result__body {
+        flex: 1 1 auto;
+        min-width: 0;
     }
 
-    .scanner-complete__detail {
+    .scan-result__title {
         font-size: 0.8125rem;
-        line-height: 1.15rem;
-        color: rgba(226, 232, 240, 0.85);
+        font-weight: 600;
+        line-height: 1.25;
+        color: var(--color-text-primary);
+    }
+
+    .scan-result__detail {
+        font-size: 0.75rem;
+        line-height: 1.2;
+        color: var(--color-text-muted);
         overflow-wrap: anywhere;
     }
 
-    .scanner-complete__action {
-        margin-top: 0.85rem;
-        border-radius: 0.6rem;
-        background: #22c55e;
-        padding: 0.55rem 1.5rem;
-        font-size: 0.875rem;
-        font-weight: 700;
-        color: #052e16;
-        transition: background-color 0.15s ease;
+    .scan-result__next {
+        flex: 0 0 auto;
+        border-radius: 0.375rem;
+        padding: 0.35rem 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--color-primary);
     }
 
-    .scanner-complete__action:hover {
-        background: #4ade80;
+    .scan-result__next:hover {
+        background: color-mix(in srgb, var(--color-primary) 8%, transparent);
     }
 
-    .scanner-complete__action:focus-visible {
-        outline: 2px solid #bbf7d0;
-        outline-offset: 2px;
+    .scan-result__next:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 1px;
     }
 
     .scanner-overlay {
@@ -151,104 +268,67 @@
         display: none;
     }
 
-    .scanner-shell[data-complete="true"] .scanner-placeholder {
-        display: none;
-    }
-
+    /* Bingkai bidik: garis putih tipis + empat sudut, tanpa glow dan tanpa warna
+       hijau, sehingga konsisten dengan viewfinder saat kamera belum aktif. */
     .scan-frame {
-        --scan-color: #22c55e;
-        --scan-glow: rgba(34, 197, 94, 0.55);
         position: absolute;
         top: 50%;
         left: 50%;
         width: var(--scan-frame-size, 200px);
         height: var(--scan-frame-size, 200px);
         transform: translate(-50%, -50%);
-        border-radius: 20px;
+        border: 1px solid rgb(255 255 255 / 28%);
+        border-radius: 12px;
         /* Overlay gelap transparan di luar frame */
-        box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.55);
+        box-shadow: 0 0 0 9999px rgb(2 6 23 / 45%);
         transition: box-shadow 0.25s ease;
     }
 
-    .scanner-shell[data-state="detected"] .scan-frame {
-        --scan-color: #facc15;
-        --scan-glow: rgba(250, 204, 21, 0.5);
-    }
-
     .scanner-shell[data-state="success"] .scan-frame {
-        --scan-color: #4ade80;
-        --scan-glow: rgba(74, 222, 128, 0.75);
-        box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.6);
+        box-shadow: 0 0 0 9999px rgb(2 6 23 / 55%);
     }
 
     .scanner-shell[data-state="error"] .scan-frame {
-        --scan-color: #ef4444;
-        --scan-glow: rgba(239, 68, 68, 0.6);
         animation: scan-shake 0.4s ease-in-out 1;
     }
 
     .scan-corner {
         position: absolute;
-        width: 34px;
-        height: 34px;
-        border: 4px solid var(--scan-color);
-        filter: drop-shadow(0 0 6px var(--scan-glow));
-        transition: border-color 0.2s ease;
+        width: 18px;
+        height: 18px;
+        border: 2px solid rgb(255 255 255 / 82%);
     }
 
     .scan-corner--tl {
-        top: -2px;
-        left: -2px;
+        top: -1px;
+        left: -1px;
         border-right: 0;
         border-bottom: 0;
-        border-top-left-radius: 18px;
+        border-top-left-radius: 5px;
     }
 
     .scan-corner--tr {
-        top: -2px;
-        right: -2px;
+        top: -1px;
+        right: -1px;
         border-left: 0;
         border-bottom: 0;
-        border-top-right-radius: 18px;
+        border-top-right-radius: 5px;
     }
 
     .scan-corner--bl {
-        bottom: -2px;
-        left: -2px;
+        bottom: -1px;
+        left: -1px;
         border-right: 0;
         border-top: 0;
-        border-bottom-left-radius: 18px;
+        border-bottom-left-radius: 5px;
     }
 
     .scan-corner--br {
-        bottom: -2px;
-        right: -2px;
+        bottom: -1px;
+        right: -1px;
         border-left: 0;
         border-top: 0;
-        border-bottom-right-radius: 18px;
-    }
-
-    .scan-line {
-        position: absolute;
-        left: 10px;
-        right: 10px;
-        top: 8px;
-        height: 2px;
-        border-radius: 999px;
-        background: linear-gradient(90deg, transparent, var(--scan-color) 15%, #ecfdf5 50%, var(--scan-color) 85%, transparent);
-        box-shadow: 0 0 10px 1px var(--scan-glow), 0 0 22px 4px var(--scan-glow);
-        opacity: 0;
-    }
-
-    .scanner-shell[data-state="scanning"] .scan-line {
-        opacity: 1;
-        animation: scan-sweep 2.1s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-    }
-
-    .scanner-shell[data-state="detected"] .scan-line {
-        opacity: 0.45;
-        animation: scan-sweep 2.1s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-        animation-play-state: paused;
+        border-bottom-right-radius: 5px;
     }
 
     .scan-glyph {
@@ -262,21 +342,21 @@
         align-items: center;
         justify-content: center;
         border-radius: 999px;
-        background: rgba(2, 6, 23, 0.42);
-        color: var(--scan-color);
-        filter: drop-shadow(0 0 12px var(--scan-glow));
+        background: rgb(2 6 23 / 55%);
+    }
+
+    .scanner-shell[data-state="success"] .scan-glyph--success {
+        color: var(--scan-success);
+    }
+
+    .scanner-shell[data-state="error"] .scan-glyph--error {
+        color: var(--scan-danger);
     }
 
     .scanner-shell[data-state="success"] .scan-glyph--success,
     .scanner-shell[data-state="error"] .scan-glyph--error {
         display: flex;
         animation: scan-pop 0.3s ease-out 1;
-    }
-
-    .scanner-shell[data-state="success"] .scan-line,
-    .scanner-shell[data-state="error"] .scan-line {
-        opacity: 0;
-        animation: none;
     }
 
     .scanner-banner {
@@ -292,7 +372,7 @@
         border-radius: 0.65rem;
         border: 1px solid rgba(148, 163, 184, 0.35);
         background: rgba(2, 6, 23, 0.82);
-        color: #e2e8f0;
+        color: var(--scan-line);
         backdrop-filter: blur(6px);
     }
 
@@ -305,13 +385,11 @@
         width: 8px;
         height: 8px;
         border-radius: 999px;
-        background: #22c55e;
-        box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+        background: rgb(255 255 255 / 80%);
     }
 
     .scanner-banner[data-state="detected"] .scanner-banner__dot {
-        background: #facc15;
-        box-shadow: 0 0 8px rgba(250, 204, 21, 0.8);
+        background: var(--scan-warning);
     }
 
     .scanner-banner[data-state="success"] {
@@ -320,8 +398,7 @@
     }
 
     .scanner-banner[data-state="success"] .scanner-banner__dot {
-        background: #4ade80;
-        box-shadow: 0 0 8px rgba(74, 222, 128, 0.9);
+        background: var(--scan-success);
     }
 
     .scanner-banner[data-state="error"] {
@@ -330,8 +407,7 @@
     }
 
     .scanner-banner[data-state="error"] .scanner-banner__dot {
-        background: #ef4444;
-        box-shadow: 0 0 8px rgba(239, 68, 68, 0.9);
+        background: var(--scan-danger);
     }
 
     .scanner-banner__body {
@@ -346,11 +422,11 @@
     }
 
     .scanner-banner[data-state="success"] .scanner-banner__title {
-        color: #bbf7d0;
+        color: var(--scan-success-soft);
     }
 
     .scanner-banner[data-state="error"] .scanner-banner__title {
-        color: #fecaca;
+        color: var(--scan-danger-soft);
     }
 
     .scanner-banner__sub {
@@ -371,7 +447,7 @@
         padding: 0.3rem 0.6rem;
         font-size: 0.75rem;
         font-weight: 600;
-        color: #f8fafc;
+        color: var(--color-surface);
         transition: background-color 0.15s ease;
     }
 
@@ -388,12 +464,12 @@
         align-items: center;
         gap: 0.375rem;
         border-radius: 999px;
-        border: 1px solid #e2e8f0;
-        background: #f8fafc;
+        border: 1px solid var(--scan-line);
+        background: var(--color-surface);
         padding: 0.25rem 0.55rem;
         font-size: 0.75rem;
         font-weight: 600;
-        color: #475569;
+        color: var(--scan-text);
         white-space: nowrap;
     }
 
@@ -401,49 +477,49 @@
         width: 6px;
         height: 6px;
         border-radius: 999px;
-        background: #94a3b8;
+        background: var(--scan-muted);
     }
 
     .scanner-status[data-state="scanning"] {
-        border-color: rgba(34, 197, 94, 0.4);
-        background: rgba(34, 197, 94, 0.1);
-        color: #15803d;
+        border-color: color-mix(in srgb, var(--color-primary) 24%, transparent);
+        background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+        color: var(--color-text-secondary);
     }
 
     .scanner-status[data-state="scanning"] .scanner-status__dot {
-        background: #22c55e;
-        animation: scan-pulse 1.4s ease-in-out infinite;
+        background: var(--color-primary);
+        animation: scan-pulse 1.6s ease-in-out infinite;
     }
 
     .scanner-status[data-state="detected"] {
         border-color: rgba(217, 119, 6, 0.4);
         background: rgba(250, 204, 21, 0.14);
-        color: #b45309;
+        color: var(--scan-warning-ink);
     }
 
     .scanner-status[data-state="detected"] .scanner-status__dot {
-        background: #eab308;
+        background: var(--scan-warning);
         animation: scan-pulse 0.9s ease-in-out infinite;
     }
 
     .scanner-status[data-state="success"] {
         border-color: rgba(34, 197, 94, 0.45);
         background: rgba(34, 197, 94, 0.12);
-        color: #15803d;
+        color: var(--scan-success-ink);
     }
 
     .scanner-status[data-state="success"] .scanner-status__dot {
-        background: #16a34a;
+        background: var(--scan-success);
     }
 
     .scanner-status[data-state="error"] {
         border-color: rgba(220, 38, 38, 0.4);
         background: rgba(220, 38, 38, 0.1);
-        color: #b91c1c;
+        color: var(--scan-danger-ink);
     }
 
     .scanner-status[data-state="error"] .scanner-status__dot {
-        background: #ef4444;
+        background: var(--scan-danger);
     }
 
     .scanner-flash {
@@ -451,12 +527,12 @@
         align-items: center;
         gap: 0.3rem;
         border-radius: 0.5rem;
-        border: 1px solid #e2e8f0;
-        background: #ffffff;
+        border: 1px solid var(--scan-line);
+        background: var(--color-surface);
         padding: 0.5rem 0.6rem;
         font-size: 0.75rem;
         font-weight: 600;
-        color: #334155;
+        color: var(--scan-ink);
         transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
     }
 
@@ -466,8 +542,8 @@
 
     .scanner-flash[data-active="true"] {
         border-color: rgba(234, 179, 8, 0.6);
-        background: #fef9c3;
-        color: #a16207;
+        background: var(--scan-warning-soft);
+        color: var(--scan-warning-ink);
     }
 
     .scanner-flash:disabled {
@@ -475,19 +551,14 @@
         opacity: 0.5;
     }
 
+    /* Kilau tipis di dalam bingkai saat kode terdeteksi (netral, bukan neon). */
     .scanner-shell[data-state="detected"] .scan-frame::after,
     .scanner-shell[data-state="success"] .scan-frame::after {
         content: "";
         position: absolute;
         inset: 0;
-        border-radius: 20px;
-        background: var(--scan-color);
-        opacity: 0.08;
-    }
-
-    @keyframes scan-sweep {
-        from { top: 8px; }
-        to { top: calc(100% - 10px); }
+        border-radius: 12px;
+        background: rgb(255 255 255 / 10%);
     }
 
     @keyframes scan-pulse {
@@ -512,7 +583,6 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .scan-line,
         .scanner-status__dot,
         .scan-glyph {
             animation: none !important;
@@ -520,17 +590,25 @@
     }
 </style>
 
-<div class="mb-6">
-    <p class="text-sm text-text-muted">Scan QR tiket yang sudah dibayar</p>
-    <h2 class="text-2xl font-bold sm:text-3xl">Check-in</h2>
-</div>
+<x-page-header
+    title="Check-in"
+    subtitle="Pindai QR tiket yang sudah dibayar, atau masukkan kode booking secara manual."
+    :breadcrumb="['Operasional' => null, 'Check-in' => null]"
+>
+    <x-slot:actions>
+        <x-app-button href="{{ route('admin.tickets.index') }}" variant="secondary" size="sm">
+            <x-icon name="ticket" class="size-4" />
+            Daftar tiket
+        </x-app-button>
+    </x-slot:actions>
+</x-page-header>
 
-<div class="grid gap-6 lg:grid-cols-2">
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm">
+<div class="grid gap-5 lg:grid-cols-2">
+    <div class="rounded-lg border border-border-subtle bg-surface p-5 shadow-sm">
         <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h3 class="font-semibold">Scanner QR</h3>
-                <p class="text-xs text-text-muted">Arahkan kamera ke QR pada tiket customer.</p>
+                <h3 class="text-sm font-semibold text-text-primary">Scanner QR</h3>
+                <p class="mt-0.5 text-xs text-text-muted">Arahkan kamera ke QR pada tiket pelanggan.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <button type="button" id="start-scanner" class="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">Mulai kamera</button>
@@ -541,7 +619,7 @@
                 </button>
                 <span id="scanner-status" class="scanner-status" data-state="idle" role="status" aria-live="polite">
                     <span class="scanner-status__dot"></span>
-                    <span id="scanner-status-text">Siap scan</span>
+                    <span id="scanner-status-text">Kamera siap</span>
                 </span>
             </div>
         </div>
@@ -555,23 +633,15 @@
                     <span class="scan-corner scan-corner--tr"></span>
                     <span class="scan-corner scan-corner--bl"></span>
                     <span class="scan-corner scan-corner--br"></span>
-                    <span class="scan-line"></span>
                     <span class="scan-glyph scan-glyph--success"><x-icon name="check" class="size-12" /></span>
                     <span class="scan-glyph scan-glyph--error"><x-icon name="x" class="size-12" /></span>
                 </div>
             </div>
 
             <div id="scanner-placeholder" class="scanner-placeholder">
-                <x-icon name="qr-code" class="size-10" />
-                <p class="text-sm font-medium">Kamera belum aktif</p>
-                <p class="text-xs opacity-70">Tekan "Mulai kamera" untuk memindai QR tiket.</p>
-            </div>
-
-            <div id="scanner-complete" class="scanner-complete" role="status" aria-live="polite" hidden>
-                <span class="scanner-complete__icon"><x-icon name="check" class="size-7" /></span>
-                <p class="scanner-complete__title">Check-in Berhasil!</p>
-                <p id="scanner-complete-detail" class="scanner-complete__detail"></p>
-                <button type="button" id="scanner-complete-done" class="scanner-complete__action">Selesai</button>
+                <div class="scanner-viewfinder" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                <p id="scanner-placeholder-title" class="scanner-placeholder__title">Kamera belum aktif</p>
+                <p id="scanner-placeholder-sub" class="scanner-placeholder__note">Tekan "Mulai kamera", lalu arahkan QR tiket ke dalam kotak.</p>
             </div>
 
             <div id="scanner-banner" class="scanner-banner" data-state="scanning" role="status" aria-live="polite" hidden>
@@ -584,20 +654,53 @@
             </div>
         </div>
 
+        <div id="scan-result" class="scan-result" role="status" aria-live="polite" hidden>
+            <span class="scan-result__icon"><x-icon name="check" class="size-3.5" /></span>
+            <div class="scan-result__body">
+                <p class="scan-result__title">Check-in berhasil</p>
+                <p id="scan-result-detail" class="scan-result__detail"></p>
+            </div>
+            <button type="button" id="scan-result-next" class="scan-result__next">Scan berikutnya</button>
+        </div>
+
         <p id="scanner-hint" class="mt-2 text-xs text-text-muted">
-            Aktifkan flash pada tombol <span class="font-medium">Flash</span> bila ruangan gelap. Jika kamera tidak tersedia, gunakan input manual di bawah.
+            Tanpa kamera? Masukkan kode booking lewat kartu Input manual.
         </p>
     </div>
 
-    <div class="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <h3 class="font-semibold">Input manual</h3>
-        <p class="mb-4 text-xs text-text-muted">Masukkan kode booking, misalnya BK-ABC123.</p>
+    <div class="flex h-full flex-col rounded-lg border border-border-subtle bg-surface p-5 shadow-sm">
+        <h3 class="text-sm font-semibold text-text-primary">Input manual</h3>
+        <p class="mb-4 mt-0.5 text-xs text-text-muted">Masukkan kode booking, misalnya BK-ABC123.</p>
         <form id="manual-form" class="flex flex-col gap-2 sm:flex-row">
             <input id="manual-code" name="code" type="text" placeholder="BK-ABC123" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
             <button type="submit" class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Cari</button>
         </form>
 
-        <div id="message" class="mt-4 hidden rounded-lg border p-3 text-sm"></div>
+        <div id="message" class="mt-3 hidden rounded-lg border p-3 text-sm"></div>
+
+        <ol id="manual-hints" class="mt-4 space-y-1.5 text-xs text-text-muted">
+            <li class="flex gap-2"><span class="tnum w-4 shrink-0 text-text-subtle">1</span><span>Ketik kode booking dari tiket pelanggan, lalu tekan <span class="font-medium text-text-secondary">Cari</span>.</span></li>
+            <li class="flex gap-2"><span class="tnum w-4 shrink-0 text-text-subtle">2</span><span>Cocokkan nama pelanggan, ruangan, dan jam main sebelum check-in.</span></li>
+            <li class="flex gap-2"><span class="tnum w-4 shrink-0 text-text-subtle">3</span><span>Tekan <span class="font-medium text-text-secondary">Check-in</span>. Tiket yang sudah discan tidak bisa dipakai lagi.</span></li>
+        </ol>
+
+        <div id="manual-ready" class="mt-5 flex-1 border-t border-border-subtle pt-4">
+            <p class="mb-2 text-xs font-medium text-text-secondary">Menunggu check-in ({{ $readyBookings->count() }})</p>
+            @if ($readyBookings->isEmpty())
+                <p class="text-xs text-text-muted">Tidak ada tiket lain yang menunggu scan.</p>
+            @else
+                <ul class="space-y-1">
+                    @foreach ($readyBookings as $rb)
+                        <li data-ready-code="{{ $rb->booking_code }}">
+                            <button type="button" class="manual-ready-item" data-code="{{ $rb->booking_code }}">
+                                <span class="manual-ready-item__code tnum">{{ $rb->booking_code }}</span>
+                                <span class="manual-ready-item__meta">{{ $rb->user?->name ?? '-' }} · {{ substr((string) $rb->start_time, 0, 5) }}</span>
+                            </button>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
 
         <div id="booking-result" class="mt-5 hidden rounded-xl border border-border bg-background p-4">
             <div class="mb-3 flex items-start justify-between gap-3">
@@ -639,13 +742,13 @@
     </div>
 </div>
 
-<section id="running-bookings-section" class="mt-6 rounded-xl border border-border bg-surface p-5 shadow-sm">
+<section id="running-bookings-section" class="mt-5 rounded-lg border border-border-subtle bg-surface p-5 shadow-sm">
     <div class="mb-4 flex items-center justify-between">
         <div>
-            <h3 class="font-semibold">Ruangan sedang berjalan</h3>
-            <p class="text-xs text-text-muted">Booking yang sudah check-in dan belum check-out.</p>
+            <h3 class="text-sm font-semibold text-text-primary">Ruangan sedang berjalan</h3>
+            <p class="mt-0.5 text-xs text-text-muted">Booking yang sudah check-in dan belum check-out.</p>
         </div>
-        <span id="running-bookings-count" class="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{{ $runningBookings->count() }} aktif</span>
+        <span id="running-bookings-count" class="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-secondary">{{ $runningBookings->count() }} aktif</span>
     </div>
     <p id="running-bookings-empty" class="text-sm text-text-muted {{ $runningBookings->isEmpty() ? '' : 'hidden' }}">Belum ada ruangan yang sedang berjalan.</p>
     <div id="running-bookings-table-wrap" class="overflow-x-auto {{ $runningBookings->isEmpty() ? 'hidden' : '' }}">
@@ -704,16 +807,16 @@
         };
 
         const STATUS_LABEL = {
-            idle: 'Siap scan',
-            scanning: 'Memindai',
-            detected: 'Memvalidasi',
-            success: 'Berhasil',
-            error: 'Gagal',
+            idle: 'Kamera siap',
+            scanning: 'Membaca kode',
+            detected: 'Memeriksa tiket',
+            success: 'Tiket diterima',
+            error: 'Gagal dipindai',
         };
 
-        const DEFAULT_HINT = 'Tekan Mulai kamera, lalu arahkan QR Code tiket ke dalam kotak. Jika kamera tidak tersedia, gunakan input manual di bawah.';
-        const TORCH_HINT = 'Aktifkan tombol Flash bila ruangan gelap.';
-        const NO_TORCH_HINT = 'Kamera ini tidak mendukung flash (torch). Pastikan pencahayaan cukup saat memindai.';
+        const DEFAULT_HINT = 'Tanpa kamera? Masukkan kode booking lewat kartu Input manual.';
+        const TORCH_HINT = 'Ruangan gelap? Nyalakan Flash lewat tombol di atas.';
+        const NO_TORCH_HINT = 'Kamera ini tanpa flash. Pastikan ruangan cukup terang saat memindai.';
 
         // Nilai enum Html5QrcodeScannerState (fallback bila global belum siap).
         const H5Q_SCANNING = (window.Html5QrcodeScannerState && window.Html5QrcodeScannerState.SCANNING) || 2;
@@ -725,9 +828,12 @@
         const els = {
             shell: document.getElementById('scanner-shell'),
             placeholder: document.getElementById('scanner-placeholder'),
-            completePanel: document.getElementById('scanner-complete'),
-            completeDetail: document.getElementById('scanner-complete-detail'),
-            completeDone: document.getElementById('scanner-complete-done'),
+            resultPanel: document.getElementById('scan-result'),
+            resultDetail: document.getElementById('scan-result-detail'),
+            resultNext: document.getElementById('scan-result-next'),
+            placeholderTitle: document.getElementById('scanner-placeholder-title'),
+            placeholderSub: document.getElementById('scanner-placeholder-sub'),
+            manualHints: document.getElementById('manual-hints'),
             banner: document.getElementById('scanner-banner'),
             bannerTitle: document.getElementById('scanner-banner-title'),
             bannerSub: document.getElementById('scanner-banner-sub'),
@@ -815,23 +921,32 @@
             }
         }
 
+        function hideMessage() {
+            els.message.classList.add('hidden');
+            els.message.textContent = '';
+        }
+
         /* ------------------------------ Success panel ------------------------------ */
 
-        // Ditampilkan setelah check-in berhasil; kamera sudah dimatikan di titik ini.
+        // Strip hasil ringkas di bawah kamera; kamera sudah dimatikan di titik ini.
         function showComplete(booking) {
             const detail = [booking && booking.booking_code, booking && booking.customer, booking && booking.room]
                 .filter(function (part) { return !!part; })
                 .join(' \u2022 ');
 
-            els.completeDetail.textContent = detail;
+            els.resultDetail.textContent = detail;
+            els.resultPanel.hidden = false;
             els.shell.dataset.complete = 'true';
-            els.completePanel.hidden = false;
+            els.placeholderTitle.textContent = 'Kamera berhenti';
+            els.placeholderSub.textContent = 'Tiket sudah tercatat. Tekan "Mulai kamera" untuk tiket berikutnya.';
             setBanner(null);
         }
 
         function hideComplete() {
+            els.resultPanel.hidden = true;
             els.shell.dataset.complete = 'false';
-            els.completePanel.hidden = true;
+            els.placeholderTitle.textContent = 'Kamera belum aktif';
+            els.placeholderSub.textContent = 'Tekan "Mulai kamera" untuk memindai QR tiket.';
         }
 
         // Tombol "Selesai": reset tampilan lalu langsung siap memindai tiket berikutnya.
@@ -1331,7 +1446,8 @@
             resetManualResult();
             setScanState(SCAN_STATE.SUCCESS);
             showComplete(booking);
-            setMessage('Check-in berhasil untuk ' + (booking.booking_code || 'booking') + '.', 'success');
+            removeReadyItem(booking.booking_code);
+            hideMessage();
             feedback('success');
 
             // Langsung tampilkan di daftar ruangan aktif, lalu rekonsiliasi dengan server.
@@ -1398,15 +1514,23 @@
             } else {
                 els.checkInBtn.dataset.mode = '';
                 els.checkInBtn.disabled = true;
-                els.checkInBtn.textContent = wasCheckedIn ? 'Sudah check-in' : 'Tidak dapat check-in';
+                const opensAt = booking.check_in_opens_at ? formatClock(booking.check_in_opens_at) : null;
+                els.checkInBtn.textContent = wasCheckedIn
+                    ? 'Sudah check-in'
+                    : (booking.check_in_too_early && opensAt ? 'Dibuka ' + opensAt : 'Tidak dapat check-in');
             }
 
             els.result.classList.remove('hidden');
+            els.manualHints.classList.add('hidden');
 
             if (data.checkInSucceeded) {
                 setMessage('Check-in berhasil.', 'success');
+            } else if (wasCheckedIn) {
+                setMessage('Booking sudah check-in.', 'info');
+            } else if (booking.check_in_too_early) {
+                setMessage(booking.check_in_message || 'Check-in belum dibuka.', 'info');
             } else {
-                setMessage(wasCheckedIn ? 'Booking sudah check-in.' : 'Booking ditemukan. Siap check-in.', wasCheckedIn ? 'info' : 'success');
+                setMessage('Booking ditemukan. Siap check-in.', 'success');
             }
         }
 
@@ -1424,6 +1548,7 @@
         function resetManualResult() {
             clearManualResult();
             els.manualCode.value = '';
+            els.manualHints.classList.remove('hidden');
         }
 
         async function lookupCode(code) {
@@ -1487,6 +1612,26 @@
             const date = new Date(value);
             if (isNaN(date.getTime())) return '-';
             return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+        }
+
+        // Hapus tiket dari daftar "Menunggu check-in" setelah benar-benar terscan,
+        // supaya admin tidak melihat (dan memilih) tiket yang sudah terpakai.
+        function removeReadyItem(code) {
+            if (!code) return;
+            const item = document.querySelector('[data-ready-code="' + code + '"]');
+            if (!item) return;
+            item.remove();
+            const list = document.getElementById('manual-ready');
+            if (!list) return;
+            const remaining = list.querySelectorAll('[data-ready-code]').length;
+            const label = list.querySelector('p');
+            if (label) label.textContent = 'Menunggu check-in (' + remaining + ')';
+            if (remaining === 0 && label) {
+                const note = document.createElement('p');
+                note.className = 'text-xs text-text-muted';
+                note.textContent = 'Tidak ada tiket lain yang menunggu scan.';
+                list.appendChild(note);
+            }
         }
 
         function updateRunningCount() {
@@ -1584,7 +1729,7 @@
             toggleFlash();
         });
 
-        els.completeDone.addEventListener('click', function () {
+        els.resultNext.addEventListener('click', function () {
             resetScannerForNext();
         });
 
@@ -1618,6 +1763,7 @@
                 const booking = result.data.booking || currentBooking;
                 currentBooking = booking;
                 renderBooking({ success: true, booking: booking, checkInSucceeded: true });
+                removeReadyItem(booking.booking_code);
                 upsertRunningRow(booking);
                 await refreshRunningList();
             } catch (error) {
@@ -1626,6 +1772,16 @@
                 els.checkInBtn.dataset.mode = 'checkin';
                 els.checkInBtn.textContent = 'Check-in';
             }
+        });
+
+        document.querySelectorAll('.manual-ready-item').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const code = button.dataset.code || '';
+                if (!code) return;
+                stopScanner();
+                els.manualCode.value = code;
+                lookupCode(code);
+            });
         });
 
         els.manualForm.addEventListener('submit', function (event) {

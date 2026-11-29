@@ -1,0 +1,102 @@
+# Setup & operasional
+
+Ringkasan langkah yang harus ada di setiap mesin/server baru.
+
+## 1. Backend (Laravel)
+
+```bash
+cd bookplay-backend
+composer install
+cp .env.example .env      # lalu isi DB_*, APP_URL, MIDTRANS_*, MAIL_*
+php artisan key:generate
+php artisan migrate
+php artisan storage:link  # WAJIB untuk foto room & invoice
+npm install && npm run build
+php artisan serve
+```
+
+Cek cepat setelah deploy:
+
+```bash
+php artisan storage:link   # harus "link has been connected"
+php artisan test           # 145 test hijau
+```
+
+Proses yang harus menyala saat development (sudah dijalankan otomatis oleh `run-all.bat`):
+
+```bash
+php artisan queue:work --tries=3 --timeout=120   # email struk booking
+php artisan schedule:work                        # auto check-out tiap menit
+```
+
+Jika `storage:link` menolak karena symlink diblokir (Windows non-admin / shared hosting),
+buat junction/symlink manual:
+
+```powershell
+New-Item -ItemType Junction -Path "public\storage" -Target "storage\app\public"
+```
+
+## 2. Foto room
+
+- Batas & kompresi: `config/room_photos.php` (default 8 foto/room, 4 MB/file, resize lebar 1600px, JPEG q82).
+- Upload bisa dari form **Tambah room** (foto ikut tersimpan) atau dari halaman **Edit room → Foto room**.
+- Foto pertama otomatis menjadi cover; cover bisa diganti, urutan digeser, dan foto dihapus
+  (file fisik ikut terhapus).
+- Foto room asli (VVIP/DELUXE/REGULAR) tersedia di `database/seeders/photos/` dan dipasang dengan:
+
+```bash
+php artisan db:seed --class=RoomPhotoFromFilesSeeder
+```
+
+- Foto contoh (placeholder hasil GD) untuk development:
+
+```bash
+php artisan db:seed --class=RoomPhotoDemoSeeder
+```
+
+Seeder hanya mengisi room yang belum punya foto, jadi aman dijalankan berulang.
+
+## 3. Atur ulang kata sandi
+
+### Pelanggan (aplikasi Android)
+
+- `POST /api/v1/auth/forgot-password` mengirim kode 6 digit ke email akun aktif.
+  Respons selalu sama walau email tidak terdaftar.
+- `POST /api/v1/auth/reset-password` memverifikasi kode lalu menyimpan sandi baru dan
+  mencabut semua token lama, sehingga perangkat lain harus masuk ulang.
+- Kode berlaku 10 menit, maksimal **3 percobaan** (percobaan ke-3 langsung menutup kode), kirim ulang dibatasi 60 detik.
+- Di aplikasi: tautan **Lupa kata sandi?** pada layar Masuk.
+
+### Admin (web)
+
+- Halaman: `/admin/forgot-password` (tautan ada di halaman login).
+- Hanya akun `role=admin` dan `status=active` yang dikirimi tautan; respons form selalu sama
+  supaya tidak membocorkan email terdaftar.
+- Masa berlaku tautan 60 menit (`config/auth.php` → `passwords.users.expire`), throttle 6 permintaan/menit.
+- Agar email terkirim, isi `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`,
+  `MAIL_FROM_ADDRESS` di `.env`. Untuk uji lokal: `MAIL_MAILER=log` lalu lihat `storage/logs/laravel.log`.
+
+## 4. Aplikasi Android
+
+```bash
+cd app
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Verifikasi semua fitur aplikasi (login, room, foto, booking, transaksi, tiket, profil):
+lihat [`../../docs/verifikasi-fitur-mobile.md`](../../docs/verifikasi-fitur-mobile.md).
+
+- Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8000/api/v1/`).
+  Sesuaikan dengan IP mesin backend, dan pastikan HP berada di jaringan yang sama.
+- URL gambar dari API memakai `APP_URL` di `.env`; kalau IP berubah, ubah `APP_URL` lalu
+  `php artisan config:clear`.
+
+## 5. Setelah deploy
+
+```bash
+php artisan optimize:clear
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```

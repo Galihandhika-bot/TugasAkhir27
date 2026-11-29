@@ -2,10 +2,14 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Models\Transaction;
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminNewPasswordController;
+use App\Http\Controllers\Admin\AdminPasswordResetLinkController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoomController;
+use App\Http\Controllers\Admin\RoomPhotoController;
 use App\Http\Controllers\Admin\RoomCategoryController;
 use App\Http\Controllers\Admin\RoomFacilityController;
 use App\Http\Controllers\Admin\FnbCategoryController;
@@ -25,10 +29,21 @@ Route::get('/', function () {
 // Midtrans Snap finish redirect. Keeps the phone on a reachable page and hands the
 // result back to the Android app through the ukomp:// deep link.
 Route::get('/payment/finish', function (Request $request) {
+    $orderId = (string) $request->query('order_id', '');
+
+    // Hanya untuk menampilkan data booking di halaman hasil; tidak mengubah alur pembayaran.
+    $transaction = $orderId !== ''
+        ? Transaction::query()
+            ->with(['booking.room'])
+            ->where('midtrans_order_id', $orderId)
+            ->first()
+        : null;
+
     return view('payment.finish', [
-        'orderId' => (string) $request->query('order_id', ''),
+        'orderId' => $orderId,
         'statusCode' => (string) $request->query('status_code', ''),
         'transactionStatus' => strtolower((string) $request->query('transaction_status', '')),
+        'transaction' => $transaction,
         'query' => $request->getQueryString(),
     ]);
 })->name('payment.finish');
@@ -37,6 +52,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest')->group(function () {
         Route::get('/login', [AdminAuthController::class, 'create'])->name('login');
         Route::post('/login', [AdminAuthController::class, 'store'])->name('login.store');
+
+        Route::get('/forgot-password', [AdminPasswordResetLinkController::class, 'create'])->name('password.request');
+        Route::post('/forgot-password', [AdminPasswordResetLinkController::class, 'store'])
+            ->middleware('throttle:6,1')
+            ->name('password.email');
+        Route::get('/reset-password/{token}', [AdminNewPasswordController::class, 'create'])->name('password.reset');
+        Route::post('/reset-password', [AdminNewPasswordController::class, 'store'])
+            ->middleware('throttle:6,1')
+            ->name('password.store');
     });
 
     Route::middleware(['auth', 'admin'])->group(function () {
@@ -44,6 +68,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/', DashboardController::class)->name('dashboard');
         Route::get('/dashboard', DashboardController::class)->name('dashboard.view');
         Route::resource('rooms', RoomController::class)->except(['show']);
+        Route::post('rooms/{room}/photos', [RoomPhotoController::class, 'store'])->name('rooms.photos.store');
+        Route::post('rooms/{room}/photos/{photo}/cover', [RoomPhotoController::class, 'cover'])->name('rooms.photos.cover');
+        Route::post('rooms/{room}/photos/{photo}/move', [RoomPhotoController::class, 'move'])->name('rooms.photos.move');
+        Route::delete('rooms/{room}/photos/{photo}', [RoomPhotoController::class, 'destroy'])->name('rooms.photos.destroy');
         Route::resource('room-categories', RoomCategoryController::class)->names('room-categories');
         Route::resource('room-categories.facilities', RoomFacilityController::class)
             ->names('room-facilities')

@@ -1,182 +1,216 @@
 @extends('layouts.admin')
-@section('title', 'Transaksi ' . $transaction->booking->booking_code)
+@section('title', 'Transaksi '.$transaction->booking->booking_code)
+@section('breadcrumb_eyebrow', 'Operasional · Transaksi')
+
 @section('content')
-<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <p class="text-sm text-text-muted">Detail transaksi dan booking terkait</p>
-        <h2 class="text-2xl font-bold sm:text-3xl">{{ $transaction->booking->booking_code }}</h2>
+    @php
+        $booking = $transaction->booking;
+        $ticket = $booking->ticket;
+        $mismatch = $transaction->amount !== $booking->total_amount;
+        $tone = fn (?string $status) => match ($status) {
+            'paid' => 'success',
+            'pending' => 'warning',
+            'failed', 'expired' => 'danger',
+            'refunded' => 'info',
+            default => 'neutral',
+        };
+        $labels = ['pending' => 'Belum dibayar', 'paid' => 'Lunas', 'failed' => 'Gagal', 'refunded' => 'Dikembalikan', 'expired' => 'Kedaluwarsa'];
+    @endphp
+
+    <x-page-header
+        :title="$booking->booking_code"
+        subtitle="Transaksi {{ $transaction->payment_method === 'cash_at_counter' ? 'tunai di tempat' : 'Midtrans' }}"
+        :breadcrumb="['Transaksi' => route('admin.transactions.index'), $booking->booking_code => null]"
+        :back="route('admin.transactions.index')"
+    >
+        <x-slot:actions>
+            <x-badge :variant="$tone($transaction->payment_status)">{{ $labels[$transaction->payment_status] ?? $transaction->payment_status }}</x-badge>
+            <x-app-button href="{{ route('admin.bookings.show', $booking) }}" variant="secondary" size="sm">
+                <x-icon name="calendar-check" class="size-4" />
+                Lihat booking
+            </x-app-button>
+        </x-slot:actions>
+    </x-page-header>
+
+    @if ($mismatch)
+        <div class="mb-4 flex items-start gap-2 rounded-md border border-error/25 bg-error-light px-4 py-3 text-sm text-error" role="alert">
+            <x-icon name="alert" class="mt-0.5 size-4 shrink-0" />
+            <p>
+                Nominal transaksi <span class="tnum font-semibold">Rp{{ number_format($transaction->amount, 0, ',', '.') }}</span>
+                berbeda dengan total booking <span class="tnum font-semibold">Rp{{ number_format($booking->total_amount, 0, ',', '.') }}</span>.
+                Konfirmasi ke kasir sebelum mengubah status.
+            </p>
+        </div>
+    @endif
+
+    <div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div class="space-y-5">
+            <x-card title="Rincian transaksi">
+                <dl class="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                    @foreach ([
+                        ['Pelanggan', $booking->user?->name ?? '—'],
+                        ['Email', $booking->user?->email ?? '—'],
+                        ['Room', $booking->room?->name ?? '—'],
+                        ['Jadwal', ($booking->booking_date?->format('d M Y') ?? '—').' · '.substr((string) $booking->start_time, 0, 5).'–'.substr((string) $booking->end_time, 0, 5)],
+                        ['Metode', $transaction->payment_method === 'cash_at_counter' ? 'Tunai di tempat' : ucfirst($transaction->payment_method)],
+                        ['Dibayar pada', $transaction->paid_at?->format('d M Y, H:i') ?? 'Belum dibayar'],
+                        ['Dibuat', $transaction->created_at?->format('d M Y, H:i') ?? '—'],
+                        ['Struk terkirim', $transaction->receipt_sent_at?->format('d M Y, H:i') ?? 'Belum dikirim'],
+                    ] as [$label, $value])
+                        <div>
+                            <dt class="text-xs uppercase tracking-wide text-text-muted">{{ $label }}</dt>
+                            <dd class="mt-1 font-medium text-text-primary">{{ $value }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+
+                <div class="mt-5 grid gap-3 border-t border-border-subtle pt-4 sm:grid-cols-3">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-text-muted">Total booking</p>
+                        <p class="tnum mt-1 text-lg font-semibold">Rp{{ number_format($booking->total_amount, 0, ',', '.') }}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-text-muted">Nominal transaksi</p>
+                        <p class="tnum mt-1 text-lg font-semibold {{ $mismatch ? 'text-error' : '' }}">Rp{{ number_format($transaction->amount, 0, ',', '.') }}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-text-muted">Selisih</p>
+                        <p class="tnum mt-1 text-lg font-semibold {{ $mismatch ? 'text-error' : 'text-success' }}">Rp{{ number_format($transaction->amount - $booking->total_amount, 0, ',', '.') }}</p>
+                    </div>
+                </div>
+            </x-card>
+
+            <x-card title="Item F&B" :padding="false">
+                @if ($booking->items->isEmpty())
+                    <p class="px-5 py-4 text-sm text-text-muted">Booking ini hanya berisi sewa room.</p>
+                @else
+                    <ul class="divide-y divide-border-subtle">
+                        @foreach ($booking->items as $item)
+                            <li class="flex items-center justify-between gap-3 px-5 py-2.5 text-sm">
+                                <div class="min-w-0">
+                                    <p class="truncate text-text-primary">{{ $item->item_name }}</p>
+                                    <p class="tnum text-xs text-text-muted">{{ $item->quantity }} × Rp{{ number_format($item->unit_price, 0, ',', '.') }}</p>
+                                </div>
+                                <span class="tnum font-medium">Rp{{ number_format($item->subtotal, 0, ',', '.') }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </x-card>
+        </div>
+
+        <div class="space-y-5">
+            <x-card title="Verifikasi pembayaran">
+                <form method="post" action="{{ route('admin.transactions.status', $transaction) }}" class="space-y-3">
+                    @csrf
+                    @method('PATCH')
+
+                    <x-field name="payment_status" label="Status pembayaran" required>
+                        <select id="payment_status" name="payment_status" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                            @foreach ($labels as $value => $label)
+                                <option value="{{ $value }}" @selected($transaction->payment_status === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+
+                    <x-field name="payment_method" label="Metode pembayaran" required>
+                        <input id="payment_method" name="payment_method" value="{{ $transaction->payment_method }}"
+                               class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                    </x-field>
+
+                    <x-app-button type="submit" class="w-full">
+                        <x-icon name="save" class="size-4" />
+                        Simpan perubahan
+                    </x-app-button>
+                </form>
+            </x-card>
+
+            <x-card title="Tiket terkait">
+                @if (! $ticket)
+                    <p class="text-sm text-text-muted">Tiket dibuat setelah pembayaran lunas.</p>
+                @else
+                    <dl class="space-y-2.5 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-text-muted">Kode tiket</dt>
+                            <dd class="tnum text-text-primary">{{ $ticket->ticket_code ?? '—' }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-text-muted">Status</dt>
+                            <dd><x-badge :variant="$tone($ticket->status === 'paid' ? 'paid' : $ticket->status)">{{ ucfirst($ticket->status) }}</x-badge></dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-text-muted">Check-in</dt>
+                            <dd class="tnum text-text-primary">{{ $ticket->checked_in_at?->format('d M, H:i') ?? '—' }}</dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-text-muted">Check-out</dt>
+                            <dd class="tnum text-text-primary">{{ $ticket->checked_out_at?->format('d M, H:i') ?? '—' }}</dd>
+                        </div>
+                    </dl>
+
+                    <div class="mt-4 space-y-2 border-t border-border-subtle pt-4">
+                        <x-app-button href="{{ route('admin.tickets.show', $ticket) }}" variant="secondary" class="w-full justify-start">
+                            <x-icon name="ticket" class="size-4" />
+                            Buka tiket
+                        </x-app-button>
+
+                        @if ($ticket->checked_in_at && ! $ticket->checked_out_at)
+                            <form id="checkOutForm" action="{{ route('admin.tickets.check-out', $ticket) }}" method="post">
+                                @csrf
+                                <x-app-button type="submit" variant="danger" class="w-full justify-start">
+                                    <x-icon name="logout" class="size-4" />
+                                    Check-out pelanggan
+                                </x-app-button>
+                            </form>
+                        @endif
+                    </div>
+                @endif
+            </x-card>
+        </div>
     </div>
-    <x-app-button href="{{ route('admin.transactions.index') }}" variant="secondary">
-        <x-icon name="chevron-right" class="size-4 rotate-180" />
-        Kembali ke transaksi
-    </x-app-button>
-</div>
 
-<div class="grid gap-6 lg:grid-cols-2">
-    <section class="rounded-xl border border-border bg-surface p-6 shadow-sm">
-        <h3 class="mb-4 text-lg font-semibold">Detail transaksi</h3>
-        <dl class="space-y-2 text-sm">
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Kode booking</dt>
-                <dd class="text-right font-medium">{{ $transaction->booking->booking_code }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Pelanggan</dt>
-                <dd class="text-right font-medium">{{ $transaction->booking->user?->name ?? '-' }} ({{ $transaction->booking->user?->email ?? '-' }})</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Ruangan</dt>
-                <dd class="text-right font-medium">{{ $transaction->booking->room?->name ?? '-' }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Tanggal</dt>
-                <dd class="text-right font-medium">{{ $transaction->booking->booking_date?->format('Y-m-d') }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Waktu</dt>
-                <dd class="text-right font-medium">{{ substr((string) $transaction->booking->start_time, 0, 5) }} - {{ substr((string) $transaction->booking->end_time, 0, 5) }} ({{ $transaction->booking->duration_hours }}h)</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Metode pembayaran</dt>
-                <dd class="text-right font-medium">{{ ucfirst($transaction->payment_method) }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Jumlah transaksi</dt>
-                <dd class="text-right font-medium">Rp{{ number_format($transaction->amount, 0, ',', '.') }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Jumlah booking</dt>
-                <dd class="text-right font-medium {{ $transaction->amount !== $transaction->booking->total_amount ? 'text-error' : '' }}>Rp{{ number_format($transaction->booking->total_amount, 0, ',', '.') }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Status pembayaran</dt>
-                <dd class="text-right font-medium">
-                    <span class="rounded-full px-2.5 py-1 text-xs font-medium
-                        {{ $transaction->payment_status === 'paid' ? 'bg-success/10 text-success' : ($transaction->payment_status === 'pending' ? 'bg-warning/10 text-warning' : 'bg-error/10 text-error') }}">
-                        {{ ucfirst($transaction->payment_status) }}
-                    </span>
-                </dd>
-            </div>
-            <div class="flex justify-between gap-4 border-b border-border pb-2">
-                <dt class="text-text-muted">Tanggal bayar</dt>
-                <dd class="text-right font-medium">{{ $transaction->paid_at?->format('Y-m-d H:i') ?? 'Belum bayar' }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-t border-border pt-2">
-                <dt class="text-text-muted">Dibuat</dt>
-                <dd class="text-right">{{ $transaction->created_at?->format('Y-m-d H:i') }}</dd>
-            </div>
-        </dl>
-    </section>
+    @push('scripts')
+    <script>
+        document.getElementById('checkOutForm')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const form = event.target;
+            const button = form.querySelector('button[type="submit"]');
+            button.disabled = true;
+            button.textContent = 'Memproses…';
 
-    <section class="space-y-4 rounded-xl border border-border bg-surface p-6 shadow-sm">
-        <h3 class="text-lg font-semibold">Verifikasi pembayaran</h3>
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                });
+                const data = await response.json();
 
-        <form method="post" action="{{ route('admin.transactions.status', $transaction) }}" class="space-y-3 border-t border-border pt-4">
-            @csrf
-            @method('PATCH')
-            <label class="block text-xs font-medium uppercase text-text-muted">Status pembayaran</label>
-            <select name="payment_status" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-                @foreach (['pending', 'paid', 'failed', 'refunded', 'expired'] as $s)
-                    <option value="{{ $s }}" @selected($transaction->payment_status === $s)>{{ ucfirst($s) }}</option>
-                @endforeach
-            </select>
-            <label class="block text-xs font-medium uppercase text-text-muted mt-3">Metode pembayaran</label>
-            <input name="payment_method" value="{{ $transaction->payment_method }}" class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-            <x-app-button type="submit" variant="success">
-                <x-icon name="save" class="size-4" />
-                Simpan perubahan
-            </x-app-button>
-        </form>
-
-        <div class="border-t border-border pt-4">
-            <h4 class="text-sm font-semibold uppercase text-text-muted mb-3">Tiket terkait</h4>
-            <dl class="space-y-2 text-sm">
-                <div class="flex justify-between gap-4 border-b border-border pb-2">
-                    <dt class="text-text-muted">Status tiket</dt>
-                    <dd class="text-right font-medium">{{ $transaction->booking->ticket?->status ?? 'unpaid' }}</dd>
-                </div>
-                <div class="flex justify-between gap-4 border-b border-border pb-2">
-                    <dt class="text-text-muted">Kode tiket</dt>
-                    <dd class="text-right font-medium">{{ $transaction->booking->ticket?->ticket_code ?? '-' }}</dd>
-                </div>
-                <div class="flex justify-between gap-4 border-b border-border pb-2">
-                    <dt class="text-text-muted">Check-in</dt>
-                    <dd class="text-right font-medium">{{ $transaction->booking->ticket?->checked_in_at?->format('Y-m-d H:i') ?? '-' }}</dd>
-                </div>
-                <div class="flex justify-between gap-4">
-                    <dt class="text-text-muted">Check-out</dt>
-                    <dd class="text-right font-medium">{{ $transaction->booking->ticket?->checked_out_at?->format('Y-m-d H:i') ?? '-' }}</dd>
-                </div>
-            </dl>
-        </div>
-    </section>
-</div>
-
-@if ($transaction->booking->ticket && $transaction->booking->ticket->checked_in_at && !$transaction->booking->ticket->checked_out_at)
-    <section class="mt-6 rounded-xl border border-border bg-surface p-6 shadow-sm">
-        <form id="checkOutForm" action="{{ route('admin.tickets.check-out', $transaction->booking->ticket) }}" method="post" class="flex flex-col gap-3">
-            @csrf
-            <x-app-button type="submit" variant="danger">
-                <x-icon name="log-out" class="size-4" />
-                Check-out pelanggan
-            </x-app-button>
-        </form>
-    </section>
-@endif
-
-<section class="mt-6 rounded-xl border border-border bg-surface p-6 shadow-sm">
-    <h3 class="mb-3 text-lg font-semibold">F&B items</h3>
-    @forelse ($transaction->booking->items as $item)
-        <div class="flex justify-between border-b border-border py-2 text-sm">
-            <span>{{ $item->item_name }} &times; {{ $item->quantity }} @ Rp{{ number_format($item->unit_price, 0, ',', '.') }}</span>
-            <strong>Rp{{ number_format($item->subtotal, 0, ',', '.') }}</strong>
-        </div>
-    @empty
-        <p class="text-sm text-text-muted">Tidak ada item F&B.</p>
-    @endforelse
-</section>
-
-<script>
-    document.getElementById('checkOutForm')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const form = e.target;
-        const btn = form.querySelector('button[type="submit"]');
-        btn.disabled = true;
-        btn.textContent = 'Memproses...';
-        try {
-            const res = await fetch(form.action, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                },
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                window.PlayBookToast?.show(data.message || 'Check-out gagal.', 'error');
-                btn.disabled = false;
-                btn.textContent = 'Check-out pelanggan';
-                return;
-            }
-            window.PlayBookToast?.show(data.message || 'Check-out berhasil.', 'success');
-            window.location.reload();
-        } catch (err) {
-            window.PlayBookToast?.show('Gagal melakukan check-out.', 'error');
-            btn.disabled = false;
-            btn.textContent = 'Check-out pelanggan';
-        }
-    });
-</script>
-
-<script>
-    if (window.BookPlayEcho) {
-        window.BookPlayEcho.private('channel.admin.transactions')
-            .listen('.transaction.updated', (event) => {
-                if (event.booking_code === '{{ $transaction->booking->booking_code }}') {
-                    window.location.reload();
+                if (!response.ok) {
+                    window.PlayBookToast?.show(data.message || 'Check-out gagal.', 'error');
+                    button.disabled = false;
+                    button.textContent = 'Check-out pelanggan';
+                    return;
                 }
-            });
-    }
-</script>
+
+                window.PlayBookToast?.show(data.message || 'Check-out berhasil.', 'success');
+                window.location.reload();
+            } catch (error) {
+                window.PlayBookToast?.show('Gagal melakukan check-out.', 'error');
+                button.disabled = false;
+                button.textContent = 'Check-out pelanggan';
+            }
+        });
+
+        if (window.BookPlayEcho) {
+            window.BookPlayEcho.private('channel.admin.transactions')
+                .listen('.transaction.updated', (event) => {
+                    if (event.booking_code === '{{ $booking->booking_code }}') window.location.reload();
+                });
+        }
+    </script>
+    @endpush
 @endsection

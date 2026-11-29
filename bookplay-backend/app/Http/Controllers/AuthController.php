@@ -194,6 +194,116 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * Kirim kode atur ulang sandi. Respons selalu sama supaya tidak membocorkan
+     * apakah email terdaftar atau tidak.
+     */
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+        ]);
+
+        $email = Str::lower($validated['email']);
+        $user = User::where('email', $email)->where('status', 'active')->first();
+        $cooldown = (int) config('otp.resend_cooldown_seconds');
+
+        if ($user !== null) {
+            $lastCode = EmailVerificationCode::query()
+                ->where('email', $email)
+                ->where('purpose', 'reset_password')
+                ->latest('id')
+                ->first();
+
+            $wait = $lastCode === null
+                ? 0
+                : max(0, $cooldown - (int) $lastCode->created_at->diffInSeconds(now()));
+
+            if ($wait === 0) {
+                $code = $this->issueOtp($email, $request->ip(), 'reset_password');
+                $this->sendOtpMail($user, $code, 'reset_password');
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kalau email terdaftar, kode atur ulang sudah dikirim. Periksa kotak masuk.',
+            'data' => $this->otpPayload($email),
+        ]);
+    }
+
+    /**
+     * Verifikasi kode lalu ganti sandi. Semua sesi lama dicabut supaya
+     * perangkat lain harus masuk ulang.
+     */
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'code' => ['required', 'digits:6'],
+            'password' => ['required', 'string', 'min:8', 'max:255'],
+        ]);
+
+        $email = Str::lower($validated['email']);
+        $user = User::where('email', $email)->where('status', 'active')->first();
+
+        if ($user === null) {
+            return $this->otpError('otp_not_found', 'Kode OTP tidak ditemukan. Kata sandi belum diubah, silakan minta kode baru.', 422);
+        }
+
+        $record = EmailVerificationCode::query()
+            ->where('email', $email)
+            ->where('purpose', 'reset_password')
+            ->whereNull('consumed_at')
+            ->latest('id')
+            ->first();
+
+        if ($record === null) {
+            return $this->otpError('otp_not_found', 'Kode OTP tidak ditemukan. Kata sandi belum diubah, silakan minta kode baru.', 422);
+        }
+
+        if ($record->isExpired()) {
+            $record->update(['consumed_at' => now()]);
+
+            return $this->otpError('otp_expired', 'Kode OTP sudah kedaluwarsa. Kata sandi belum diubah, silakan minta kode baru.', 422);
+        }
+
+        if ($record->attempts >= (int) config('otp.max_attempts')) {
+            $record->update(['consumed_at' => now()]);
+
+            return $this->otpError('otp_too_many_attempts', 'Terlalu banyak percobaan salah. Kata sandi belum diubah, silakan minta kode baru.', 422);
+        }
+
+        if (! Hash::check($validated['code'], $record->code_hash)) {
+            $record->increment('attempts');
+            $record->refresh();
+
+            $remaining = max(0, (int) config('otp.max_attempts') - $record->attempts);
+            if ($remaining === 0) {
+                return $this->otpError('otp_too_many_attempts', 'Terlalu banyak percobaan salah. Kata sandi belum diubah, silakan minta kode baru.', 422);
+            }
+
+            return $this->otpError('otp_invalid', "Kode OTP salah. Kata sandi belum diubah. Sisa percobaan: {$remaining}.", 422);
+        }
+
+        DB::transaction(function () use ($record, $user, $validated): void {
+            $record->update(['consumed_at' => now()]);
+            $user->forceFill([
+                'password' => Hash::make($validated['password']),
+                'remember_token' => Str::random(60),
+            ])->save();
+
+            $user->tokens()->delete();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.',
+            // Klien memakai keberadaan `data` untuk memastikan perubahan benar-benar terjadi.
+            'data' => ['message' => 'Kata sandi berhasil diperbarui.'],
+        ]);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -204,7 +314,7 @@ class AuthController extends Controller
         $user = User::where('email', Str::lower($validated['email']))->first();
         if ($user === null || ! Hash::check($validated['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
+                'email' => ['Email atau kata sandi salah.'],
             ]);
         }
 
@@ -219,7 +329,7 @@ class AuthController extends Controller
 
         if ($user->status !== 'active') {
             throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
+                'email' => ['Email atau kata sandi salah.'],
             ]);
         }
 
@@ -379,12 +489,13 @@ class AuthController extends Controller
         return $code;
     }
 
-    private function sendOtpMail(User $user, string $code): void
+    private function sendOtpMail(User $user, string $code, string $purpose = 'register'): void
     {
         Mail::to($user->email)->send(new OtpCodeMail(
             $user->name,
             $code,
             (int) config('otp.ttl_minutes'),
+            $purpose,
         ));
     }
 

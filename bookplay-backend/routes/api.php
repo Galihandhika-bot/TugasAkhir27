@@ -21,6 +21,8 @@ use App\Http\Controllers\Api\MidtransPaymentController;
 Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:otp-send');
 Route::post('/auth/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:otp-verify');
 Route::post('/auth/resend-otp', [AuthController::class, 'resendOtp'])->middleware('throttle:otp-send');
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:otp-send');
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:otp-verify');
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::post('/auth/google', [AuthController::class, 'googleLogin']);
 Route::match(['get', 'post'], '/payments/midtrans/webhook', [MidtransPaymentController::class, 'webhook']);

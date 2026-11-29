@@ -123,7 +123,7 @@ class AdminOperatingHourTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.id', $hour->id)
             ->assertJsonPath('data.0.day_of_week', 4)
-            ->assertJsonPath('data.0.day_name', 'Thursday')
+            ->assertJsonPath('data.0.day_name', 'Kamis')
             ->assertJsonPath('data.0.open_time', '09:00');
     }
 
@@ -135,7 +135,7 @@ class AdminOperatingHourTest extends TestCase
         $this->actingAs($admin)->get(route('admin.operating-hours.index'))
             ->assertOk()
             ->assertSee('Tambah hari')
-            ->assertSee('Saturday');
+            ->assertSee('Sabtu');
 
         $this->actingAs($admin)
             ->post(route('admin.operating-hours.store'), [
@@ -168,7 +168,7 @@ class AdminOperatingHourTest extends TestCase
         $this->assertDatabaseMissing('operating_hours', ['id' => $hour->id]);
         $this->actingAs($admin)->get(route('admin.operating-hours.index'))
             ->assertOk()
-            ->assertSee('Friday');
+            ->assertSee('Jumat');
     }
 
     public function test_duplicate_day_is_rejected_when_adding(): void

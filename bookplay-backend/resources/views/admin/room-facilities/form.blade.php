@@ -1,44 +1,78 @@
 @extends('layouts.admin')
-@section('title', $facility->exists ? 'Edit Facility' : 'Add Facility')
+@section('title', ($facility->exists ? 'Edit' : 'Tambah').' fasilitas — '.$roomCategory->name)
+@section('breadcrumb_eyebrow', 'Katalog · Fasilitas')
+
 @section('content')
-<div class="mb-6">
-    <p class="text-sm text-text-muted">{{ $facility->exists ? 'Update facility details' : 'Add a new facility for ' . $roomCategory->name }}</p>
-    <h2 class="text-2xl font-bold sm:text-3xl">{{ $facility->exists ? 'Edit Facility' : 'Add Facility' }} <span class="text-primary font-normal">/</span> {{ $roomCategory->name }}</h2>
-</div>
+    @php
+        $input = 'w-full rounded-md border bg-surface px-3 py-2.5 text-sm placeholder:text-text-tertiary focus:outline-none focus:ring-2 focus:ring-primary/15';
+        $border = fn (string $field) => $errors->has($field) ? 'border-error' : 'border-border-strong focus:border-primary';
+        $iconPreview = old('icon', $facility->icon) ?: 'package';
+    @endphp
 
-<form method="post" action="{{ $facility->exists ? route('admin.room-facilities.update', [$roomCategory, $facility]) : route('admin.room-facilities.store', $roomCategory) }}" class="max-w-2xl space-y-4 rounded-xl border border-border bg-surface p-6 shadow-sm">
-    @csrf
-    @if ($facility->exists) @method('PUT') @endif
+    <x-page-header
+        :title="$facility->exists ? 'Edit fasilitas' : 'Tambah fasilitas'"
+        :subtitle="$roomCategory->name"
+        :breadcrumb="[
+            'Kategori room' => route('admin.room-categories.index'),
+            $roomCategory->name => route('admin.room-categories.show', $roomCategory),
+            'Fasilitas' => route('admin.room-facilities.index', $roomCategory),
+        ]"
+        :back="route('admin.room-facilities.index', $roomCategory)"
+    />
 
-    <input type="hidden" name="room_category_id" value="{{ $roomCategory->id }}">
+    <form method="post"
+          action="{{ $facility->exists ? route('admin.room-facilities.update', [$roomCategory, $facility]) : route('admin.room-facilities.store', $roomCategory) }}"
+          class="max-w-2xl">
+        @csrf
+        @if ($facility->exists) @method('PUT') @endif
+        <input type="hidden" name="room_category_id" value="{{ $roomCategory->id }}">
 
-    <div class="space-y-1">
-        <label for="facility-name" class="block text-sm font-medium text-text-primary">Nama Fasilitas</label>
-        <input id="facility-name" name="name" value="{{ old('name', $facility->name) }}" placeholder="Contoh: TV LED 32 inch, 2 Controller, AC" required class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-    </div>
+        <x-card title="Detail fasilitas">
+            <div class="space-y-4">
+                <x-field name="name" label="Nama fasilitas" required hint="Contoh: TV LED 32 inci, 2 controller, AC.">
+                    <input id="name" name="name" value="{{ old('name', $facility->name) }}" required
+                           class="{{ $input }} {{ $border('name') }}">
+                </x-field>
 
-    <div class="space-y-1">
-        <label for="facility-description" class="block text-sm font-medium text-text-primary">Deskripsi (Opsional)</label>
-        <textarea id="facility-description" name="description" rows="3" placeholder="Deskripsi singkat fasilitas" class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">{{ old('description', $facility->description) }}</textarea>
-    </div>
+                <x-field name="description" label="Deskripsi" hint="Opsional, satu baris penjelasan.">
+                    <textarea id="description" name="description" rows="2"
+                              class="{{ $input }} {{ $border('description') }}">{{ old('description', $facility->description) }}</textarea>
+                </x-field>
 
-    <div class="space-y-1">
-        <label for="facility-icon" class="block text-sm font-medium text-text-primary">Ikon (FontAwesome class)</label>
-        <input id="facility-icon" name="icon" value="{{ old('icon', $facility->icon) }}" placeholder="Contoh: fa-tv, fa-gamepad, fa-snowflake, fa-couch, fa-music" class="w-full rounded-lg border border-border p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
-        <p class="text-xs text-text-muted">Gunakan class FontAwesome 6 (contoh: fa-tv, fa-gamepad, fa-snowflake, fa-couch, fa-music, fa-wifi, fa-lock, fa-user-shield)</p>
-    </div>
+                <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
+                    <x-field name="icon" label="Ikon (class FontAwesome)" hint="Contoh: fa-tv, fa-gamepad, fa-snowflake, fa-couch, fa-wifi.">
+                        <input id="icon" name="icon" value="{{ old('icon', $facility->icon) }}" placeholder="fa-gamepad"
+                               class="{{ $input }} {{ $border('icon') }}">
+                    </x-field>
 
-    <label class="inline-flex items-center gap-2 text-sm">
-        <input name="is_active" type="checkbox" value="1" @checked(old('is_active', $facility->is_active ?? true)) class="size-4 rounded border-border text-primary focus:ring-primary">
-        Aktif
-    </label>
+                    <div>
+                        <p class="mb-1.5 text-xs font-medium text-text-secondary">Pratinjau</p>
+                        <div class="flex h-[42px] items-center justify-center gap-2 rounded-md border border-border-subtle bg-surface-sunken">
+                            @if (old('icon', $facility->icon))
+                                <i class="{{ old('icon', $facility->icon) }} text-lg text-text-primary" aria-hidden="true"></i>
+                            @else
+                                <x-icon name="package" class="size-5 text-text-tertiary" />
+                            @endif
+                        </div>
+                    </div>
+                </div>
 
-    <div class="flex items-center gap-2 border-t border-border pt-4">
-        <x-app-button type="submit">
-            <x-icon name="save" class="size-4" />
-            Simpan
-        </x-app-button>
-        <x-app-button href="{{ route('admin.room-facilities.index', $roomCategory) }}" variant="secondary">Batal</x-app-button>
-    </div>
-</form>
+                <label class="flex cursor-pointer items-start gap-2.5 rounded-md border border-border-subtle bg-surface-sunken/50 p-3">
+                    <input name="is_active" type="checkbox" value="1" @checked(old('is_active', $facility->is_active ?? true)) class="mt-0.5 size-4 rounded border-border-strong text-primary focus:ring-primary/30">
+                    <span>
+                        <span class="block text-sm font-medium text-text-primary">Aktif</span>
+                        <span class="mt-0.5 block text-xs text-text-muted">Fasilitas nonaktif disembunyikan dari aplikasi.</span>
+                    </span>
+                </label>
+            </div>
+
+            <div class="mt-5 flex items-center gap-2 border-t border-border-subtle pt-4">
+                <x-app-button type="submit">
+                    <x-icon name="save" class="size-4" />
+                    Simpan
+                </x-app-button>
+                <x-app-button href="{{ route('admin.room-facilities.index', $roomCategory) }}" variant="secondary">Batal</x-app-button>
+            </div>
+        </x-card>
+    </form>
 @endsection

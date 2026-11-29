@@ -43,7 +43,7 @@ class AdminWebIndexViewTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.operating-hours.index'))
             ->assertOk()
-            ->assertSee('Monday')
+            ->assertSee('Senin')
             ->assertDontSee('Loading...');
     }
 
@@ -71,7 +71,7 @@ class AdminWebIndexViewTest extends TestCase
         $this->actingAs($admin)->get(route('admin.fnb.items.create'))
             ->assertOk()
             ->assertSee('name="fnb_category_id"', false)
-            ->assertSee('-- Select category --')
+            ->assertSee('Pilih kategori')
             ->assertSee('Beverages');
     }
 
@@ -81,7 +81,7 @@ class AdminWebIndexViewTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.fnb.items.create'))
             ->assertOk()
-            ->assertSee('No F&B categories yet')
-            ->assertSee('Add category');
+            ->assertSee('Belum ada kategori F&B', false)
+            ->assertSee('Tambah kategori');
     }
 }

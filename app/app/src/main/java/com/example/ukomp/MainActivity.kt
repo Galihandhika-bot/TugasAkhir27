@@ -19,7 +19,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,11 +35,15 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -52,6 +61,9 @@ import com.example.ukomp.ui.theme.ErrorRed
 import com.example.ukomp.ui.theme.Navy
 import com.example.ukomp.ui.theme.SuccessGreen
 import com.example.ukomp.ui.theme.WarningAmber
+import com.example.ukomp.ui.components.RoomThumbnail
+import com.example.ukomp.ui.screens.RoomDetailScreen
+import com.example.ukomp.ui.screens.RoomDetailView
 import com.example.ukomp.ui.theme.UkompTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,6 +77,7 @@ import com.example.ukomp.data.local.RoomEntity
 import com.example.ukomp.data.local.FnbEntity
 import com.example.ukomp.data.local.BundleEntity
 import com.example.ukomp.data.local.BookingEntity
+import com.example.ukomp.data.local.TicketEntity
 import com.example.ukomp.data.local.BookingDraftEntity
 import com.example.ukomp.data.local.OperatingHourEntity
 import com.example.ukomp.data.FlushResult
@@ -83,8 +96,17 @@ enum class MenuCategory(val title: String) { FOOD("Makanan"), DRINK("Minuman"), 
 data class MenuItem(val id: Int, val name: String, val price: Int, val category: MenuCategory) {
     constructor(name: String, price: Int, category: MenuCategory) : this(0, name, price, category)
 }
-data class RoomOption(val id: Int, val name: String, val type: String, val price: Int, val remaining: Int? = null)
-data class BundleOption(val id: Int, val name: String, val detail: String, val price: Int, val roomType: String, val duration: Int)
+data class RoomOption(val id: Int, val name: String, val type: String, val price: Int, val remaining: Int? = null, val photos: List<String> = emptyList())
+data class BundleInclude(val name: String, val quantity: Int)
+data class BundleOption(
+    val id: Int,
+    val name: String,
+    val detail: String,
+    val price: Int,
+    val roomType: String,
+    val duration: Int,
+    val includes: List<BundleInclude> = emptyList()
+)
 data class Booking(
     val id: String, val room: String, val date: String, val time: String, val duration: Int,
     val roomPrice: Int, val food: String, val foodTotal: Int, val bundle: String, val bundlePrice: Int,
@@ -93,14 +115,21 @@ data class Booking(
     val serverId: Int = 0, val ticketStatus: String = "unpaid", val bookingStatus: String = "pending",
     val pendingSync: Boolean = false,
     val midtransOrderId: String? = null,
-    val snapToken: String? = null
-) { val total: Int get() = amount }
+    val snapToken: String? = null,
+    val checkedInAt: String? = null,
+    val checkedOutAt: String? = null,
+    val items: List<com.example.ukomp.data.model.BookingItemLine> = emptyList()
+) {
+    val total: Int get() = amount
+    val isPlaying: Boolean get() = checkedInAt != null && checkedOutAt == null
+    val isSessionDone: Boolean get() = checkedOutAt != null
+}
 
 data class UiState(
     val loggedIn: Boolean = false, val email: String = "", val name: String = "", val selectedRoom: String = "Regular",
     val selectedRoomId: Int? = null, val selectedDate: String = "", val selectedTime: String = "19:00",
     val operatingHours: Map<Int, Pair<String, String>> = emptyMap(), val operatingDays: Map<Int, Boolean> = emptyMap(), val duration: Int = 2, val cart: Map<Int, Int> = emptyMap(),
-    val selectedBundle: String = "", val bookings: List<Booking> = emptyList(), val rooms: List<RoomOption> = emptyList(),
+    val selectedBundle: String = "", val selectedBundleId: Int? = null, val bookings: List<Booking> = emptyList(), val rooms: List<RoomOption> = emptyList(),
     val availableRooms: List<RoomOption> = emptyList(), val availableRoomsLoaded: Boolean = false, val availabilityNote: String = "",
     val menuItems: List<MenuItem> = emptyList(), val bundles: List<BundleOption> = emptyList(), val token: String = "",
     val loading: Boolean = false, val message: String = "", val userId: Int = 0, val refreshing: Boolean = false,
@@ -109,7 +138,8 @@ data class UiState(
     val roomCategories: List<RoomCategoryDetail> = emptyList(), val roomCategoryDetail: RoomCategoryDetail? = null,
     val roomDetailLoading: Boolean = false, val roomDetailError: String = "",
     val rescheduleLoading: Boolean = false, val rescheduleMessage: String = "",
-    val pendingOtpEmail: String? = null, val otpResendAvailableAt: Long = 0L
+    val pendingOtpEmail: String? = null, val otpResendAvailableAt: Long = 0L,
+    val roomPhotos: Map<Int, List<String>> = emptyMap()
 )
 
 class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
@@ -187,17 +217,38 @@ class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
         }
 viewModelScope.launch {
             _state.flatMapLatest { current ->
-                if (current.userId > 0) combine(repository.observeBookings(current.userId), repository.observeBookingDrafts(current.userId)) { rows, drafts -> rows to drafts }
-                else flowOf(emptyList<BookingEntity>() to emptyList<BookingDraftEntity>())
-            }.collect { (rows, drafts) ->
-                val serverBookings = rows.map(::toBooking)
+                if (current.userId > 0) {
+                    combine(
+                        repository.observeBookings(current.userId),
+                        repository.observeBookingDrafts(current.userId),
+                        repository.observeTickets(current.userId)
+                    ) { rows, drafts, tickets -> Triple(rows, drafts, tickets) }
+                } else {
+                    flowOf(Triple(emptyList<BookingEntity>(), emptyList<BookingDraftEntity>(), emptyList<TicketEntity>()))
+                }
+            }.collect { (rows, drafts, tickets) ->
+                val ticketByBooking = tickets.associateBy { it.bookingId }
+                val serverBookings = rows.map { row -> toBooking(row, ticketByBooking[row.id]) }
                 val pendingBookings = drafts.map { it.toDraftBooking() }
                 update { it.copy(bookings = serverBookings + pendingBookings) }
             }
         }
     }
 
-    private fun toBooking(row: BookingEntity) = Booking(row.bookingCode, row.roomName, row.bookingDate, row.startTime.take(5), row.durationHours, row.roomPricePerHour, "", row.fnbSubtotal, row.bundleName, row.bundlePrice, row.paymentStatus == "paid", row.paymentMethod, row.paymentStatus, row.totalAmount, null, row.id, row.ticketStatus, row.bookingStatus, false, null, null)
+    private fun toBooking(row: BookingEntity, ticket: TicketEntity? = null) = Booking(
+        row.bookingCode, row.roomName, row.bookingDate, row.startTime.take(5), row.durationHours,
+        row.roomPricePerHour, "", row.fnbSubtotal, row.bundleName, row.bundlePrice,
+        row.paymentStatus == "paid", row.paymentMethod, row.paymentStatus, row.totalAmount, null,
+        row.id, ticket?.status ?: row.ticketStatus, row.bookingStatus, false, null, null,
+        checkedInAt = ticket?.checkedInAt,
+        checkedOutAt = ticket?.checkedOutAt,
+        items = runCatching {
+            com.google.gson.Gson().fromJson(
+                row.itemsJson,
+                Array<com.example.ukomp.data.model.BookingItemLine>::class.java
+            )?.toList().orEmpty()
+        }.getOrDefault(emptyList())
+    )
 
     private fun BookingDraftEntity.toDraftBooking(): Booking {
         val request = runCatching { com.google.gson.Gson().fromJson(payloadJson, BookingRequest::class.java) }.getOrNull()
@@ -330,6 +381,59 @@ viewModelScope.launch {
         update { it.copy(pendingOtpEmail = null, otpResendAvailableAt = 0L, loading = false) }
     }
 
+    /** Kirim kode atur ulang ke email. Respons server selalu netral. */
+    fun requestPasswordReset(emailAddress: String, done: (Boolean, String) -> Unit) {
+        val normalized = emailAddress.trim().lowercase(Locale.ROOT)
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalized).matches()) {
+            done(false, "Masukkan alamat email yang valid.")
+            return
+        }
+        update { it.copy(loading = true, message = "") }
+        apiCall({
+            val result = repository.forgotPassword(normalized)
+            if (result.data == null) {
+                throw IllegalStateException(result.message ?: "Kode atur ulang gagal dikirim.")
+            }
+            mainHandler.post {
+                update { it.copy(loading = false, message = result.message ?: "") }
+                done(true, result.message ?: "Kalau email terdaftar, kode sudah dikirim.")
+            }
+        }, { error -> mainHandler.post { update { it.copy(loading = false) }; done(false, error) } })
+    }
+
+    /** Verifikasi kode lalu simpan sandi baru. */
+    fun submitPasswordReset(emailAddress: String, code: String, newSecret: String, done: (Boolean, String) -> Unit) {
+        val normalized = emailAddress.trim().lowercase(Locale.ROOT)
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalized).matches()) {
+            done(false, "Masukkan alamat email yang valid.")
+            return
+        }
+        if (code.length != 6 || !code.all { it.isDigit() }) {
+            done(false, "Masukkan kode 6 digit dari email.")
+            return
+        }
+        if (newSecret.length < 8) {
+            done(false, "Kata sandi minimal 8 karakter.")
+            return
+        }
+        update { it.copy(loading = true, message = "") }
+        apiCall({
+            val result = repository.resetPassword(normalized, code, newSecret)
+            // 422 dari server (kode salah/kedaluwarsa) harus dilaporkan sebagai gagal,
+            // jangan sampai dialog ditutup seolah kata sandi sudah berubah.
+            if (result.data == null) {
+                throw IllegalStateException(
+                    result.message?.takeIf { it.isNotBlank() }
+                        ?: "Kode OTP salah atau sudah kedaluwarsa. Kata sandi belum diubah."
+                )
+            }
+            mainHandler.post {
+                update { it.copy(loading = false, message = result.message ?: "Kata sandi diperbarui.") }
+                done(true, result.message ?: "Kata sandi berhasil diperbarui. Silakan masuk.")
+            }
+        }, { error -> mainHandler.post { update { it.copy(loading = false) }; done(false, error) } })
+    }
+
     fun googleLogin(activity: Activity, done: (Boolean, String) -> Unit) {
         update { it.copy(loading = true, message = "") }
         apiCall({
@@ -385,7 +489,15 @@ viewModelScope.launch {
 
             val roomResponse = repository.rooms(token)
             if (roomResponse.data == null) throw IllegalStateException(roomResponse.message ?: "Gagal memuat ruangan.")
-            val roomsFromApi = roomResponse.data.data.map { RoomOption(it.id, it.name, it.type, it.price_per_hour) }
+            val roomsFromApi = roomResponse.data.data.map {
+                RoomOption(
+                    it.id, it.name, it.type, it.price_per_hour,
+                    photos = (if (!it.photos.isNullOrEmpty()) it.photos!! else listOfNotNull(it.cover_url?.let { url -> com.example.ukomp.data.model.RoomPhotoItem(0, url, null, true) }))
+                        .sortedByDescending { photo -> photo.is_cover }
+                        .mapNotNull { photo -> photo.url }
+                )
+            }
+            val photosByRoom = roomsFromApi.associate { room -> room.id to room.photos }
 
             val categoryResponse = repository.fnbCategories(token)
             if (categoryResponse.data == null) throw IllegalStateException(categoryResponse.message ?: "Gagal memuat menu.")
@@ -398,7 +510,17 @@ viewModelScope.launch {
 
             val bundleResponse = repository.bundles(token)
             if (bundleResponse.data == null) throw IllegalStateException(bundleResponse.message ?: "Gagal memuat paket.")
-            val bundlesFromApi = bundleResponse.data?.map { BundleOption(it.id, it.name, it.included_description, it.price, it.room_type, it.duration_hours) } ?: emptyList()
+            val bundlesFromApi = bundleResponse.data?.map { item ->
+                BundleOption(
+                    id = item.id,
+                    name = item.name,
+                    detail = item.included_description,
+                    price = item.price,
+                    roomType = item.room_type,
+                    duration = item.duration_hours,
+                    includes = item.fnb_items.map { fnb -> BundleInclude(fnb.name, fnb.pivot?.quantity ?: 1) }
+                )
+            } ?: emptyList()
             val roomsCached = roomResponse.data.data.map { RoomEntity(it.id, it.name, it.type, it.price_per_hour, it.status, it.is_closed) }
             val fnbCached = categoryResponse.data?.flatMap { category -> category.items.orEmpty().map { item -> FnbEntity(item.id, item.category_id ?: category.id, category.name, item.name, item.price, item.is_available) } } ?: emptyList()
             val bundlesCached = bundleResponse.data?.map { BundleEntity(it.id, it.name, it.included_description, it.price, it.room_type, it.duration_hours, it.is_active) } ?: emptyList()
@@ -438,7 +560,9 @@ viewModelScope.launch {
                     bookingStatus = b.status,
                     pendingSync = false,
                     midtransOrderId = trx?.midtrans_transaction_id,
-                    snapToken = trx?.snap_token
+                    snapToken = trx?.snap_token,
+                    checkedInAt = ticket?.checked_in_at,
+                    checkedOutAt = ticket?.checked_out_at
                 )
             }
 
@@ -456,7 +580,7 @@ viewModelScope.launch {
                 pendingCount > 0 -> "Online · $pendingCount perubahan menunggu sinkronisasi."
                 else -> "Online · data tersinkron."
             }
-            mainHandler.post { update { it.copy(rooms = roomsFromApi, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message) } }
+            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message) } }
         }, { error -> update { it.copy(loading = false, refreshing = false, syncStatus = if (networkMonitor.isOnline()) "error" else "offline", message = error) } })
     }
 
@@ -469,7 +593,8 @@ viewModelScope.launch {
             mainHandler.post { update { UiState() } }
         })
     }
-    fun setRoom(room: RoomOption) = update { it.copy(selectedRoom = room.name, selectedRoomId = room.id) }
+    // Memilih room biasa berarti keluar dari mode paket.
+    fun setRoom(room: RoomOption) = update { it.copy(selectedRoom = room.name, selectedRoomId = room.id, selectedBundle = "", selectedBundleId = null) }
 
     fun setDate(value: String) = update { state ->
         val hours = state.hoursFor(value)
@@ -485,6 +610,15 @@ viewModelScope.launch {
         val current = _state.value
         val hours = current.hoursFor(current.selectedDate)
         if (!isStartTimeValid(hours, value, current.duration)) return false
+        update { it.copy(selectedTime = value) }
+        return true
+    }
+
+    /** Jam mulai paket memakai durasi paket, bukan durasi room biasa. */
+    fun setBundleTime(value: String, durationHours: Int): Boolean {
+        val current = _state.value
+        val hours = current.hoursFor(current.selectedDate)
+        if (!isStartTimeValid(hours, value, durationHours)) return false
         update { it.copy(selectedTime = value) }
         return true
     }
@@ -517,7 +651,13 @@ viewModelScope.launch {
             val result = repository.availableRooms(token, isoDate, startTime, duration)
             val rooms = result.data
             if (rooms == null) throw IllegalStateException(result.message ?: "Gagal memeriksa ketersediaan ruangan.")
-            val options = rooms.map { RoomOption(it.id, it.name, it.type, it.price_per_hour, it.remaining) }
+            val photoMap = _state.value.roomPhotos
+            val options = rooms.map {
+                RoomOption(
+                    it.id, it.name, it.type, it.price_per_hour, it.remaining,
+                    photos = it.photos.orEmpty().mapNotNull { photo -> photo.url }.ifEmpty { photoMap[it.id].orEmpty() }
+                )
+            }
             mainHandler.post {
                 update { state ->
                     val stillSelected = state.selectedRoomId?.takeIf { id -> options.any { it.id == id } }
@@ -535,7 +675,7 @@ viewModelScope.launch {
 
     fun loadRoomCategories() {
         val s = _state.value
-        if (s.token.isBlank() || s.roomCategories.isNotEmpty()) return
+        if (s.token.isBlank()) return
         apiCall({
             val result = repository.roomCategories(s.token)
             val categories = result.data ?: throw IllegalStateException(result.message ?: "Gagal memuat kategori ruangan.")
@@ -560,6 +700,8 @@ viewModelScope.launch {
     fun addMenu(itemId: Int) = update { it.copy(cart = it.cart + (itemId to ((it.cart[itemId] ?: 0) + 1))) }
     fun removeMenu(itemId: Int) = update { it.copy(cart = it.cart.toMutableMap().also { map -> if ((map[itemId] ?: 0) <= 1) map.remove(itemId) else map[itemId] = map[itemId]!! - 1 }) }
     fun chooseBundle(bundle: String) = update { it.copy(selectedBundle = bundle) }
+
+    fun chooseBundle(id: Int, name: String) = update { it.copy(selectedBundle = name, selectedBundleId = id) }
     fun clearMessage() = update { it.copy(message = "") }
 
     fun saveProfile(name: String) {
@@ -592,6 +734,14 @@ viewModelScope.launch {
 
     fun createBooking(method: String = "cash_at_counter", done: (Boolean, String, Int?) -> Unit) {
         val s = _state.value
+
+        // Kalau customer memilih paket bundling, room dan jam ditentukan server.
+        val packageBundle = s.bundles.firstOrNull { it.id == s.selectedBundleId }
+        if (packageBundle != null) {
+            submitPackageBooking(packageBundle, method, done)
+            return
+        }
+
         val roomId = s.selectedRoomId ?: s.rooms.firstOrNull { it.name == s.selectedRoom }?.id
         if (roomId == null) { mainHandler.post { update { it.copy(message = "Pilih ruangan yang tersedia terlebih dahulu.", loading = false) } }; done(false, "Pilih ruangan yang tersedia terlebih dahulu.", null); return }
         val date = isoDateOf(s.selectedDate)
@@ -633,6 +783,101 @@ viewModelScope.launch {
             mainHandler.post {
                 update { it.copy(cart = emptyMap(), selectedBundle = "", loading = false, message = if (method == "midtrans") "Booking dibuat. Menyiapkan pembayaran…" else "Booking dibuat. Pembayaran belum lunas.") }
                 refreshServerData(); done(true, booking.booking_code, booking.id)
+            }
+        }, { error -> mainHandler.post { update { it.copy(loading = false, message = error) }; done(false, error, null) } })
+    }
+
+    /** Booking paket bundling: customer hanya memilih tanggal dan F&B tambahan. */
+    private fun submitPackageBooking(bundle: BundleOption, method: String, done: (Boolean, String, Int?) -> Unit) {
+        val s = _state.value
+        val date = isoDateOf(s.selectedDate)
+        if (date == null) {
+            mainHandler.post { update { it.copy(message = "Pilih tanggal bermain terlebih dahulu.", loading = false) } }
+            done(false, "Pilih tanggal bermain terlebih dahulu.", null)
+            return
+        }
+        val bookingDate = parseBookingDate(s.selectedDate) ?: Date()
+        val maxDate = runCatching { Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 7) }.time }.getOrNull() ?: Date()
+        if (bookingDate.time > maxDate.time) {
+            mainHandler.post { update { it.copy(message = "Booking hanya dapat dibuat maksimal 1 minggu ke depan.", loading = false) } }
+            done(false, "Booking hanya dapat dibuat maksimal 1 minggu ke depan.", null)
+            return
+        }
+        val startOfToday = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (bookingDate.time < startOfToday.timeInMillis) {
+            mainHandler.post { update { it.copy(message = "Tanggal sudah lewat. Pilih tanggal lain.", loading = false) } }
+            done(false, "Tanggal sudah lewat. Pilih tanggal lain.", null)
+            return
+        }
+        if (s.hoursFor(s.selectedDate) == null) {
+            mainHandler.post { update { it.copy(message = "Tempat tutup pada tanggal yang dipilih.", loading = false) } }
+            done(false, "Tempat tutup pada tanggal yang dipilih.", null)
+            return
+        }
+
+        if (s.selectedTime.isBlank()) {
+            mainHandler.post { update { it.copy(message = "Pilih jam mulai terlebih dahulu.", loading = false) } }
+            done(false, "Pilih jam mulai terlebih dahulu.", null)
+            return
+        }
+        if (isStartTimeAlreadyPassed(s.selectedDate, s.selectedTime)) {
+            mainHandler.post { update { it.copy(message = "Jam mulai sudah lewat. Pilih jam lain.", loading = false) } }
+            done(false, "Jam mulai sudah lewat. Pilih jam lain.", null)
+            return
+        }
+
+        val items = s.cart.map { (itemId, qty) -> BookingItemRequest(itemId, qty) }
+        val request = BookingRequest(
+            booking_date = date,
+            start_time = s.selectedTime,
+            payment_method = method,
+            bundle_id = bundle.id,
+            items = items
+        )
+
+        if (!networkMonitor.isOnline()) {
+            update { it.copy(loading = true, message = "Menyimpan booking offline…") }
+            apiCall({
+                kotlinx.coroutines.runBlocking { repository.enqueueBooking(s.userId, request) }
+                mainHandler.post {
+                    update {
+                        it.copy(
+                            cart = emptyMap(),
+                            selectedBundle = "",
+                            selectedBundleId = null,
+                            loading = false,
+                            isOnline = false,
+                            syncStatus = "offline",
+                            message = "Booking paket disimpan offline. Akan dikirim otomatis saat koneksi pulih."
+                        )
+                    }
+                    done(false, "offline-queued", null)
+                }
+            })
+            return
+        }
+
+        update { it.copy(loading = true, message = "Mengirim booking paket…") }
+        apiCall({
+            val result = repository.storeBooking(s.token, request)
+            val booking = result.data ?: throw IllegalStateException(result.message ?: "Booking gagal.")
+            mainHandler.post {
+                update {
+                    it.copy(
+                        cart = emptyMap(),
+                        selectedBundle = "",
+                        selectedBundleId = null,
+                        loading = false,
+                        message = if (method == "midtrans") "Booking paket dibuat. Menyiapkan pembayaran…" else "Booking paket dibuat. Pembayaran belum lunas."
+                    )
+                }
+                refreshServerData()
+                done(true, booking.booking_code, booking.id)
             }
         }, { error -> mainHandler.post { update { it.copy(loading = false, message = error) }; done(false, error, null) } })
     }
@@ -688,16 +933,24 @@ viewModelScope.launch {
 
 
     fun confirmPayment(id: String, method: String) { update { it.copy(message = "Pembayaran hanya dapat dikonfirmasi oleh admin/operator.") } }
-    fun rescheduleBooking(id: Int, bookingDate: String, startTime: String) {
+    fun rescheduleBooking(id: Int, bookingDate: String, startTime: String, done: (Boolean, String) -> Unit = { _, _ -> }) {
         val s = _state.value
         if (s.token.isBlank()) return
         update { it.copy(rescheduleLoading = true, rescheduleMessage = "") }
         apiCall({
             val result = repository.rescheduleBooking(s.token, id, RescheduleBookingRequest(bookingDate, startTime), repository.newOperationId())
             if (result.data == null) throw IllegalStateException(result.message ?: "Reschedule gagal.")
-            mainHandler.post { update { it.copy(rescheduleLoading = false, rescheduleMessage = "Jadwal booking berhasil diperbarui.") } }
+            mainHandler.post {
+                update { it.copy(rescheduleLoading = false) }
+                done(true, "Jadwal booking berhasil diperbarui.")
+            }
             refreshServerData()
-        }, { error -> mainHandler.post { update { it.copy(rescheduleLoading = false, rescheduleMessage = error) } } })
+        }, { error ->
+            mainHandler.post {
+                update { it.copy(rescheduleLoading = false) }
+                done(false, error)
+            }
+        })
     }
 
     fun cancel(id: Int) {
@@ -773,14 +1026,57 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
     if (splash) Splash() else {
         val nav = rememberNavController()
         NavHost(nav, if (state.loggedIn) "beranda" else "akun") {
-            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, done -> vm.authenticate(email, password, nickname, register) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }) }
+            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, done -> vm.authenticate(email, password, nickname, register) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }, { address, done -> vm.requestPasswordReset(address, done) }, { address, code, secret, done -> vm.submitPasswordReset(address, code, secret, done) }) }
             composable("beranda") { Shell(nav, "beranda", state) { HomeScreen(nav, state) } }
             composable("booking") { Shell(nav, "booking", state) { BookingScreen(nav, vm, state) } }
             composable("paket") { Shell(nav, "paket", state) { BundleScreen(nav, vm, state) } }
+            composable("paket/{id}") { entry ->
+                val bundleId = entry.arguments?.getString("id")?.toIntOrNull() ?: 0
+                BundleDetailScreen(nav, vm, state, bundleId)
+            }
             composable("makanan") { Shell(nav, "makanan", state) { FoodScreen(nav, vm, state) } }
             composable("transaksi") { Shell(nav, "transaksi", state) { TransactionsScreen(nav, vm, state) } }
             composable("tiket") { Shell(nav, "tiket", state) { TicketScreen(nav, vm, state) } }
-            composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state) { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } } } }
+            composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state, { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } }, { nav.navigate("transaksi") }, { nav.navigate("tiket") }) } }
+            composable("room/{id}") { entry ->
+                val roomId = entry.arguments?.getString("id")?.toIntOrNull() ?: 0
+                val room = state.rooms.firstOrNull { it.id == roomId } ?: state.availableRooms.firstOrNull { it.id == roomId }
+                if (room == null) {
+                    LaunchedEffect(roomId) { if (state.rooms.isEmpty() && state.availableRooms.isEmpty()) vm.refreshServerData() }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Room tidak ditemukan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton({ nav.popBackStack() }) { Text("Kembali") }
+                        }
+                    }
+                } else {
+                    val category = state.roomCategories.firstOrNull { it.name.equals(room.type, ignoreCase = true) }
+                    LaunchedEffect(roomId, state.token) {
+                        if (category == null && state.token.isNotBlank()) vm.loadRoomCategories()
+                        if (category != null) vm.loadRoomDetail(category.id)
+                    }
+                    RoomDetailScreen(
+                        view = RoomDetailView(
+                            id = room.id,
+                            name = room.name,
+                            type = room.type,
+                            price = room.price,
+                            remaining = room.remaining,
+                            photoUrls = room.photos.ifEmpty { state.roomPhotos[room.id].orEmpty() }
+                        ),
+                        detail = state.roomCategoryDetail,
+                        loading = state.roomDetailLoading,
+                        error = state.roomDetailError,
+                        onBack = { vm.clearRoomDetail(); nav.popBackStack() },
+                        onSelect = {
+                            vm.setRoom(room)
+                            vm.clearRoomDetail()
+                            nav.navigate("booking") { popUpTo("room/{id}") { inclusive = true }; launchSingleTop = true }
+                        },
+                        onRetry = { category?.let { vm.loadRoomDetail(it.id) } ?: vm.loadRoomCategories() }
+                    )
+                }
+            }
             composable("ringkasan") { SummaryScreen(nav, vm, state) }
             composable("bayar/{id}") { backStack -> PaymentScreen(nav, vm, state, backStack.arguments?.getString("id") ?: "") }
         }
@@ -795,44 +1091,479 @@ private fun Splash() = Box(Modifier.fillMaxSize().background(MaterialTheme.color
     }
 }
 
-@Composable private fun AuthScreen(state: UiState, onAuth: (String, String, String, Boolean, (String) -> Unit) -> Unit, onGoogleAuth: () -> Unit, onVerifyOtp: (String, (String) -> Unit) -> Unit, onResendOtp: ((String) -> Unit) -> Unit, onCancelOtp: () -> Unit) {
+@Composable private fun AuthScreen(
+    state: UiState,
+    onAuth: (String, String, String, Boolean, (String) -> Unit) -> Unit,
+    onGoogleAuth: () -> Unit,
+    onVerifyOtp: (String, (String) -> Unit) -> Unit,
+    onResendOtp: ((String) -> Unit) -> Unit,
+    onCancelOtp: () -> Unit,
+    onRequestReset: (String, (Boolean, String) -> Unit) -> Unit,
+    onSubmitReset: (String, String, String, (Boolean, String) -> Unit) -> Unit
+) {
     val pendingEmail = state.pendingOtpEmail
     if (pendingEmail != null) { OtpVerificationScreen(pendingEmail, state.otpResendAvailableAt, state.loading, onVerifyOtp, onResendOtp, onCancelOtp); return }
-    var register by remember { mutableStateOf(false) }; var email by remember { mutableStateOf("") }; var password by remember { mutableStateOf("") }; var nickname by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var showPassword by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-        Text("Selamat datang di", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold); Text("PlayBook", color = MaterialTheme.colorScheme.onSurface, fontSize = 42.sp, fontWeight = FontWeight.Black)
-        Text(if (register) "Buat akun dan mulai pengalaman bermainmu." else "Sewa ruang bermain PlayStation favoritmu.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
-        if (register) { OutlinedTextField(nickname, { input -> nickname = input.take(30) }, label = { Text("Nama panggilan") }, singleLine = true, supportingText = { Text("Nama ini yang tampil di beranda.") }, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(12.dp)) }
-        OutlinedTextField(email, { email = it }, label = { Text("alamat email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(password, { password = it }, label = { Text("Kata sandi") }, singleLine = true, visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { IconButton({ showPassword = !showPassword }) { Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Tampilkan kata sandi") } }, modifier = Modifier.fillMaxWidth())
-        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-        Button({ onAuth(email, password, nickname, register) { error = it } }, Modifier.fillMaxWidth().padding(top = 20.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text(if (register) "Daftar" else "Masuk") }
-        TextButton({ register = !register; error = "" }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar") }
-        Spacer(Modifier.height(16.dp))
-        OutlinedButton({ onGoogleAuth() }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-            Icon(Icons.Default.AccountCircle, "Google", tint = Color(0xFF4285F4), modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Masuk dengan Google", fontWeight = FontWeight.SemiBold)
+
+    var register by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var nickname by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
+    val emailInvalid = error.isNotEmpty() && email.isBlank()
+    val passwordInvalid = error.isNotEmpty() && password.length < 8
+    val canSubmit = email.contains("@") && password.length >= 8 && (!register || nickname.trim().length >= 2)
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Spacer(Modifier.height(32.dp))
+
+        Surface(color = MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.small) {
+            Text(
+                "PLAYBOOK",
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.4.sp,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
         }
-        Text("Data akun disimpan hanya di perangkat ini.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+
+        Text(
+            if (register) "Buat akun baru" else "Masuk ke PlayBook",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 14.dp)
+        )
+        Text(
+            if (register) "Satu akun untuk booking room, F&B, dan tiket." else "Lanjutkan booking dan lihat tiket kamu.",
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
+        )
+
+        // Segmented switch instead of two separate forms.
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp)) {
+            listOf(false to "Masuk", true to "Daftar").forEach { (value, label) ->
+                val active = register == value
+                Surface(
+                    color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
+                    shape = MaterialTheme.shapes.small,
+                    shadowElevation = if (active) 1.dp else 0.dp,
+                    modifier = Modifier.weight(1f).clickable { register = value; error = "" }
+                ) {
+                    Text(
+                        label,
+                        textAlign = TextAlign.Center,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        if (register) {
+            OutlinedTextField(
+                nickname,
+                { input -> nickname = input.take(30); error = "" },
+                label = { Text("Nama panggilan") },
+                singleLine = true,
+                isError = error.isNotEmpty() && nickname.trim().length < 2,
+                supportingText = { Text("Nama ini tampil di beranda dan struk.") },
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        OutlinedTextField(
+            email,
+            { email = it.trim(); error = "" },
+            label = { Text("Email") },
+            singleLine = true,
+            isError = emailInvalid,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedTextField(
+            password,
+            { password = it; error = "" },
+            label = { Text("Kata sandi") },
+            singleLine = true,
+            isError = passwordInvalid,
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                IconButton({ showPassword = !showPassword }) {
+                    Icon(if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (showPassword) "Sembunyikan kata sandi" else "Tampilkan kata sandi")
+                }
+            },
+            supportingText = if (register) { { Text("Minimal 8 karakter.") } } else null,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (error.isNotEmpty()) {
+            Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+
+        if (!register) {
+            TextButton(
+                onClick = { showResetDialog = true },
+                modifier = Modifier.align(Alignment.End).padding(top = 2.dp)
+            ) {
+                Text(
+                    "Lupa kata sandi?",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+
+        Button(
+            { onAuth(email, password, nickname, register) { error = it } },
+            Modifier.fillMaxWidth().padding(top = 18.dp).height(48.dp),
+            enabled = canSubmit && !state.loading,
+            shape = MaterialTheme.shapes.small,
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+        ) {
+            if (state.loading) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            else Text(if (register) "Buat akun" else "Masuk", fontWeight = FontWeight.SemiBold)
+        }
+
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+            Text("atau", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp))
+            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
+        OutlinedButton(
+            { onGoogleAuth() },
+            Modifier.fillMaxWidth().height(46.dp),
+            shape = MaterialTheme.shapes.small,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+        ) {
+            Icon(Icons.Default.AccountCircle, "Google", tint = Color(0xFF4285F4), modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Lanjut dengan Google", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        }
+
+        Text(
+            "Dengan melanjutkan, kamu setuju data akun dipakai untuk keperluan booking.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 28.dp)
+        )
+    }
+
+    if (showResetDialog) {
+        PasswordResetDialog(
+            initialEmail = email,
+            loading = state.loading,
+            onDismiss = { showResetDialog = false },
+            onRequestCode = { address, done -> onRequestReset(address, done) },
+            onSubmit = { address, code, newSecret, done -> onSubmitReset(address, code, newSecret, done) }
+        )
     }
 }
 
+/**
+ * Alur lupa kata sandi dua langkah: minta kode ke email, lalu simpan sandi baru.
+ * Memakai OTP yang sama dengan pendaftaran supaya tidak perlu halaman web.
+ */
+@Composable private fun PasswordResetDialog(
+    initialEmail: String,
+    loading: Boolean,
+    onDismiss: () -> Unit,
+    onRequestCode: (String, (Boolean, String) -> Unit) -> Unit,
+    onSubmit: (String, String, String, (Boolean, String) -> Unit) -> Unit
+) {
+    var step by remember { mutableStateOf(1) }
+    var address by remember { mutableStateOf(initialEmail) }
+    var code by remember { mutableStateOf("") }
+    var newSecret by remember { mutableStateOf("") }
+    var showSecret by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var errorTitle by remember { mutableStateOf("") }
+    var info by remember { mutableStateOf("") }
+    var success by remember { mutableStateOf(false) }
+
+    // Konfirmasi singkat setelah sandi benar-benar tersimpan. Hijau hanya sebagai
+    // aksen kecil; aksi utama tetap memakai warna primary supaya tidak berteriak.
+    if (success) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        tint = SuccessGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Kata sandi diperbarui",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            },
+            text = {
+                Column {
+                    Text(
+                        "Masuk lagi dengan kata sandi baru untuk melanjutkan.",
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Akun", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(maskEmail(address), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Sesi lain", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Dikeluarkan", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(40.dp),
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Text("Kembali ke masuk", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (step == 1) "Lupa kata sandi" else "Masukkan kode") },
+        text = {
+            Column {
+                Text(
+                    if (step == 1) "Masukkan email akun. Kami kirim kode 6 digit untuk mengatur ulang kata sandi."
+                    else "Periksa email ${maskEmail(address)}, lalu masukkan kode beserta kata sandi baru.",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    address,
+                    { input -> address = input.trim(); error = ""; errorTitle = "" },
+                    label = { Text("Email") },
+                    singleLine = true,
+                    enabled = step == 1,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                )
+
+                if (step == 2) {
+                    OutlinedTextField(
+                        code,
+                        { input -> if (input.length <= 6 && input.all { it.isDigit() }) { code = input; error = ""; errorTitle = "" } },
+                        label = { Text("Kode 6 digit") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        textStyle = MaterialTheme.typography.titleMedium.copy(letterSpacing = 4.sp, fontWeight = FontWeight.SemiBold),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                    OutlinedTextField(
+                        newSecret,
+                        { input -> newSecret = input; error = ""; errorTitle = "" },
+                        label = { Text("Kata sandi baru") },
+                        singleLine = true,
+                        visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton({ showSecret = !showSecret }) {
+                                Icon(
+                                    if (showSecret) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    if (showSecret) "Sembunyikan kata sandi" else "Tampilkan kata sandi"
+                                )
+                            }
+                        },
+                        supportingText = { Text("Minimal 8 karakter.") },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                }
+
+                if (error.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                    ) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    errorTitle.ifBlank { "Ganti kata sandi gagal" },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Text(
+                                    error,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                } else if (info.isNotBlank()) {
+                    Text(info, color = SuccessGreen, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        },
+        confirmButton = {
+            if (step == 1) {
+                TextButton(
+                    onClick = {
+                        onRequestCode(address) { ok, message ->
+                            if (ok) {
+                                step = 2
+                                info = "Kode sudah dikirim. Periksa email dan folder spam."
+                                error = ""
+                                errorTitle = ""
+                            } else {
+                                errorTitle = "Kode gagal dikirim"
+                                error = message
+                            }
+                        }
+                    },
+                    enabled = !loading && address.contains("@")
+                ) { Text("Kirim kode") }
+            } else {
+                TextButton(
+                    onClick = {
+                        onSubmit(address, code, newSecret) { ok, message ->
+                            if (ok) {
+                                success = true
+                            } else {
+                                errorTitle = "Ganti kata sandi gagal"
+                                error = message
+                            }
+                        }
+                    },
+                    enabled = !loading && code.length == 6 && newSecret.length >= 8
+                ) { Text(if (loading) "Menyimpan…" else "Simpan kata sandi") }
+            }
+        },
+        dismissButton = {
+            Row {
+                if (step == 2) {
+                    TextButton({ step = 1; error = ""; errorTitle = ""; info = "" }) { Text("Ubah email") }
+                }
+                TextButton(onDismiss) { Text("Batal") }
+            }
+        }
+    )
+}
+
 @Composable private fun OtpVerificationScreen(email: String, resendAvailableAt: Long, loading: Boolean, onVerify: (String, (String) -> Unit) -> Unit, onResend: ((String) -> Unit) -> Unit, onCancel: () -> Unit) {
-    var code by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(resendAvailableAt) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
     val remaining = ((resendAvailableAt - now) / 1000).coerceAtLeast(0L).toInt()
-    Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-        Text("Verifikasi Email", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold); Text("PlayBook", color = MaterialTheme.colorScheme.onSurface, fontSize = 42.sp, fontWeight = FontWeight.Black)
-        Text("Kode 6 digit dikirim ke ${maskEmail(email)}", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
-        OutlinedTextField(code, { input -> if (input.length <= 6 && input.all { it.isDigit() }) { code = input; error = "" } }, label = { Text("Kode OTP") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth())
-        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-        Button({ onVerify(code) { error = it } }, Modifier.fillMaxWidth().padding(top = 20.dp), enabled = code.length == 6 && !loading, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onSecondary, strokeWidth = 2.dp) else Text("Verifikasi") }
-        if (remaining > 0) Text("Kirim ulang dalam ${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
-        else TextButton({ if (!loading) onResend { error = it } }, Modifier.align(Alignment.CenterHorizontally), enabled = !loading) { Text("Kirim ulang kode") }
-        TextButton({ error = ""; onCancel() }, Modifier.align(Alignment.CenterHorizontally)) { Text("Ubah email") }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("Verifikasi email", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+        Text(
+            "Masukkan 6 digit kode yang kami kirim ke ${maskEmail(email)}.",
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            lineHeight = 20.sp,
+            modifier = Modifier.padding(top = 6.dp, bottom = 20.dp)
+        )
+
+        OutlinedTextField(
+            code,
+            { input -> if (input.length <= 6 && input.all { it.isDigit() }) { code = input; error = "" } },
+            label = { Text("Kode verifikasi") },
+            singleLine = true,
+            isError = error.isNotEmpty(),
+            textStyle = MaterialTheme.typography.titleLarge.copy(letterSpacing = 6.sp, fontWeight = FontWeight.SemiBold),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (error.isNotEmpty()) {
+            Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+
+        Button(
+            { onVerify(code) { error = it } },
+            Modifier.fillMaxWidth().padding(top = 18.dp).height(48.dp),
+            enabled = code.length == 6 && !loading,
+            shape = MaterialTheme.shapes.small,
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+        ) {
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            else Text("Verifikasi", fontWeight = FontWeight.SemiBold)
+        }
+
+        if (remaining > 0) {
+            Text(
+                "Kirim ulang dalam ${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            )
+        } else {
+            TextButton({ if (!loading) onResend { error = it } }, Modifier.align(Alignment.CenterHorizontally), enabled = !loading) {
+                Text("Kirim ulang kode", fontWeight = FontWeight.Medium)
+            }
+        }
+
+        TextButton({ error = ""; onCancel() }, Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Gunakan email lain", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -843,62 +1574,264 @@ private fun maskEmail(email: String): String {
 }
 
 @Composable private fun Shell(nav: NavHostController, current: String, state: UiState, content: @Composable () -> Unit) {
-    Scaffold(topBar = { SyncStatusBar(state) }, bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        listOf("beranda" to (Icons.Default.Home to "Beranda"), "booking" to (Icons.Default.EventSeat to "Booking"), "tiket" to (Icons.Default.ConfirmationNumber to "Tiket"), "transaksi" to (Icons.Default.ReceiptLong to "Transaksi"), "profil" to (Icons.Default.Person to "Profil")).forEach { (route, pair) ->
-            NavigationBarItem(selected = current == route, onClick = { nav.navigate(route) { launchSingleTop = true } }, icon = { Icon(pair.first, null) }, label = { Text(pair.second, fontWeight = FontWeight.SemiBold) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.onPrimary, selectedTextColor = MaterialTheme.colorScheme.primary, indicatorColor = MaterialTheme.colorScheme.primary, unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant))
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { SyncStatusBar(state) },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                listOf(
+                    "beranda" to (Icons.Default.Home to "Beranda"),
+                    "booking" to (Icons.Default.EventSeat to "Booking"),
+                    "tiket" to (Icons.Default.ConfirmationNumber to "Tiket"),
+                    "transaksi" to (Icons.Default.ReceiptLong to "Transaksi"),
+                    "profil" to (Icons.Default.Person to "Profil")
+                ).forEach { (route, pair) ->
+                    NavigationBarItem(
+                        selected = current == route,
+                        onClick = {
+                            nav.navigate(route) {
+                                popUpTo("beranda") { inclusive = route == "beranda" }
+                                launchSingleTop = true
+                            }
+                        },
+                        icon = { Icon(pair.first, null, modifier = Modifier.size(22.dp)) },
+                        label = { Text(pair.second, fontSize = 11.sp, fontWeight = FontWeight.Medium) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
+                }
+            }
         }
-    } }) { padding -> Box(Modifier.padding(padding)) { content() } }
+    ) { padding -> Box(Modifier.padding(padding)) { content() } }
 }
 
 @Composable private fun SyncStatusBar(state: UiState) {
     if (!state.loggedIn) return
-    val status = when {
-        !state.isOnline -> Pair(ErrorRed, "Offline · data terakhir tersimpan")
-        state.syncStatus == "syncing" || state.refreshing -> Pair(WarningAmber, "Menyinkronkan…")
-        state.syncStatus == "conflict" -> Pair(WarningAmber, "Konflik · ${state.pendingSyncCount} perubahan menunggu")
-        state.pendingSyncCount > 0 -> Pair(WarningAmber, "${state.pendingSyncCount} perubahan menunggu sinkronisasi")
-        state.syncStatus == "error" -> Pair(ErrorRed, "Gagal sinkronisasi · cek koneksi")
-        state.syncStatus == "idle" -> Pair(MaterialTheme.colorScheme.onSurfaceVariant, "Menyiapkan sinkronisasi…")
-        else -> Pair(SuccessGreen, "Online · tersinkron")
+    // Only surface a banner when something needs attention; healthy state stays invisible.
+    val (tone, label) = when {
+        !state.isOnline -> ErrorRed to "Offline · menampilkan data terakhir"
+        state.syncStatus == "conflict" -> WarningAmber to "Konflik data · ${state.pendingSyncCount} perubahan menunggu"
+        state.pendingSyncCount > 0 -> WarningAmber to "${state.pendingSyncCount} perubahan menunggu sinkronisasi"
+        state.syncStatus == "error" -> ErrorRed to "Sinkronisasi gagal · periksa koneksi"
+        state.syncStatus == "syncing" || state.refreshing -> WarningAmber to "Menyinkronkan…"
+        else -> return
     }
-    val color = status.first
-    val label = status.second
-    Row(Modifier.fillMaxWidth().background(color).padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).background(Color.White, androidx.compose.foundation.shape.CircleShape))
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(tone))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
 @Composable private fun Header(title: String, subtitle: String? = null, back: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (back != null) IconButton(back) { Icon(Icons.Default.ArrowBack, "Kembali") }
-        Column(Modifier.weight(1f)) { Text(title, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground); subtitle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp, fontWeight = FontWeight.Medium) } }
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = if (back != null) 4.dp else 18.dp, bottom = 10.dp)) {
+        if (back != null) {
+            IconButton(onClick = back, modifier = Modifier.offset(x = (-12).dp)) {
+                Icon(Icons.Default.ArrowBack, "Kembali", tint = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        Text(
+            title,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            letterSpacing = (-0.2).sp
+        )
+        subtitle?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
     }
 }
 
 @Composable private fun HomeScreen(nav: NavHostController, state: UiState) {
+    val nickname = state.name.trim().ifBlank { "Player" }
+    val latest = state.bookings.firstOrNull()
+    val latestCover = latest?.let { booking ->
+        state.rooms.firstOrNull { it.name.equals(booking.room, ignoreCase = true) }?.photos?.firstOrNull()
+            ?: state.roomPhotos.entries.firstOrNull { entry -> state.rooms.any { it.id == entry.key && it.name.equals(booking.room, true) } }?.value?.firstOrNull()
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        val nickname = state.name.trim().ifBlank { "Player" }
-        Header("Hai, $nickname 👋", if (state.name.isBlank()) "Atur nama panggilan kamu di menu Profil" else "Siap bermain hari ini?")
-        Card(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary), shape = MaterialTheme.shapes.extraLarge) {
-            Column(Modifier.padding(22.dp)) { Text("PLAYBOOK", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold); Text("Waktu bermainmu,\nlebih seru dan nyaman.", color = MaterialTheme.colorScheme.onPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold); Button({ nav.navigate("booking") }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Booking ruangan  →") } }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape, modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        nickname.take(2).uppercase(),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Hai, $nickname", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                Text(
+                    if (state.name.isBlank()) "Lengkapi nama di menu Profil" else "Mau main jam berapa hari ini?",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        Text("Aksi cepat", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(24.dp, 24.dp, 20.dp, 12.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionCard("Booking ruangan", Icons.Default.EventSeat, Modifier.weight(1f)) { nav.navigate("booking") }
-            ActionCard("Paket bundling", Icons.Default.CardGiftcard, Modifier.weight(1f)) { nav.navigate("paket") }
-            ActionCard("Pesan F&B", Icons.Default.Fastfood, Modifier.weight(1f)) { nav.navigate("makanan") }
+
+        Surface(
+            color = MaterialTheme.colorScheme.primary,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text(
+                    "MULAI DARI SINI",
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp
+                )
+                Text(
+                    "Pesan room, tambah F&B,\nlalu main tanpa antre.",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontSize = 20.sp,
+                    lineHeight = 27.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Button(
+                    { nav.navigate("booking") },
+                    Modifier.padding(top = 16.dp).height(42.dp),
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Booking ruangan", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Default.ArrowForward, null, modifier = Modifier.size(16.dp))
+                }
+            }
         }
-        Text("Booking terakhir", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(24.dp, 24.dp, 20.dp, 12.dp))
-        val latest = state.bookings.firstOrNull()
-        if (latest == null) Text("Belum ada booking. Yuk, pilih ruanganmu!", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
-        else BookingMiniCard(latest) { nav.navigate("tiket") }
+
+        Text(
+            "Aksi cepat",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp)
+        )
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ActionCard("Booking", Icons.Default.EventSeat, Modifier.weight(1f)) { nav.navigate("booking") }
+            ActionCard("Bundling", Icons.Default.CardGiftcard, Modifier.weight(1f)) { nav.navigate("paket") }
+            ActionCard("F&B", Icons.Default.Fastfood, Modifier.weight(1f)) { nav.navigate("makanan") }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Booking terakhir", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+            if (latest != null) {
+                TextButton({
+                    val ticketReady = latest.paymentStatus == "paid" && latest.ticketStatus in setOf("paid", "active") && latest.checkedInAt == null
+                    nav.navigate(if (ticketReady) "tiket" else "transaksi")
+                }) {
+                    Text(
+                        when {
+                            latest.isPlaying -> "Sedang bermain"
+                            latest.paymentStatus == "paid" && latest.ticketStatus in setOf("paid", "active") && latest.checkedInAt == null -> "Lihat tiket"
+                            else -> "Selesaikan pembayaran"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        if (latest == null) {
+            EmptyStateCard(
+                icon = Icons.Default.ConfirmationNumber,
+                title = "Belum ada booking",
+                description = "Pilih room favoritmu dan mulai dari jadwal hari ini.",
+                actionLabel = "Cari room",
+                onAction = { nav.navigate("booking") }
+            )
+        } else {
+            BookingMiniCard(latest, latestCover) {
+                val ticketReady = latest.paymentStatus == "paid" && latest.ticketStatus in setOf("paid", "active") && latest.checkedInAt == null
+                nav.navigate(if (ticketReady) "tiket" else "transaksi")
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
     }
 }
 
-@Composable private fun ActionCard(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) = Card(modifier.height(150.dp).clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) { Column(Modifier.padding(14.dp)) { Icon(icon, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(30.dp)); Spacer(Modifier.height(12.dp)); Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, lineHeight = 21.sp) } }
-@Composable private fun BookingMiniCard(b: Booking, onClick: () -> Unit) = Card(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.ConfirmationNumber, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp)); Column(Modifier.padding(start = 14.dp).weight(1f)) { Text("${b.date} · ${b.time}", fontWeight = FontWeight.Bold); Text("${b.room} · ${b.id}", color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text(if (b.paymentStatus == "paid") "LUNAS" else "BELUM DIBAYAR", color = if (b.paymentStatus == "paid") SuccessGreen else MaterialTheme.colorScheme.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold) } }
+@Composable private fun ActionCard(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.height(84.dp).clickable(onClick = onClick)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+            Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable private fun BookingMiniCard(b: Booking, coverUrl: String?, onClick: () -> Unit) {
+    val paid = b.paymentStatus == "paid"
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoomThumbnail(
+                url = coverUrl,
+                contentDescription = "Foto ${b.room}",
+                modifier = Modifier.size(56.dp)
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(b.room, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text("${tanggalId(b.date)} · ${b.time}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                Text(b.id, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            StatusChip(
+                label = if (paid) "Lunas" else "Belum bayar",
+                tone = if (paid) SuccessGreen else WarningAmber
+            )
+        }
+    }
+}
 
 @Composable private fun BookingScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -906,7 +1839,6 @@ private fun maskEmail(email: String): String {
     var showDurationPicker by remember { mutableStateOf(false) }
     var showRoomPicker by remember { mutableStateOf(false) }
     var pendingRoomId by remember(state.selectedRoomId) { mutableStateOf(state.selectedRoomId) }
-    var detailRoom by remember { mutableStateOf<RoomOption?>(null) }
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis())
     val selectedDayOfWeek = remember(state.selectedDate) { dayOfWeekFrom(state.selectedDate) }
     val hoursForDay = selectedDayOfWeek?.let { state.operatingHours[it] }
@@ -929,7 +1861,24 @@ private fun maskEmail(email: String): String {
     val roomsToShow = if (state.availableRoomsLoaded) state.availableRooms else state.rooms
     val selectedRoom = roomsToShow.firstOrNull { it.id == state.selectedRoomId }
         ?: roomsToShow.firstOrNull { it.name == state.selectedRoom }
-    val canContinue = state.selectedRoomId != null && state.selectedDate.isNotBlank() && state.selectedTime.isNotBlank()
+    val selectedStillAvailable = !state.availableRoomsLoaded || roomsToShow.any { it.id == state.selectedRoomId }
+    val slotPassed = state.selectedDate.isNotBlank() && state.selectedTime.isNotBlank() &&
+        isStartTimeAlreadyPassed(state.selectedDate, state.selectedTime)
+    val canContinue = state.selectedRoomId != null &&
+        state.selectedDate.isNotBlank() &&
+        state.selectedTime.isNotBlank() &&
+        hoursForDay != null &&
+        !slotPassed &&
+        selectedStillAvailable
+    val continueBlockReason = when {
+        state.selectedRoomId == null -> "Pilih ruangan terlebih dahulu."
+        state.selectedDate.isBlank() -> "Pilih tanggal bermain."
+        state.selectedTime.isBlank() -> "Pilih jam mulai."
+        hoursForDay == null -> "Tempat tutup atau jam operasional belum diatur pada tanggal ini."
+        slotPassed -> "Jam mulai sudah lewat. Pilih jam yang masih akan datang."
+        !selectedStillAvailable -> "Ruangan pilihanmu sudah penuh pada jadwal ini. Pilih ruangan lain."
+        else -> ""
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Header("Booking ruangan", "Pilih pengalaman bermainmu", { nav.popBackStack() })
         SectionTitle("Pilih ruangan", MaterialTheme.colorScheme.onSurface)
@@ -1002,15 +1951,29 @@ private fun maskEmail(email: String): String {
                 Text(if (snackCount == 0) "Belum ada item" else "$snackCount item dipilih", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
             }
         }
+        if (!canContinue) {
+            Text(
+                continueBlockReason,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+        }
         Button({ nav.navigate("ringkasan") }, enabled = canContinue, modifier = Modifier.fillMaxWidth().padding(20.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Lanjut ke ringkasan  →") }
     }
     if (showDatePicker) {
         DatePickerDialog(onDismissRequest = { showDatePicker = false }, confirmButton = { TextButton({
             val millis = datePickerState.selectedDateMillis ?: return@TextButton
             val selected = Date(millis)
+            val startOfToday = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }
             val cal = Calendar.getInstance()
             cal.add(Calendar.DAY_OF_MONTH, 7)
-            if (selected.time > cal.timeInMillis) { return@TextButton }
+            if (selected.time < startOfToday.timeInMillis || selected.time > cal.timeInMillis) {
+                Toast.makeText(context, "Pilih tanggal antara hari ini dan 7 hari ke depan.", Toast.LENGTH_SHORT).show()
+                return@TextButton
+            }
             vm.setDate(SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(selected))
             showDatePicker = false
         }) { Text("Pilih", color = MaterialTheme.colorScheme.secondary) } }, dismissButton = { TextButton({ showDatePicker = false }) { Text("Batal") } }) { DatePicker(state = datePickerState) }
@@ -1028,6 +1991,11 @@ private fun maskEmail(email: String): String {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(selected = selected, onClick = { pendingRoomId = room.id })
+                            RoomThumbnail(
+                                url = room.photos.firstOrNull() ?: state.roomPhotos[room.id]?.firstOrNull(),
+                                contentDescription = "Foto ${room.name}",
+                                modifier = Modifier.size(52.dp, 52.dp).padding(end = 10.dp)
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(room.name, fontWeight = FontWeight.Bold, color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
                                 Text("${room.type} · ${rupiah(room.price)} per jam", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -1035,10 +2003,8 @@ private fun maskEmail(email: String): String {
                             }
                             TextButton(onClick = {
                                 pendingRoomId = room.id
-                                detailRoom = room
                                 showRoomPicker = false
-                                val category = state.roomCategories.firstOrNull { it.name.equals(room.type, ignoreCase = true) }
-                                if (category != null) vm.loadRoomDetail(category.id) else vm.clearRoomDetail()
+                                nav.navigate("room/${room.id}")
                             }) { Text("Detail") }
                         }
                     }
@@ -1060,97 +2026,653 @@ private fun maskEmail(email: String): String {
     if (showDurationPicker) {
         AlertDialog(onDismissRequest = { showDurationPicker = false }, title = { Text("Pilih durasi main") }, text = { Column(Modifier.verticalScroll(rememberScrollState())) { (1..12).forEach { duration -> Row(Modifier.fillMaxWidth().clickable { vm.setDuration(duration); showDurationPicker = false }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = state.duration == duration, onClick = { vm.setDuration(duration); showDurationPicker = false }); Text("$duration jam") } } } }, confirmButton = {})
     }
-    detailRoom?.let { room ->
-        val detail = state.roomCategoryDetail
-        AlertDialog(
-            onDismissRequest = { detailRoom = null; vm.clearRoomDetail(); showRoomPicker = true },
-            title = { Text(detail?.name ?: room.name) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    when {
-                        state.roomDetailLoading -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Memuat detail ruangan…")
-                            }
+}
+
+@Composable private fun BundleScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Header("Paket bundling", "Room dan F&B dalam satu harga", { nav.popBackStack() })
+
+        if (state.bundles.isEmpty()) {
+            EmptyStateCard(
+                icon = Icons.Default.CardGiftcard,
+                title = "Belum ada paket",
+                description = "Admin belum menambahkan paket bundling. Kamu tetap bisa booking room biasa.",
+                actionLabel = "Booking room",
+                onAction = { nav.navigate("booking") }
+            )
+        }
+
+        state.bundles.forEach { bundle ->
+            val featured = bundle.name == "Paket Perayaan"
+            Surface(
+                color = if (featured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                border = if (featured) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            bundle.name,
+                            color = if (featured) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "${bundle.duration} jam",
+                            fontSize = 11.sp,
+                            color = if (featured) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        bundle.detail,
+                        color = if (featured) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            rupiah(bundle.price),
+                            color = if (featured) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            { nav.navigate("paket/${bundle.id}") },
+                            Modifier.height(38.dp),
+                            shape = MaterialTheme.shapes.small,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (featured) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Text("Lihat detail", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        state.roomDetailError.isNotBlank() -> Text(state.roomDetailError, color = MaterialTheme.colorScheme.error)
-                        detail == null -> Text("Detail room belum tersedia.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else -> {
-                            detail.description?.takeIf { it.isNotBlank() }?.let {
-                                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                                Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable private fun BundleDetailScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState, bundleId: Int) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bundle = state.bundles.firstOrNull { it.id == bundleId }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showFnbPicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis())
+    val chosenFnb = state.cart.entries.mapNotNull { (id, qty) ->
+        state.menuItems.firstOrNull { it.id == id }?.let { it to qty }
+    }
+    val foodTotal = chosenFnb.sumOf { (item, qty) -> item.price * qty }
+    val hoursForDay = remember(state.selectedDate) { dayOfWeekFrom(state.selectedDate)?.let { state.operatingHours[it] } }
+    val timeSlots = remember(hoursForDay, bundle?.duration) { bundleTimeSlots(hoursForDay, bundle?.duration ?: 2) }
+    val total = (bundle?.price ?: 0) + foodTotal
+    val startTimeValid = state.selectedTime.isNotBlank() && isStartTimeValid(hoursForDay, state.selectedTime, bundle?.duration ?: 2)
+    val startTimePassed = state.selectedTime.isNotBlank() && isStartTimeAlreadyPassed(state.selectedDate, state.selectedTime)
+    val canContinue = bundle != null && state.selectedDate.isNotBlank() && hoursForDay != null && startTimeValid && !startTimePassed
+
+    // Data bundling dari cache tidak menyimpan isi paket; ambil sekali dari server
+    // supaya daftar "Isi paket" langsung terisi.
+    LaunchedEffect(bundleId) {
+        val current = state.bundles.firstOrNull { it.id == bundleId }
+        if (current != null && current.includes.isEmpty() && !state.refreshing) {
+            vm.refreshServerData()
+        }
+    }
+
+    // Setiap tanggal dipilih, jam pertama yang masih tersedia langsung terpilih
+    // supaya customer tidak mewarisi jam dari booking sebelumnya.
+    LaunchedEffect(state.selectedDate, bundle?.id, bundle?.duration) {
+        if (bundle != null && state.selectedDate.isNotBlank() && timeSlots.isNotEmpty()) {
+            val firstOpen = timeSlots.firstOrNull { !isStartTimeAlreadyPassed(state.selectedDate, it) }
+            if (firstOpen != null) vm.setBundleTime(firstOpen, bundle.duration)
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Header("Detail paket", "Harga sudah termasuk room dan F&B", { nav.popBackStack() })
+
+            if (bundle == null) {
+                if (state.loading) LoadingRow("Memuat paket…")
+                else EmptyStateCard(
+                    icon = Icons.Default.CardGiftcard,
+                    title = "Paket tidak ditemukan",
+                    description = "Paket mungkin sudah tidak aktif. Lihat daftar paket terbaru.",
+                    actionLabel = "Lihat paket",
+                    onAction = { nav.popBackStack() }
+                )
+            } else {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    Text(bundle.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+                        Text(rupiah(bundle.price), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            " · ${bundle.duration} jam",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 3.dp)
+                        )
+                    }
+                    Text(
+                        "Room ${bundle.roomType} sudah termasuk",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    if (bundle.detail.isNotBlank()) {
+                        Text(
+                            bundle.detail,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    }
+                }
+
+                SectionTitle("Isi paket", MaterialTheme.colorScheme.onSurface)
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    if (bundle.includes.isEmpty()) {
+                        Text("Rincian isi paket belum diatur admin.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        bundle.includes.forEachIndexed { index, include ->
+                            if (index > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
-                            DetailRow("Kategori", detail.name)
-                            detail.tv_size_inch?.let { DetailRow("Ukuran TV", "$it inch") }
-                            detail.playstation_count?.let { DetailRow("PlayStation", "$it unit") }
-                            detail.controller_count?.let { DetailRow("Controller", "$it buah") }
-                            detail.seat_type?.takeIf { it.isNotBlank() }?.let { DetailRow("Tipe kursi", it) }
-                            detail.privacy_type?.takeIf { it.isNotBlank() }?.let { value ->
-                                DetailRow("Privasi", value.replaceFirstChar { c -> if (c.isLowerCase()) c.titlecase(Locale("id", "ID")) else c.toString() })
-                            }
-                            detail.additional_facilities?.takeIf { it.isNotBlank() }?.let { DetailRow("Fasilitas tambahan", it) }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Fasilitas", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            if (detail.facilities.isEmpty()) {
-                                Text("Belum ada fasilitas untuk kategori ini.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                            } else {
-                                detail.facilities.forEach { facility ->
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(facilityIcon(facility.icon), null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(22.dp))
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(facility.name, fontWeight = FontWeight.SemiBold)
-                                            facility.description?.takeIf { it.isNotBlank() }?.let {
-                                                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                                            }
-                                        }
-                                    }
-                                }
+                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${include.quantity}×",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(32.dp)
+                                )
+                                Text(include.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.setRoom(room)
-                        detailRoom = null
-                        vm.clearRoomDetail()
-                        showRoomPicker = false
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+                )
+
+                Text(
+                    "Tanggal bermain",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+                OutlinedButton(
+                    { showDatePicker = true },
+                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.CalendarMonth, null, tint = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        state.selectedDate.ifBlank { "Pilih tanggal" },
+                        color = if (state.selectedDate.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("Ubah", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(
+                    when {
+                        state.selectedDate.isBlank() -> "Pilih tanggal untuk melihat jam yang tersedia."
+                        hoursForDay != null -> "Room ${bundle.roomType} dipilih otomatis sesuai paket."
+                        else -> "Tempat tutup pada tanggal ini. Pilih tanggal lain."
                     },
-                    enabled = !state.roomDetailLoading
-                ) { Text("Pilih room ini") }
-            },
-            dismissButton = {
-                TextButton(onClick = { detailRoom = null; vm.clearRoomDetail(); showRoomPicker = true }) { Text("Tutup") }
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = if (state.selectedDate.isNotBlank() && hoursForDay == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+
+                if (state.selectedDate.isNotBlank()) {
+                    Text(
+                        "Jam mulai",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)
+                    )
+                    if (hoursForDay == null || timeSlots.isEmpty()) {
+                        Text(
+                            if (hoursForDay == null) "Jam operasional belum diatur untuk tanggal ini."
+                            else "Durasi ${bundle.duration} jam tidak muat di jam operasional ${hoursForDay.first}–${hoursForDay.second}.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                        )
+                    }
+                    val openHours = hoursForDay
+                    val latestStart = latestStartTime(openHours, bundle.duration)
+                    OutlinedButton(
+                        {
+                            val initial = state.selectedTime.takeIf { it.length >= 5 } ?: openHours?.first ?: "10:00"
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    val value = "%02d:%02d".format(hour, minute)
+                                    if (!vm.setBundleTime(value, bundle.duration)) {
+                                        Toast.makeText(
+                                            context,
+                                            "Pilih jam mulai antara ${openHours?.first} dan ${latestStart ?: "-"} agar selesai sebelum ${openHours?.second}.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                initial.substringBefore(":").toIntOrNull() ?: 10,
+                                initial.substringAfter(":").take(2).toIntOrNull() ?: 0,
+                                true
+                            ).show()
+                        },
+                        enabled = latestStart != null,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Schedule, null, tint = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Pilih jam mulai", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            Text(
+                                state.selectedTime.ifBlank { "Belum dipilih" },
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            if (latestStart != null) "s/d $latestStart" else "-",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (timeSlots.isNotEmpty()) {
+                        Text(
+                            if (state.selectedTime.isBlank()) "Pilih jam mulai. Durasi paket ${bundle.duration} jam."
+                            else "Main ${state.selectedTime}–${endSlot(state.selectedTime, bundle.duration) ?: state.selectedTime} · ${bundle.duration} jam.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        )
+                    }
+                }
+
+                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Makanan & minuman",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("Opsional", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+
+                if (chosenFnb.isEmpty()) {
+                    Text(
+                        "Belum ada tambahan. Paket sudah termasuk minuman dan makanan ringan sesuai daftar di atas.",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
+                    OutlinedButton(
+                        { showFnbPicker = true },
+                        Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Tambah F&B", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                    }
+                } else {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                        chosenFnb.forEach { (item, qty) ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${qty}×", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(32.dp))
+                                Text(item.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                                Text(rupiah(item.price * qty), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton({ showFnbPicker = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Text("Ubah pilihan F&B", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
             }
+        }
+
+        if (bundle != null) {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                Column(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                ) {
+                    if (state.selectedDate.isNotBlank()) {
+                        Text(
+                            "${state.selectedDate} · ${state.selectedTime.ifBlank { "-" }}–${endSlot(state.selectedTime, bundle.duration) ?: "-"}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Paket", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(rupiah(bundle.price), fontSize = 13.sp)
+                    }
+                    if (foodTotal > 0) {
+                        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("F&B tambahan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(rupiah(foodTotal), fontSize = 13.sp)
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Total", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(rupiah(total), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Button(
+                        {
+                            vm.chooseBundle(bundle.id, bundle.name)
+                            nav.navigate("ringkasan")
+                        },
+                        Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp),
+                        enabled = canContinue && !state.loading,
+                        shape = MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    ) {
+                        Text("Pesan paket", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    }
+                    // Jangan ulangi instruksi tanggal: sudah ada di bagian Tanggal bermain.
+                    if (state.selectedDate.isNotBlank() && !canContinue) {
+                        Text(
+                            if (hoursForDay == null) "Tempat tutup pada tanggal ini." else "Pilih jam mulai dulu." ,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFnbPicker) {
+        FnbPickerDialog(
+            items = state.menuItems,
+            cart = state.cart,
+            onAdd = vm::addMenu,
+            onRemove = vm::removeMenu,
+            onDismiss = { showFnbPicker = false }
         )
+    }
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton({
+                    val millis = datePickerState.selectedDateMillis ?: return@TextButton
+                    val selected = Date(millis)
+                    val startOfToday = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    val limit = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 7) }
+                    if (selected.time < startOfToday.timeInMillis || selected.time > limit.timeInMillis) {
+                        Toast.makeText(context, "Pilih tanggal antara hari ini dan 7 hari ke depan.", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    vm.setDate(SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(selected))
+                    showDatePicker = false
+                }) { Text("Pilih", color = MaterialTheme.colorScheme.secondary) }
+            },
+            dismissButton = { TextButton({ showDatePicker = false }) { Text("Batal") } }
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 }
 
-@Composable private fun BundleScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Header("Paket bundling", "Lebih hemat untuk pengalaman lengkap", { nav.popBackStack() }); SectionTitle("Pilih paket")
-        state.bundles.forEach { bundle -> Card(Modifier.padding(horizontal = 20.dp, vertical = 7.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (bundle.name == "Paket Perayaan") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer)) { Column(Modifier.padding(18.dp)) { Text(bundle.name, color = if (bundle.name == "Paket Perayaan") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text(bundle.detail, color = if (bundle.name == "Paket Perayaan") MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)); Text(rupiah(bundle.price), color = if (bundle.name == "Paket Perayaan") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)); Button({ vm.chooseBundle(bundle.name); nav.navigate("ringkasan") }, Modifier.padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Gunakan paket") } } } }
-}
+@Composable private fun FnbPickerDialog(
+    items: List<MenuItem>,
+    cart: Map<Int, Int>,
+    onAdd: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var category by remember { mutableStateOf(MenuCategory.FOOD) }
+    val visible = items.filter { it.category == category }
+    val selectedTotal = cart.entries.sumOf { (id, qty) -> (items.firstOrNull { it.id == id }?.price ?: 0) * qty }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        ) {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Tambah F&B",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onDismiss, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            Icons.Default.Close,
+                            "Tutup",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    MenuCategory.values().forEach { option ->
+                        val active = category == option
+                        Text(
+                            option.title,
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable { category = option }
+                                .padding(vertical = 10.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                if (visible.isEmpty()) {
+                    Text(
+                        "Belum ada menu di kategori ini.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(18.dp)
+                    )
+                } else {
+                    // Tinggi daftar dihitung eksplisit supaya tombol Selesai tidak
+                    // pernah menimpa baris terakhir.
+                    val listHeight = (visible.size * 56).coerceAtMost(280).dp
+                    Column(Modifier.height(listHeight).verticalScroll(rememberScrollState())) {
+                        visible.forEach { item ->
+                            val count = cart[item.id] ?: 0
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                    Text(rupiah(item.price), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton({ onRemove(item.id) }, enabled = count > 0, modifier = Modifier.size(32.dp)) {
+                                    Icon(
+                                        Icons.Default.Remove,
+                                        "Kurangi ${item.name}",
+                                        tint = if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    "$count",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.widthIn(min = 24.dp)
+                                )
+                                IconButton({ onAdd(item.id) }, modifier = Modifier.size(32.dp)) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        "Tambah ${item.name}",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+
+                if (selectedTotal > 0) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Tambahan F&B",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(rupiah(selectedTotal), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+
+                Button(
+                    onDismiss,
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp).height(44.dp),
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Text("Selesai", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
 }
 
 @Composable private fun FoodScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
     var selectedCategory by remember { mutableStateOf(MenuCategory.FOOD) }
     val visibleMenu = state.menuItems.filter { it.category == selectedCategory }
     val foodTotal = state.cart.entries.sumOf { (id, quantity) -> (state.menuItems.find { it.id == id }?.price ?: 0) * quantity }
+    val itemCount = state.cart.values.sum()
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Header("Makanan & minuman", "Tambahkan ke bookingmu", { nav.popBackStack() })
-        SectionTitle("Menu F&B")
-        TabRow(selectedTabIndex = MenuCategory.values().indexOf(selectedCategory), modifier = Modifier.padding(horizontal = 20.dp)) { MenuCategory.values().forEach { category -> Tab(selected = selectedCategory == category, onClick = { selectedCategory = category }, text = { Text(category.title, fontWeight = FontWeight.SemiBold) }, selectedContentColor = MaterialTheme.colorScheme.secondary, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant) } }
+        Header("Makanan & minuman", "Tambahan untuk sesi bermainmu", { nav.popBackStack() })
+
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MenuCategory.values().forEach { category ->
+                val active = selectedCategory == category
+                Surface(
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    shape = CircleShape,
+                    border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.clickable { selectedCategory = category }
+                ) {
+                    Text(
+                        category.title,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+
+        if (visibleMenu.isEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            EmptyStateCard(
+                icon = Icons.Default.Fastfood,
+                title = "Menu belum tersedia",
+                description = "Kategori ini masih kosong. Pilih kategori lain atau lanjut tanpa F&B."
+            )
+        }
+
         visibleMenu.forEach { item ->
             val count = state.cart[item.id] ?: 0
-            Card(Modifier.padding(horizontal = 20.dp, vertical = 5.dp).fillMaxWidth()) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, fontWeight = FontWeight.Bold); Text(rupiah(item.price), color = MaterialTheme.colorScheme.onSurfaceVariant) }; IconButton({ vm.removeMenu(item.id) }, enabled = count > 0) { Icon(Icons.Default.RemoveCircleOutline, "Kurangi") }; Text("$count", fontWeight = FontWeight.Bold); IconButton({ vm.addMenu(item.id) }) { Icon(Icons.Default.AddCircle, "Tambah") } } }
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp).fillMaxWidth()
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                        Text(rupiah(item.price), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    IconButton({ vm.removeMenu(item.id) }, enabled = count > 0, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.RemoveCircleOutline, "Kurangi", tint = if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    Text("$count", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.widthIn(min = 20.dp), textAlign = TextAlign.Center)
+                    IconButton({ vm.addMenu(item.id) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.AddCircle, "Tambah", tint = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+            }
         }
-        if (foodTotal > 0) { Card(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("TOTAL F&B", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp); Text(rupiah(foodTotal), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp) } } }
-        Button({ nav.navigate("ringkasan") }, Modifier.fillMaxWidth().padding(20.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text(if (foodTotal > 0) "Lihat ringkasan · ${rupiah(foodTotal)}" else "Lihat ringkasan") }
+
+        Spacer(Modifier.height(12.dp))
+
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                if (foodTotal > 0) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("$itemCount item dipilih", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(rupiah(foodTotal), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Button(
+                    { nav.navigate("ringkasan") },
+                    Modifier.fillMaxWidth().padding(top = 8.dp).height(46.dp),
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Text(
+                        if (foodTotal > 0) "Lanjut · ${rupiah(foodTotal)}" else "Lanjut ke ringkasan",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1164,22 +2686,122 @@ private fun maskEmail(email: String): String {
         ?: state.rooms.firstOrNull { it.id == state.selectedRoomId }
     val roomPrice = room?.price ?: 0
     val foodTotal = state.cart.entries.sumOf { (id, quantity) -> (state.menuItems.find { it.id == id }?.price ?: 0) * quantity }
-    val bundle = state.bundles.find { it.name == state.selectedBundle }
-    val total = roomPrice * state.duration + foodTotal + (bundle?.price ?: 0)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Header("Ringkasan booking", "Periksa pesanan sebelum disimpan", { nav.popBackStack() })
-        Card(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = MaterialTheme.shapes.extraLarge) { Column(Modifier.padding(18.dp)) { Text("Detail pesanan", color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold); Text("Pastikan ruangan, jadwal, dan tambahan sudah sesuai.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)); Spacer(Modifier.height(12.dp)); SummaryRow("Ruangan", state.selectedRoom); SummaryRow("Waktu", "${state.selectedDate}, ${state.selectedTime}"); SummaryRow("Durasi", "${state.duration} jam") } }
-        Card(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shape = MaterialTheme.shapes.extraLarge) { Column(Modifier.padding(vertical = 10.dp)) { Text("Rincian biaya", color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); SummaryRow("Ruangan (${rupiah(roomPrice)} × ${state.duration})", rupiah(roomPrice * state.duration)); SummaryRow("F&B", if (foodTotal == 0) "Tidak ada" else rupiah(foodTotal)); SummaryRow("Paket", if (bundle == null) "Tidak ada" else "${bundle.name} (${rupiah(bundle.price)})"); HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); SummaryRow("Total yang harus dibayar", rupiah(total), true) } }
-        Card(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Metode pembayaran", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { paymentMethod = "midtrans" }) { RadioButton(selected = paymentMethod == "midtrans", onClick = { paymentMethod = "midtrans" }); Column { Text("Midtrans (QRIS, e-wallet, VA, kartu)", fontWeight = FontWeight.Medium); Text("Bayar online lewat Midtrans Payment Sheet", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) } }
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { paymentMethod = "cash_at_counter" }) { RadioButton(selected = paymentMethod == "cash_at_counter", onClick = { paymentMethod = "cash_at_counter" }); Column { Text("Bayar di tempat (Cash)", fontWeight = FontWeight.Medium); Text("Konfirmasi oleh admin/kasir", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp) } }
+    val bundle = state.bundles.find { it.id == state.selectedBundleId } ?: state.bundles.find { it.name == state.selectedBundle }
+    // Mode paket: room dan jam sudah termasuk harga paket, jadi tidak dihitung terpisah.
+    val packageMode = bundle != null && state.selectedBundleId != null
+    val total = if (packageMode) {
+        (bundle?.price ?: 0) + foodTotal
+    } else {
+        roomPrice * state.duration + foodTotal + (bundle?.price ?: 0)
+    }
+    val busy = state.loading || state.paymentLoading
+    val message = state.message
+
+    Column(Modifier.fillMaxSize()) {
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Header("Ringkasan booking", "Periksa pesanan sebelum dibayar", { nav.popBackStack() })
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RoomThumbnail(
+                        url = room?.photos?.firstOrNull(),
+                        contentDescription = "Foto ${state.selectedRoom}",
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(
+                            if (packageMode) bundle?.name.orEmpty() else state.selectedRoom.ifBlank { "Room belum dipilih" },
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            if (packageMode) "${state.selectedDate} · ${state.selectedTime} · ${bundle?.duration ?: 0} jam"
+                            else "${state.selectedDate} · ${state.selectedTime}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                        Text(
+                            if (packageMode) "Room ${bundle?.roomType ?: "-"} · harga paket" else "${state.duration} jam · ${rupiah(roomPrice)}/jam",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton({ nav.navigate(if (packageMode) "paket/${bundle?.id ?: 0}" else "booking") }) {
+                        Text("Ubah", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Text(
+                    "Rincian biaya",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+                if (packageMode) {
+                    SummaryRow("Paket ${bundle?.name ?: ""}", rupiah(bundle?.price ?: 0))
+                    SummaryRow("Termasuk", "Room ${bundle?.roomType ?: "-"} · ${bundle?.duration ?: 0} jam")
+                } else {
+                    SummaryRow("Room × ${state.duration} jam", rupiah(roomPrice * state.duration))
+                    SummaryRow("Paket", if (bundle == null) "Tidak ada" else "${bundle.name} · ${rupiah(bundle.price)}")
+                }
+                SummaryRow("F&B tambahan", if (foodTotal == 0) "Tidak ada" else rupiah(foodTotal))
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                SummaryRow("Total dibayar", rupiah(total), true)
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Metode pembayaran", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+
+                listOf(
+                    Triple("midtrans", "Bayar online", "QRIS, e-wallet, VA, atau kartu lewat Midtrans"),
+                    Triple("cash_at_counter", "Bayar di tempat", "Dikonfirmasi admin atau kasir")
+                ).forEach { (key, title, subtitle) ->
+                    val active = paymentMethod == key
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp).clickable { paymentMethod = key },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = active, onClick = { paymentMethod = key })
+                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                            Text(title, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text(subtitle, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
                 if (paymentMethod == "midtrans") {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Kanal pembayaran", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                    Text(
+                        "Kanal pembayaran",
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                    )
                     listOf(
                         "" to "Semua metode (pilih di Midtrans)",
                         "bca_va" to "BCA Virtual Account",
@@ -1197,32 +2819,87 @@ private fun maskEmail(email: String): String {
                         "kredivo" to "Kredivo",
                         "credit_card" to "Kartu Kredit"
                     ).forEach { (key, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { vm.setPaymentChannel(key) }) {
-                            RadioButton(selected = state.paymentChannel == key, onClick = { vm.setPaymentChannel(key) })
-                            Text(label, fontSize = 13.sp)
+                        Row(
+                            Modifier.fillMaxWidth().clickable { vm.setPaymentChannel(key) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = state.paymentChannel == key, onClick = { vm.setPaymentChannel(key) }, modifier = Modifier.size(36.dp))
+                            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 6.dp))
                         }
                     }
                 }
             }
         }
-        val busy = state.loading || state.paymentLoading
-        Button({
-            vm.createBooking(paymentMethod) { ok, code, serverId ->
-                if (ok) {
-                    if (paymentMethod == "midtrans" && activity != null && serverId != null) {
-                        vm.startMidtransPayment(activity, serverId, code)
-                        nav.navigate("bayar/$code") { popUpTo("ringkasan") { inclusive = true } }
-                    } else {
-                        nav.navigate("transaksi") { popUpTo("ringkasan") { inclusive = true } }
-                    }
+
+        if (message.isNotBlank()) {
+            val positive = message.contains("berhasil", true) || message.contains("Membuka", true) || message.contains("Menyiapkan", true)
+            if (positive) {
+                Text(message, color = SuccessGreen, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            } else {
+                ErrorCard(message)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+      }
+
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Total", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(rupiah(total), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Button(
+                    {
+                        vm.createBooking(paymentMethod) { ok, code, serverId ->
+                            if (ok) {
+                                if (paymentMethod == "midtrans" && activity != null && serverId != null) {
+                                    vm.startMidtransPayment(activity, serverId, code)
+                                    nav.navigate("bayar/$code") { popUpTo("ringkasan") { inclusive = true } }
+                                } else {
+                                    nav.navigate("transaksi") { popUpTo("ringkasan") { inclusive = true } }
+                                }
+                            }
+                        }
+                    },
+                    Modifier.fillMaxWidth().height(48.dp),
+                    enabled = !busy && (packageMode || state.selectedRoomId != null),
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                    else Text(
+                        if (paymentMethod == "midtrans") "Buat booking & bayar" else "Simpan booking (bayar di tempat)",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+                if (!packageMode && state.selectedRoomId == null) {
+                    Text(
+                        "Ruangan belum dipilih. Pilih ruangan dulu agar pesanan bisa dibuat.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    )
+                }
+                TextButton(
+                    { nav.navigate(if (!packageMode && state.selectedRoomId == null) "booking" else "makanan") },
+                    Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        if (!packageMode && state.selectedRoomId == null) "Pilih ruangan" else "Atur ulang F&B",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-        }, Modifier.fillMaxWidth().padding(20.dp), enabled = !busy && state.selectedRoomId != null, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) {
-            Text(when { state.paymentLoading -> "Menyiapkan pembayaran…"; state.loading -> "Menyimpan…"; paymentMethod == "midtrans" -> "Buat booking & bayar"; else -> "Simpan booking cash" })
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-        state.message.takeIf { it.isNotBlank() }?.let { Text(it, color = if (it.contains("berhasil", true) || it.contains("Membuka", true) || it.contains("Menyiapkan", true)) SuccessGreen else ErrorRed, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
-        TextButton({ nav.navigate("makanan") }, Modifier.align(Alignment.CenterHorizontally)) { Text("Ubah F&B") }
     }
 }
 
@@ -1230,104 +2907,254 @@ private fun maskEmail(email: String): String {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? Activity
     val booking = state.bookings.find { it.id == id || it.serverId.toString() == id }
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-        Header("Pembayaran", "Status & metode pembayaran", { nav.popBackStack() })
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Header("Pembayaran", "Status transaksi booking", { nav.popBackStack() })
+
         if (booking == null) {
-            if (state.loading || state.paymentLoading) CircularProgressIndicator(Modifier.padding(20.dp))
-            Text("Booking tidak ditemukan atau belum tersinkron.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button({ vm.refreshServerData() }, Modifier.padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Muat ulang") }
-        } else {
-            Text("Nomor booking: ${booking.id}", fontWeight = FontWeight.Bold)
-            Text(rupiah(booking.total), fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 24.dp))
-            val ps = booking.paymentStatus.lowercase(Locale.ROOT)
-            val (statusLabel, statusColor) = when (ps) {
-                "paid" -> "LUNAS" to SuccessGreen
-                "pending" -> "MENUNGGU PEMBAYARAN" to WarningAmber
-                "failed" -> "GAGAL" to Coral
-                "expired" -> "KEDALUWARSA" to Coral
-                "refunded" -> "REFUND" to MaterialTheme.colorScheme.onSurfaceVariant
-                else -> ps.uppercase(Locale.ROOT) to Coral
+            if (state.loading || state.paymentLoading) {
+                LoadingRow("Memuat detail pembayaran…")
+            } else {
+                ErrorCard("Booking tidak ditemukan atau belum tersinkron.", onRetry = { vm.refreshServerData() })
             }
-            Text("Status transaksi: $statusLabel", color = statusColor, fontWeight = FontWeight.Bold)
-            Text("Metode: ${paymentMethodLabel(booking.paymentMethod)}", modifier = Modifier.padding(top = 8.dp))
-            Text("Status booking: ${booking.bookingStatus}", modifier = Modifier.padding(top = 4.dp))
-            Text("Tiket: ${if (booking.ticketStatus in setOf("paid", "active")) "AKTIF/TERBIT" else "BELUM AKTIF"}", modifier = Modifier.padding(top = 4.dp))
-            Spacer(Modifier.height(12.dp))
-            if (ps != "paid" && booking.paymentMethod == "cash_at_counter") {
-                Text("Bayar cash di lokasi. Admin/operator akan memperbarui status setelah pembayaran diterima.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            }
-            if (ps == "paid") {
-                Text("Pembayaran telah dikonfirmasi. Tiket tersedia jika status tiket sudah aktif.", color = SuccessGreen, fontSize = 13.sp)
-            }
-            if (ps != "paid" && booking.paymentMethod != "cash_at_counter" && !booking.pendingSync) {
-                Button({
-                    if (activity != null && booking.serverId > 0) vm.startMidtransPayment(activity, booking.serverId, booking.id)
-                }, enabled = !state.paymentLoading && activity != null, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) {
-                    Text(if (state.paymentLoading) "Menyiapkan…" else "Bayar / Lanjutkan via Midtrans")
+            return@Column
+        }
+
+        val paymentStatus = booking.paymentStatus.lowercase(Locale.ROOT)
+        val (statusLabel, statusTone) = when (paymentStatus) {
+            "paid" -> "Lunas" to SuccessGreen
+            "pending" -> "Menunggu pembayaran" to WarningAmber
+            "failed" -> "Pembayaran gagal" to ErrorRed
+            "expired" -> "Kedaluwarsa" to ErrorRed
+            "refunded" -> "Dana dikembalikan" to MaterialTheme.colorScheme.onSurfaceVariant
+            else -> paymentStatus.replaceFirstChar { it.uppercase() } to MaterialTheme.colorScheme.onSurfaceVariant
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Total", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    StatusChip(statusLabel, statusTone)
                 }
-                Text("Pilih metode (QRIS, e-wallet, VA, kartu, dll) di Payment Sheet Midtrans.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(rupiah(booking.total), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
+                Text(booking.id, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }
-            if (state.paymentLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-            state.message.takeIf { it.isNotBlank() }?.let { Text(it, color = if (it.contains("berhasil", true)) SuccessGreen else ErrorRed, modifier = Modifier.padding(top = 8.dp)) }
-            Button({ vm.refreshServerData() }, Modifier.fillMaxWidth().padding(top = 16.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text("Perbarui status", color = MaterialTheme.colorScheme.onPrimary) }
-            TextButton({ nav.navigate("transaksi") }, Modifier.align(Alignment.CenterHorizontally)) { Text("Kembali ke transaksi") }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                SummaryRow("Metode", paymentMethodLabel(booking.paymentMethod))
+                SummaryRow("Status booking", booking.bookingStatus.replaceFirstChar { it.uppercase() })
+                SummaryRow("Tiket", if (booking.ticketStatus in setOf("paid", "active")) "Aktif" else "Belum aktif")
+            }
+        }
+
+        when {
+            paymentStatus == "paid" -> Text(
+                "Pembayaran sudah dikonfirmasi. Tiket kamu aktif dan bisa langsung dipakai check-in.",
+                color = SuccessGreen,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+
+            booking.paymentMethod == "cash_at_counter" -> Text(
+                "Bayar tunai di kasir. Admin akan memperbarui status setelah pembayaran diterima.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+
+            booking.pendingSync -> Text(
+                "Booking masih menunggu sinkronisasi. Sambungkan internet lalu coba lagi.",
+                color = WarningAmber,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+
+            else -> Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Button(
+                    {
+                        if (activity != null && booking.serverId > 0) vm.startMidtransPayment(activity, booking.serverId, booking.id)
+                    },
+                    Modifier.fillMaxWidth().height(46.dp),
+                    enabled = !state.paymentLoading && activity != null,
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    if (state.paymentLoading) CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                    else Text(
+                        if (paymentStatus in setOf("failed", "expired")) "Bayar ulang" else "Lanjutkan pembayaran",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+                Text(
+                    "Metode (QRIS, e-wallet, VA, kartu) dipilih di halaman Midtrans.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
+
+        if (state.message.isNotBlank()) {
+            val positive = state.message.contains("berhasil", true)
+            if (positive) {
+                Text(state.message, color = SuccessGreen, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            } else {
+                ErrorCard(state.message)
+            }
+        }
+
+        OutlinedButton(
+            { vm.refreshServerData() },
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).height(44.dp),
+            shape = MaterialTheme.shapes.small
+        ) {
+            Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Perbarui status", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+
+        TextButton({ nav.navigate("transaksi") }, Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Lihat semua transaksi", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
-
 
 @Composable private fun TransactionsScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
     LaunchedEffect(Unit) { vm.refreshServerData() }
     var pendingCancel by remember { mutableStateOf<Booking?>(null) }
     var detailBooking by remember { mutableStateOf<Booking?>(null) }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Header("Transaksi", "Riwayat booking kamu")
-        if (state.loading) CircularProgressIndicator(Modifier.padding(20.dp))
-        if (state.bookings.isEmpty() && !state.loading) Text("Belum ada transaksi.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
-        state.message.takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp)) }
+        Header("Transaksi", "Riwayat booking dan pembayaranmu")
+
+        if (state.loading && state.bookings.isEmpty()) {
+            LoadingRow("Memuat transaksi…")
+        }
+
+        if (state.bookings.isEmpty() && !state.loading) {
+            EmptyStateCard(
+                icon = Icons.Default.ReceiptLong,
+                title = "Belum ada transaksi",
+                description = "Booking pertama kamu akan muncul di sini setelah dibuat.",
+                actionLabel = "Cari room",
+                onAction = { nav.navigate("booking") }
+            )
+        }
+
+        if (state.message.isNotBlank()) {
+            val positive = state.message.contains("berhasil", true) || state.message.contains("dibatalkan", true)
+            if (positive) Text(state.message, color = SuccessGreen, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            else ErrorCard(state.message)
+        }
+
         state.bookings.forEach { booking ->
-            Card(Modifier.padding(horizontal = 20.dp, vertical = 7.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(booking.id, fontWeight = FontWeight.Bold)
-                    Text("${booking.room} · ${booking.date}, ${booking.time}")
-                    Text(rupiah(booking.total), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                    val paymentStatus = booking.paymentStatus.lowercase(Locale.ROOT)
-                    if (booking.pendingSync) Text("MENUNGGU SINKRONISASI", color = WarningAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    else Text(when { paymentStatus == "paid" -> "LUNAS"; paymentStatus == "pending" && booking.paymentMethod == "cash_at_counter" -> "BELUM LUNAS"; paymentStatus == "pending" -> "MENUNGGU PEMBAYARAN"; else -> paymentStatus.uppercase(Locale.ROOT) }, color = if (paymentStatus == "paid") SuccessGreen else Coral, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    if (booking.pendingSync) {
-                        Text("Tersimpan di perangkat. Akan dikirim otomatis saat online.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button({ nav.navigate("bayar/${booking.id}") }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Detail / Bayar") }
-                                if (booking.bookingStatus == "pending" && paymentStatus != "paid") TextButton({ pendingCancel = booking }) { Text("Batalkan") }
-                                TextButton({ detailBooking = booking }) { Text("Rincian") }
-                            }
-                            if (paymentStatus != "paid" && booking.paymentMethod != "cash_at_counter") {
-                                Text(if (paymentStatus in setOf("failed","expired")) "Pembayaran $paymentStatus. Buka detail untuk bayar ulang via Midtrans." else "Pembayaran online (Midtrans) - $paymentStatus.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            }
-                            if (paymentStatus != "paid" && booking.paymentMethod == "cash_at_counter") {
-                                Text("Bayar cash di lokasi, konfirmasi oleh admin.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            val paymentStatus = booking.paymentStatus.lowercase(Locale.ROOT)
+            val (label, tone) = when {
+                booking.pendingSync -> "Menunggu sinkronisasi" to WarningAmber
+                paymentStatus == "paid" -> "Lunas" to SuccessGreen
+                paymentStatus == "pending" && booking.paymentMethod == "cash_at_counter" -> "Belum dibayar" to WarningAmber
+                paymentStatus == "pending" -> "Menunggu pembayaran" to WarningAmber
+                paymentStatus == "failed" || paymentStatus == "expired" -> "Pembayaran gagal" to ErrorRed
+                else -> paymentStatus.replaceFirstChar { it.uppercase() } to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().clickable { detailBooking = booking }
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(booking.room, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                            Text("${tanggalId(booking.date)} · ${booking.time} · ${booking.duration} jam", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                        }
+                        if (booking.isPlaying) {
+                            StatusChip("Sedang bermain", SuccessGreen)
+                            Spacer(Modifier.width(6.dp))
+                        } else if (booking.isSessionDone) {
+                            StatusChip("Selesai", MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        StatusChip(label, tone)
+                    }
+
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(rupiah(booking.total), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(booking.id, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton({ nav.navigate("bayar/${booking.id}") }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                            Text(if (paymentStatus == "paid") "Lihat pembayaran" else "Detail / bayar", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        TextButton({ detailBooking = booking }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                            Text("Rincian", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (booking.bookingStatus in setOf("pending", "confirmed") && paymentStatus != "paid" && !booking.pendingSync) {
+                            TextButton({ pendingCancel = booking }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                Text("Batalkan", fontSize = 12.sp, color = ErrorRed)
                             }
                         }
+                    }
+
+                    if (paymentStatus != "paid" && booking.paymentMethod != "cash_at_counter" && !booking.pendingSync) {
+                        Text(
+                            if (paymentStatus in setOf("failed", "expired")) "Pembayaran $paymentStatus. Buka detail untuk bayar ulang." else "Pembayaran online lewat Midtrans.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(20.dp))
     }
-    pendingCancel?.let { booking -> AlertDialog(onDismissRequest = { pendingCancel = null }, title = { Text("Batalkan booking?") }, text = { Text("Booking ${booking.id} akan dihapus dari riwayat transaksi.") }, confirmButton = { TextButton({ vm.cancel(booking.serverId); pendingCancel = null }) { Text("Ya, batalkan") } }, dismissButton = { TextButton({ pendingCancel = null }) { Text("Tidak") } }) }
+
+    pendingCancel?.let { booking ->
+        AlertDialog(
+            onDismissRequest = { pendingCancel = null },
+            title = { Text("Batalkan booking?") },
+            text = { Text("Booking ${booking.id} akan dibatalkan dan tidak bisa dipakai untuk check-in.") },
+            confirmButton = { TextButton({ vm.cancel(booking.serverId); pendingCancel = null }) { Text("Ya, batalkan", color = ErrorRed) } },
+            dismissButton = { TextButton({ pendingCancel = null }) { Text("Tidak") } }
+        )
+    }
+
     detailBooking?.let { booking -> BookingDetailDialog(booking, state, vm, { detailBooking = null }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun BookingDetailDialog(booking: Booking, state: UiState, vm: BookPlayViewModel, onDismiss: () -> Unit) {
-    val foodItems = booking.food.split(";").mapNotNull { item ->
-        val parts = item.split(":", limit = 2)
-        val quantity = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
-        parts.firstOrNull()?.takeIf { it.isNotBlank() }?.let { name ->
-            val menuItem = state.menuItems.find { it.name == name }
-            val itemTotal = menuItem?.price?.times(quantity)
-            "$name × $quantity${itemTotal?.let { " · ${rupiah(it)}" } ?: ""}"
+    // Pakai rincian item dari server; kalau data lama belum punya item, jatuh ke
+    // ringkasan teks F&B yang tersimpan di booking.
+    val orderedItems = booking.items.map { line ->
+        "${line.name} × ${line.quantity}" to (line.subtotal.takeIf { it > 0 }?.let { rupiah(it) } ?: "")
+    }.ifEmpty {
+        booking.food.split(";").mapNotNull { item ->
+            val parts = item.split(":", limit = 2)
+            val quantity = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+            val name = parts.firstOrNull()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val itemTotal = state.menuItems.find { it.name == name }?.price?.times(quantity)
+            "$name × $quantity" to (itemTotal?.let { rupiah(it) } ?: "")
         }
     }
     var showReschedule by remember { mutableStateOf(false) }
@@ -1336,6 +3163,7 @@ private fun maskEmail(email: String): String {
     var rescheduleMinute by remember(booking.id) { mutableStateOf(booking.time.substringAfter(':').take(2).toIntOrNull() ?: 0) }
     var showRescheduleDatePicker by remember { mutableStateOf(false) }
     var showRescheduleTimePicker by remember { mutableStateOf(false) }
+    var rescheduleNotice by remember(booking.id) { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1344,16 +3172,20 @@ private fun maskEmail(email: String): String {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 DetailRow("ID booking", booking.id)
                 DetailRow("Ruangan", booking.room)
-                DetailRow("Jadwal", "${booking.date}, ${booking.time}")
+                DetailRow("Jadwal", "${tanggalId(booking.date)}, ${booking.time}")
                 DetailRow("Durasi", "${booking.duration} jam")
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
                 Text("Yang dipesan", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                DetailRow("Booking ruangan", rupiah(booking.roomPrice * booking.duration))
-                if (foodItems.isEmpty()) {
+                if (booking.roomPrice > 0 && booking.bundlePrice == 0) {
+                    DetailRow("Booking ruangan", rupiah(booking.roomPrice * booking.duration))
+                }
+                if (orderedItems.isEmpty()) {
                     DetailRow("F&B", "Tidak ada")
                 } else {
-                    foodItems.forEachIndexed { index, item -> DetailRow(if (index == 0) "F&B" else "", item) }
-                    DetailRow("Total F&B", rupiah(booking.foodTotal))
+                    orderedItems.forEachIndexed { index, (item, price) ->
+                        DetailRow(if (index == 0) "F&B" else "", "$item${if (price.isBlank()) "" else " · $price"}")
+                    }
+                    if (booking.foodTotal > 0) DetailRow("Total F&B", rupiah(booking.foodTotal))
                 }
                 DetailRow("Paket", if (booking.bundle.isBlank()) "Tidak ada" else booking.bundle)
                 if (booking.bundlePrice > 0) DetailRow("Harga paket", rupiah(booking.bundlePrice))
@@ -1373,12 +3205,13 @@ private fun maskEmail(email: String): String {
                         fontSize = 12.sp
                     )
                 }
-                state.rescheduleMessage.takeIf { it.isNotBlank() }?.let {
+                // Pesan hanya untuk booking ini dan hilang saat dialog ditutup.
+                if (rescheduleNotice.isNotBlank()) {
                     Text(
-                        it,
-                        color = if (it.contains("berhasil", true)) SuccessGreen else ErrorRed,
+                        rescheduleNotice,
+                        color = if (rescheduleNotice.contains("berhasil", true)) SuccessGreen else ErrorRed,
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 6.dp)
                     )
                 }
             }
@@ -1416,7 +3249,7 @@ private fun maskEmail(email: String): String {
                             booking.serverId,
                             rescheduleDate,
                             String.format(Locale.ROOT, "%02d:%02d", rescheduleHour, rescheduleMinute)
-                        )
+                        ) { _, message -> rescheduleNotice = message }
                         showReschedule = false
                     },
                     enabled = !state.rescheduleLoading && booking.serverId > 0
@@ -1500,49 +3333,101 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
 
 @Composable private fun TicketScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
     LaunchedEffect(Unit) { vm.refreshServerData() }
+    // Tiket yang sudah discan admin tidak ditampilkan lagi supaya tidak terpakai dua kali.
+    val paidTickets = state.bookings.filter {
+        it.bookingStatus in setOf("pending", "confirmed") && it.paymentStatus == "paid" && it.ticketStatus == "paid"
+    }
+    val active = paidTickets.filter { it.checkedInAt == null }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Header("Tiket aktif", "Tunjukkan tiket ini saat datang")
-        val active = state.bookings.filter { it.bookingStatus in setOf("pending", "confirmed") && it.paymentStatus == "paid" && it.ticketStatus == "paid" }
-        if (active.isEmpty()) Text("Belum ada tiket aktif. Tiket tampil setelah pembayaran dikonfirmasi Admin.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
-        active.forEach { b ->
-            val paymentStatus = b.paymentStatus.lowercase(Locale.ROOT)
-            val paymentLabel = when (paymentStatus) { "paid" -> "LUNAS"; "pending" -> "BELUM LUNAS"; "failed" -> "GAGAL"; "expired" -> "KEDALUWARSA"; else -> "STATUS TIDAK DIKETAHUI" }
-            val paymentColor = when (paymentStatus) { "paid" -> SuccessGreen; "pending" -> WarningAmber; else -> ErrorRed }
-            Card(Modifier.padding(20.dp).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
-                Column(Modifier.padding(22.dp)) {
-                    Text("TIKET TERBAYAR", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)
-                    Text(b.id, color = MaterialTheme.colorScheme.onPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 12.dp))
-                    Text("Ruangan: ${b.room}", color = MaterialTheme.colorScheme.onPrimary)
-                    Text("Tanggal: ${b.date}", color = MaterialTheme.colorScheme.onPrimary)
-                    Text("Jam: ${b.time}", color = MaterialTheme.colorScheme.onPrimary)
-                    Text("Durasi: ${b.duration} jam", color = MaterialTheme.colorScheme.onPrimary)
-                    Text("Status: $paymentLabel", color = paymentColor, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                    Text("Metode: ${paymentMethodLabel(b.paymentMethod)}", color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                    Spacer(Modifier.height(16.dp))
+        Header("Tiket", "Tunjukkan QR ini saat check-in")
+
+        if (state.loading && active.isEmpty()) LoadingRow("Memuat tiket…")
+
+        if (active.isEmpty() && !state.loading) {
+            val alreadyScanned = paidTickets.isNotEmpty()
+            EmptyStateCard(
+                icon = Icons.Default.ConfirmationNumber,
+                title = if (alreadyScanned) "Tiket sudah dipakai" else "Belum ada tiket aktif",
+                description = if (alreadyScanned) {
+                    "Admin sudah memindai tiket kamu, jadi QR lama tidak berlaku. Sisa waktu bermain bisa dilihat di menu Transaksi."
+                } else {
+                    "Tiket muncul otomatis setelah pembayaran booking dikonfirmasi."
+                },
+                actionLabel = if (alreadyScanned) "Lihat transaksi" else "Buat booking",
+                onAction = { nav.navigate(if (alreadyScanned) "transaksi" else "booking") }
+            )
+        }
+
+        active.forEach { booking ->
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("TIKET AKTIF", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
+                        StatusChip("Lunas", SuccessGreen)
+                    }
+
+                    Text(booking.id, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
+
+                    val hasBundle = booking.bundle.isNotBlank()
+
+                    Row(Modifier.padding(top = 10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            // Booking bundling ditampilkan sebagai paket, bukan nama room.
+                            Text(
+                                if (hasBundle) "Paket" else "Room",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                if (hasBundle) booking.bundle else booking.room,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Jadwal", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tanggalId(booking.date), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("${booking.time} · ${booking.duration} jam", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
                     Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Color.White, RoundedCornerShape(12.dp))
-                            .padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        QrCodeImage("BOOKPLAY:${b.id}", Modifier.size(180.dp))
+                        Surface(color = Color.White, shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                            Box(Modifier.padding(12.dp)) {
+                                QrCodeImage("BOOKPLAY:${booking.id}", Modifier.size(168.dp))
+                            }
+                        }
                     }
+
                     Text(
-                        "Tunjukkan QR ini kepada admin",
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 8.dp)
+                        "Tunjukkan QR ke admin untuk check-in",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                     Text(
-                        "Kode booking: ${b.id}",
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp)
+                        paymentMethodLabel(booking.paymentMethod),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
         }
+
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -1562,26 +3447,221 @@ private fun facilityIcon(icon: String?): ImageVector = when (icon?.trim()?.lower
     else -> Icons.Default.CheckCircle
 }
 
-private fun paymentMethodLabel(method: String): String = when (method.lowercase(Locale.ROOT)) { "qris", "other_qris" -> "QRIS"; "gopay" -> "GoPay"; "shopeepay" -> "ShopeePay"; "bank_transfer", "bank transfer", "echannel", "bca_va", "bni_va", "bri_va", "permata_va", "other_va" -> "Virtual Account / Transfer"; "credit_card" -> "Kartu Kredit"; "cstore" -> "Convenience Store"; "akulaku" -> "Akulaku"; "kredivo" -> "Kredivo"; "midtrans" -> "Midtrans (Online)"; "cash", "cash_at_counter", "tunai di lokasi" -> "Bayar di Tempat"; else -> method.replace("_", " ").replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("id", "ID")) else it.toString() }.ifBlank { "Belum dipilih" } }
+private fun paymentMethodLabel(method: String): String = when (method.lowercase(Locale.ROOT)) {
+    "qris", "other_qris" -> "QRIS"
+    "gopay" -> "GoPay"
+    "shopeepay" -> "ShopeePay"
+    "bank_transfer", "bank transfer", "echannel", "bca_va", "bni_va", "bri_va", "permata_va", "other_va" -> "Virtual Account / Transfer"
+    "credit_card" -> "Kartu Kredit"
+    "cstore" -> "Convenience Store"
+    "akulaku" -> "Akulaku"
+    "kredivo" -> "Kredivo"
+    "midtrans" -> "Midtrans (Online)"
+    "cash", "cash_at_counter", "tunai di lokasi" -> "Bayar di Tempat"
+    else -> method.replace("_", " ").replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("id", "ID")) else it.toString() }.ifBlank { "Belum dipilih" }
+}
 
-@Composable private fun ProfileScreen(vm: BookPlayViewModel, state: UiState, logout: () -> Unit) {
+@Composable private fun ProfileScreen(vm: BookPlayViewModel, state: UiState, logout: () -> Unit, onOpenTransactions: () -> Unit, onOpenTickets: () -> Unit) {
     var name by remember(state.name) { mutableStateOf(state.name) }
+    var confirmLogout by remember { mutableStateOf(false) }
     val clean = name.trim()
     val valid = clean.length in 2..30
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-        Header("Profil pengguna")
-        Text("Informasi akun", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        OutlinedTextField(name, { input -> name = input.take(30) }, label = { Text("Nama panggilan") }, singleLine = true, isError = name.isNotEmpty() && !valid, supportingText = { Text(if (name.isNotEmpty() && !valid) "Nama panggilan harus 2-30 karakter." else "Nama ini yang tampil di beranda, bukan email.") }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
-        OutlinedTextField(state.email, {}, label = { Text("Email") }, enabled = false, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-        Button({ vm.saveProfile(clean) }, Modifier.fillMaxWidth().padding(top = 20.dp), enabled = valid && !state.loading, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) { Text("Simpan profil") }
-        OutlinedButton(logout, Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Keluar") }
+    val initials = state.name.trim().take(2).uppercase().ifBlank { "PB" }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Header("Profil")
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape, modifier = Modifier.size(44.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(initials, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    }
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(state.name.ifBlank { "Belum ada nama" }, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(state.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Informasi akun", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+
+                OutlinedTextField(
+                    name,
+                    { input -> name = input.take(30) },
+                    label = { Text("Nama panggilan") },
+                    singleLine = true,
+                    isError = name.isNotEmpty() && !valid,
+                    supportingText = {
+                        Text(
+                            if (name.isNotEmpty() && !valid) "Nama harus 2–30 karakter."
+                            else "Nama ini tampil di beranda dan struk."
+                        )
+                    },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                )
+
+                OutlinedTextField(
+                    state.email,
+                    {},
+                    label = { Text("Email") },
+                    enabled = false,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                )
+
+                Button(
+                    { vm.saveProfile(clean) },
+                    Modifier.fillMaxWidth().padding(top = 12.dp).height(44.dp),
+                    enabled = valid && !state.loading,
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    if (state.loading) CircularProgressIndicator(Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                    else Text("Simpan profil", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+        ) {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                ProfileRow(Icons.Default.ReceiptLong, "Riwayat transaksi", "Semua pembayaran dan struk") { onOpenTransactions() }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                ProfileRow(Icons.Default.ConfirmationNumber, "Tiket saya", "Tiket aktif dan riwayat sesi") { onOpenTickets() }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                ProfileRow(Icons.Default.Info, "Tentang PlayBook", "Booking room PlayStation, versi 1.0")
+            }
+        }
+
+        OutlinedButton(
+            { confirmLogout = true },
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).height(44.dp),
+            shape = MaterialTheme.shapes.small,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+        ) {
+            Icon(Icons.Default.Logout, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Keluar dari akun", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+
+        Text(
+            "Data booking tetap tersimpan di server walau kamu keluar.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+        )
+
+        Spacer(Modifier.height(16.dp))
+    }
+
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Keluar dari akun?") },
+            text = { Text("Kamu perlu masuk lagi untuk melihat tiket dan transaksi.") },
+            confirmButton = { TextButton({ confirmLogout = false; logout() }) { Text("Keluar", color = ErrorRed) } },
+            dismissButton = { TextButton({ confirmLogout = false }) { Text("Batal") } }
+        )
     }
 }
 
-@Composable private fun SectionTitle(s: String, color: Color = MaterialTheme.colorScheme.onBackground) = Text(s, color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(20.dp, 14.dp, 20.dp, 8.dp))
-@Composable private fun ChoiceRow(options: List<String>, selected: String, onClick: (String) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { AssistChip(onClick = { onClick(it) }, label = { Text(it) }, colors = AssistChipDefaults.assistChipColors(containerColor = if (it == selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant, labelColor = if (it == selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface)) } }
-@Composable private fun SummaryRow(label: String, value: String, bold: Boolean = false) = Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(label, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal); Text(value, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, color = if (bold) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface) }
-@Composable private fun DetailRow(label: String, value: String, emphasized: Boolean = false) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal); Text(value, color = if (emphasized) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface, fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal) }
+@Composable private fun ProfileRow(icon: ImageVector, title: String, subtitle: String, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onClick != null) {
+            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable private fun StatusChip(label: String, tone: Color) {
+    Surface(color = tone.copy(alpha = 0.12f), shape = CircleShape) {
+        Row(Modifier.padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(5.dp).clip(CircleShape).background(tone))
+            Spacer(Modifier.width(5.dp))
+            Text(label, color = tone, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable private fun EmptyStateCard(icon: ImageVector, title: String, description: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+    ) {
+        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
+                Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+            }
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 10.dp))
+            Text(description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp))
+            if (actionLabel != null && onAction != null) {
+                TextButton(onAction) { Text(actionLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+            }
+        }
+    }
+}
+
+@Composable private fun LoadingRow(text: String = "Memuat…") {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable private fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+            Text(message, fontSize = 12.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            if (onRetry != null) TextButton(onRetry) { Text("Coba lagi", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+        }
+    }
+}
+
+@Composable private fun SectionTitle(s: String, color: Color = MaterialTheme.colorScheme.onBackground) = Text(s, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(20.dp, 18.dp, 20.dp, 8.dp))
+@Composable private fun ChoiceRow(options: List<String>, selected: String, onClick: (String) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { options.forEach { option -> val active = option == selected; Surface(onClick = { onClick(option) }, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface, shape = CircleShape, border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) { Text(option, fontSize = 12.sp, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) } } }
+@Composable private fun SummaryRow(label: String, value: String, bold: Boolean = false) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (bold) 10.dp else 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text(label, fontSize = if (bold) 14.sp else 13.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, color = if (bold) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false)); Text(value, fontSize = if (bold) 16.sp else 13.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End) }
+@Composable private fun DetailRow(label: String, value: String, emphasized: Boolean = false) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal); Text(value, fontSize = 12.sp, color = if (emphasized) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface, fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium, textAlign = TextAlign.End) }
 private fun parseBookingDate(value: String): Date? = runCatching {
     SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).apply { isLenient = false }.parse(value)
 }.getOrNull()
@@ -1626,6 +3706,19 @@ private fun isStartTimeValid(hours: Pair<String, String>?, value: String, durati
     return start >= open && start + durationHours * 60 <= close
 }
 
+internal fun bundleTimeSlots(hours: Pair<String, String>?, durationHours: Int): List<String> {
+    val (open, close) = operatingWindow(hours) ?: return emptyList()
+    val latest = close - durationHours * 60
+    if (latest < open) return emptyList()
+    val slots = mutableListOf<String>()
+    var minute = open
+    while (minute <= latest) {
+        slots.add(minutesToTime(minute))
+        minute += 60
+    }
+    return slots
+}
+
 private fun latestStartTime(hours: Pair<String, String>?, durationHours: Int): String? {
     val (open, close) = operatingWindow(hours) ?: return null
     val latest = close - durationHours * 60
@@ -1648,5 +3741,11 @@ private fun latestStartTime(hours: Pair<String, String>?, durationHours: Int): S
         cal.set(Calendar.MILLISECOND, 0)
         return cal.timeInMillis < System.currentTimeMillis()
     }
+
+/** "2026-11-28" -> "28 Nov 2026"; nilai lain dikembalikan apa adanya. */
+private fun tanggalId(iso: String): String {
+    val parsed = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso) }.getOrNull() ?: return iso
+    return SimpleDateFormat("d MMM yyyy", Locale("id", "ID")).format(parsed)
+}
 
 private fun rupiah(value: Int) = "Rp%,d".format(Locale("id", "ID"), value).replace(',', '.')
