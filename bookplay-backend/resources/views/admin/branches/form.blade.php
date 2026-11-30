@@ -48,6 +48,13 @@
                 </x-field>
 
                 <div class="sm:col-span-2">
+                    <x-field name="email" label="Email notifikasi cabang" hint="Email admin cabang untuk OTP, reset kata sandi, dan pemberitahuan booking. Contoh: galihbudi202@gmail.com.">
+                        <input id="email" name="email" type="email" value="{{ old('email', $branch->email) }}"
+                               class="{{ $inputClass }} {{ $errors->has('email') ? 'border-error' : 'border-border-strong focus:border-primary' }}">
+                    </x-field>
+                </div>
+
+                <div class="sm:col-span-2">
                     <x-field name="address" label="Alamat" hint="Alamat lengkap untuk halaman detail cabang.">
                         <input id="address" name="address" value="{{ old('address', $branch->address) }}"
                                class="{{ $inputClass }} {{ $errors->has('address') ? 'border-error' : 'border-border-strong focus:border-primary' }}">

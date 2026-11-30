@@ -216,7 +216,7 @@ class BookPlayRepository(private val context: Context) {
             .apply()
     }
 
-    fun register(email: String, password: String, name: String): ApiResponse<RegisterPendingResponse> = response(apiService.register(name, email, password, password), "Registrasi gagal.")
+    fun register(email: String, password: String, name: String, branchId: Int? = null): ApiResponse<RegisterPendingResponse> = response(apiService.register(name, email, password, password, branchId), "Registrasi gagal.")
 
     fun verifyOtp(email: String, code: String): ApiResponse<AuthResponse> = response(apiService.verifyOtp(email, code), "Verifikasi gagal.")
 

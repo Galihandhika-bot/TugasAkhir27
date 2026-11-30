@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\BranchNotificationMail;
 use App\Models\Branch;
 use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -134,6 +136,7 @@ class BranchController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'address' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:150'],
             'is_active' => ['sometimes', 'boolean'],
         ], [], [
             'code' => 'kode cabang',
@@ -141,6 +144,39 @@ class BranchController extends Controller
             'city' => 'kota',
             'address' => 'alamat',
             'phone' => 'telepon',
+            'email' => 'email cabang',
         ]);
+    }
+
+    /**
+     * Kirim email percobaan ke alamat notifikasi cabang.
+     */
+    public function testEmail(Branch $branch): RedirectResponse
+    {
+        Gate::authorize('update', $branch);
+
+        $to = trim((string) $branch->email);
+
+        if ($to === '') {
+            return back()->withErrors(['email' => 'Isi email cabang terlebih dahulu.']);
+        }
+
+        try {
+            Mail::to($to)->send(new BranchNotificationMail(
+                "PlayBook — Tes email {$branch->name}",
+                "Tes email PlayBook untuk cabang {$branch->name}.\n\n".
+                "Jika email ini diterima, alamat notifikasi cabang sudah benar.\n".
+                'Dikirim: '.now()->translatedFormat('d F Y H:i').' WIB',
+                $to
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->withErrors(['email' => 'Gagal mengirim email: '.$e->getMessage()]);
+        }
+
+        ActivityLogger::log('branch.email_test', "Email tes dikirim ke {$to} ({$branch->name}).", $branch);
+
+        return back()->with('success', "Email tes dikirim ke {$to}.");
     }
 }

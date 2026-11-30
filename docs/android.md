@@ -202,6 +202,7 @@ Migrasi didefinisikan di `MIGRATION_8_9` (tanpa destructive migration).
 
 - Channel: `playbook_checkin` (“Check-in tiket”, importance high, getar).
 - Izin `POST_NOTIFICATIONS` diminta saat aplikasi dibuka di Android 13+.
+- Status tiket dicocokkan lewat `ticket.booking.id` (bukan `ticket.id`) agar tidak menempel ke booking/cabang lain.
 - Aplikasi memeriksa status tiket tiap **8 detik** (endpoint `/tickets`, ringan) dan
   langsung saat aplikasi kembali aktif (`onResume`).
 - Sinkronisasi katalog penuh tetap berjalan tiap **120 detik**.

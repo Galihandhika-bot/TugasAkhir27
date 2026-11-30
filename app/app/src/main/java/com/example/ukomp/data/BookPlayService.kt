@@ -47,7 +47,8 @@ interface BookPlayService {
         @Field("name") name: String,
         @Field("email") email: String,
         @Field("password") password: String,
-        @Field("password_confirmation") passwordConfirmation: String
+        @Field("password_confirmation") passwordConfirmation: String,
+        @Field("branch_id") branchId: Int?
     ): Call<ApiResponse<RegisterPendingResponse>>
 
     @POST("auth/verify-otp")

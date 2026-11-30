@@ -515,6 +515,11 @@ class PlayBookController extends Controller
                 'status' => 'pending',
             ]);
 
+            // Akun pelanggan tanpa cabang otomatis mengikuti cabang booking pertamanya.
+            if ($request->user()->branch_id === null) {
+                $request->user()->update(['branch_id' => $branch->id]);
+            }
+
             foreach ($items as $item) {
                 $booking->items()->create([
                     'fnb_item_id' => $item->id,

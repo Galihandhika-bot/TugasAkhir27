@@ -660,7 +660,7 @@
                 <p class="scan-result__title">Check-in berhasil</p>
                 <p id="scan-result-detail" class="scan-result__detail"></p>
             </div>
-            <button type="button" id="scan-result-next" class="scan-result__next">Scan berikutnya</button>
+            <button type="button" id="scan-result-next" class="scan-result__next">Selesai</button>
         </div>
 
         <p id="scanner-hint" class="mt-2 text-xs text-text-muted">
@@ -968,15 +968,22 @@
             els.placeholderSub.textContent = 'Tekan "Mulai kamera" untuk memindai QR tiket.';
         }
 
-        // Tombol "Selesai": reset tampilan lalu langsung siap memindai tiket berikutnya.
+        // Tombol "Selesai": tutup panel hasil dan pastikan kamera langsung siap
+        // memindai tiket berikutnya (tanpa mematikan kamera bila masih aktif).
         function resetScannerForNext() {
             hideComplete();
             resetManualResult();
             clearResumeTimer();
             lastCode = null;
             lastCodeAt = 0;
-            setScanState(SCAN_STATE.IDLE);
-            startScanner();
+
+            if (scanner) {
+                setScanState(SCAN_STATE.SCANNING);
+                resumeScanning();
+            } else {
+                setScanState(SCAN_STATE.IDLE);
+                startScanner();
+            }
         }
 
         function updateFlashUi() {
@@ -1552,12 +1559,7 @@
                 window.PlayBookToast.show('Check-in berhasil: ' + (booking.booking_code || ''), 'success');
             }
 
-            // Panel hasil ditutup otomatis; kamera tetap aktif untuk scan berikutnya.
-            window.setTimeout(function () {
-                if (document.hidden) return;
-                hideComplete();
-                if (scanner) setScanState(SCAN_STATE.SCANNING);
-            }, 2000);
+            // Panel hasil menunggu tombol "Selesai"; kamera tetap aktif di belakangnya.
         }
 
         function scanFailed(message, code) {

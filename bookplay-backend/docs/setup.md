@@ -102,6 +102,15 @@ Tanpa `branch_id`, server memakai cabang aktif pertama (kompatibilitas aplikasi 
 Setiap login admin memakai dua langkah: email + kata sandi, lalu kode OTP 6 digit yang dikirim
 ke email admin (berlaku 10 menit, maksimal 3 percobaan, kirim ulang setelah 60 detik).
 
+### Email notifikasi cabang
+
+- Isi **Admin → Cabang → Email notifikasi cabang** (contoh Buduran: `galihbudi202@gmail.com`).
+- Tombol **Tes email** di daftar cabang mengirim pesan percobaan ke alamat itu, sehingga
+  kegagalan SMTP terlihat langsung di halaman.
+- Saat pembayaran booking ditandai **paid**, sistem mengirim ringkasan booking
+  (kode, pelanggan, ruangan, jadwal, metode bayar, total) ke email cabang tersebut.
+- OTP login dan tautan reset kata sandi tetap dikirim ke email akun admin yang bersangkutan.
+
 - Produksi: pastikan `MAIL_*` valid, jika tidak admin tidak bisa masuk.
 - Lokal tanpa SMTP: set `MAIL_MAILER=log`, lalu ambil kode terakhir dari
   `storage/logs/laravel.log` (`php artisan config:clear` setelah mengubah `.env`).

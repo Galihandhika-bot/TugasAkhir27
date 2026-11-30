@@ -24,9 +24,9 @@ class UserController extends Controller
         Gate::authorize('viewAny', User::class);
         $users = User::query()->withCount('bookings')
             ->when(! $request->user()->isSuperAdmin(), function ($query): void {
-                $branchId = $this->branch->id();
-                $query->where('role', 'user')
-                    ->whereHas('bookings', fn ($bookings) => $bookings->where('branch_id', $branchId));
+                // Direktori pelanggan bersifat global: pelanggan bisa booking di
+                // cabang mana pun. Data booking/transaksi tetap dipisah per cabang.
+                $query->where('role', 'user');
             })
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = (string) $request->string('search');
@@ -42,9 +42,17 @@ class UserController extends Controller
     public function show(User $user): View
     {
         Gate::authorize('view', $user);
-        return view('admin.users.show', [
-            'user' => $user->loadCount('bookings')->load(['bookings.room', 'bookings.transaction']),
-        ]);
+
+        $user->loadCount('bookings');
+
+        // Admin cabang hanya melihat riwayat booking cabangnya sendiri.
+        $user->setRelation('bookings', $user->bookings()
+            ->with(['room', 'transaction'])
+            ->when(! auth()->user()->isSuperAdmin(), fn ($query) => $query->where('branch_id', $this->branch->id()))
+            ->latest('booking_date')
+            ->get());
+
+        return view('admin.users.show', compact('user'));
     }
 
     public function updateRole(UpdateUserRoleRequest $request, User $user): RedirectResponse

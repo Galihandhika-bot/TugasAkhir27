@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Events\TransactionUpdated;
+use App\Mail\BranchNotificationMail;
 use App\Models\Transaction;
 use App\Support\ActivityLogger;
 use App\Support\BranchContext;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class TransactionController extends Controller
@@ -131,7 +133,12 @@ class TransactionController extends Controller
             'new' => $validated['payment_status'],
         ]);
 
-        $transaction->refresh()->load(['booking.user', 'booking.room']);
+        $transaction->refresh()->load(['booking.user', 'booking.room', 'booking.branch']);
+
+        if ($validated['payment_status'] === 'paid' && $previousStatus !== 'paid') {
+            $this->notifyBranchEmail($transaction);
+        }
+
         try {
             broadcast(new TransactionUpdated($transaction))->toOthers();
         } catch (\Throwable $e) {
@@ -139,5 +146,35 @@ class TransactionController extends Controller
         }
 
         return back()->with('success', 'Status pembayaran diperbarui.');
+    }
+
+    /**
+     * Pemberitahuan booking lunas ke email notifikasi cabang (bila diisi).
+     */
+    private function notifyBranchEmail(Transaction $transaction): void
+    {
+        $booking = $transaction->booking;
+        $to = trim((string) $booking?->branch?->email);
+
+        if ($to === '') {
+            return;
+        }
+
+        try {
+            Mail::to($to)->send(new BranchNotificationMail(
+                "PlayBook — Booking lunas {$booking->booking_code}",
+                "Booking baru sudah lunas di {$booking->branch->name}.\n\n".
+                "Kode booking : {$booking->booking_code}\n".
+                "Pelanggan    : ".($booking->user?->name ?? '-')."\n".
+                "Ruangan      : ".($booking->room?->name ?? '-')."\n".
+                'Jadwal       : '.$booking->booking_date?->format('d M Y').' '.substr((string) $booking->start_time, 0, 5).' - '.substr((string) $booking->end_time, 0, 5)."\n".
+                'Metode bayar : '.$transaction->payment_method."\n".
+                'Total        : Rp'.number_format((int) $booking->total_amount, 0, ',', '.')."\n\n".
+                'Buka admin PlayBook untuk detail dan check-in.',
+                $to
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Branch notification email skipped: '.$e->getMessage());
+        }
     }
 }

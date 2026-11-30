@@ -39,6 +39,9 @@
                                 <p class="mt-0.5 text-xs text-text-muted">
                                     {{ $branch->address ?: 'Alamat belum diisi' }}
                                 </p>
+                                <p class="mt-0.5 text-xs {{ $branch->email ? 'text-text-secondary' : 'text-text-muted' }}">
+                                    {{ $branch->email ?: 'Email notifikasi belum diisi' }}
+                                </p>
                             </td>
                             <td class="px-3 py-3">
                                 <span class="font-mono text-xs text-text-secondary">{{ $branch->code }}</span>
@@ -54,6 +57,16 @@
                             </td>
                             <td class="px-5 py-3">
                                 <div class="flex items-center justify-end gap-1.5">
+                                    @if ($branch->email)
+                                        <form method="post" action="{{ route('admin.branches.test-email', $branch) }}">
+                                            @csrf
+                                            <x-app-button type="submit" variant="ghost" size="sm"
+                                                          title="Kirim email tes ke {{ $branch->email }}">
+                                                <x-icon name="check" class="size-3.5" />
+                                                Tes email
+                                            </x-app-button>
+                                        </form>
+                                    @endif
                                     <x-app-button href="{{ route('admin.branches.edit', $branch) }}" variant="ghost" size="sm">
                                         <x-icon name="pencil" class="size-3.5" />
                                         Ubah

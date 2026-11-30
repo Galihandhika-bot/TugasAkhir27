@@ -14,7 +14,7 @@ class Branch extends Model
 
     public const BUDURAN = 'PSB-BDR';
 
-    protected $fillable = ['code', 'name', 'address', 'city', 'phone', 'is_active', 'timezone'];
+    protected $fillable = ['code', 'name', 'address', 'city', 'phone', 'email', 'is_active', 'timezone'];
 
     protected function casts(): array
     {

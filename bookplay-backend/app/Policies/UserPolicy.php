@@ -33,7 +33,7 @@ class UserPolicy
 
     /**
      * super_admin: semua user.
-     * admin cabang: hanya customer yang pernah booking di cabangnya.
+     * admin cabang: semua akun pelanggan (direktori global).
      */
     private function canReach(User $user, User $target): bool
     {
@@ -45,16 +45,8 @@ class UserPolicy
             return false;
         }
 
-        $branchId = app(\App\Support\BranchContext::class)->id();
-
-        if ($branchId === null) {
-            return false;
-        }
-
-        return $target->bookings()
-            ->where(function ($query) use ($branchId): void {
-                $query->where('branch_id', $branchId)->orWhereNull('branch_id');
-            })
-            ->exists();
+        // Direktori pelanggan global; admin cabang boleh melihat/mengelola akun
+        // pelanggan dari cabang mana pun. Booking tetap dibatasi per cabang.
+        return $target->role === 'user' && app(\App\Support\BranchContext::class)->id() !== null;
     }
 }

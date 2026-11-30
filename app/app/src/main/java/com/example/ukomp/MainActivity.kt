@@ -367,7 +367,7 @@ viewModelScope.launch {
         update { it.copy(loading = true, message = "") }
         apiCall({
             if (register) {
-                val pendingResult = repository.register(normalized, password, cleanName)
+                val pendingResult = repository.register(normalized, password, cleanName, _state.value.selectedBranchId)
                 val pending = pendingResult.data as? RegisterPendingResponse ?: throw IllegalStateException(pendingResult.message ?: "Registrasi gagal.")
                 val pendingEmail = pending.email?.takeIf { it.isNotBlank() } ?: normalized
                 val resendCooldown = (pending.resend_cooldown ?: 60).toLong().coerceAtLeast(0L)
@@ -534,15 +534,7 @@ viewModelScope.launch {
             try {
                 val result = repository.tickets(snapshot.token)
                 val tickets = result.data?.data ?: return@apiCall
-                val byId = tickets.associateBy { it.id }
-                val merged = _state.value.bookings.map { booking ->
-                    val ticket = byId[booking.serverId] ?: return@map booking
-                    booking.copy(
-                        checkedInAt = ticket.checked_in_at ?: booking.checkedInAt,
-                        checkedOutAt = ticket.checked_out_at ?: booking.checkedOutAt,
-                        ticketStatus = ticket.status,
-                    )
-                }
+                val merged = applyTicketStatus(_state.value.bookings, tickets)
                 val newlyUsed = CheckInNotifier.notifyNewCheckIns(getApplication(), merged, snapshot.userId)
                 val notice = newlyUsed.lastOrNull()
                 if (merged != _state.value.bookings || notice != null) {
@@ -4206,3 +4198,25 @@ private fun tanggalId(iso: String): String {
 }
 
 private fun rupiah(value: Int) = "Rp%,d".format(Locale("id", "ID"), value).replace(',', '.')
+
+/**
+ * Menyatukan status tiket ke booking yang benar.
+ * Ticket.id BUKAN Booking.id; pencocokan harus lewat ticket.booking.id.
+ */
+internal fun applyTicketStatus(
+    bookings: List<Booking>,
+    tickets: List<com.example.ukomp.data.model.TicketResponse>
+): List<Booking> {
+    val byBookingId = tickets.mapNotNull { ticket ->
+        ticket.booking?.id?.let { id -> id to ticket }
+    }.toMap()
+
+    return bookings.map { booking ->
+        val ticket = byBookingId[booking.serverId] ?: return@map booking
+        booking.copy(
+            checkedInAt = ticket.checked_in_at ?: booking.checkedInAt,
+            checkedOutAt = ticket.checked_out_at ?: booking.checkedOutAt,
+            ticketStatus = ticket.status
+        )
+    }
+}

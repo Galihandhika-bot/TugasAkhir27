@@ -23,9 +23,15 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
         ]);
 
         $email = Str::lower($validated['email']);
+
+        // Cabang asal dipakai agar admin cabang bisa melihat akun baru sebelum
+        // pelanggan melakukan booking pertama. Tanpa pilihan cabang, akun bersifat
+        // bersama (branch_id NULL) dan terlihat oleh semua admin cabang.
+        $branchId = $validated['branch_id'] ?? null;
 
         $user = User::create([
             'name' => $validated['name'],
@@ -33,6 +39,7 @@ class AuthController extends Controller
             'password' => $validated['password'],
             'role' => 'user',
             'status' => 'pending',
+            'branch_id' => $branchId,
         ]);
 
         try {
