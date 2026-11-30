@@ -11,7 +11,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password', 'role', 'status', 'google_sub', 'email_verified_at'])]
+#[Fillable(['name', 'email', 'password', 'role', 'status', 'google_sub', 'email_verified_at', 'branch_id'])]
 #[Hidden(['password', 'remember_token', 'google_sub'])]
 class User extends Authenticatable
 {
@@ -23,9 +23,29 @@ class User extends Authenticatable
         return $this->hasMany(Booking::class);
     }
 
-    public function isAdmin(): bool
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super_admin' && $this->status === 'active';
+    }
+
+    public function isBranchAdmin(): bool
     {
         return $this->role === 'admin' && $this->status === 'active';
+    }
+
+    public function isAdmin(): bool
+    {
+        return in_array($this->role, ['admin', 'super_admin'], true) && $this->status === 'active';
+    }
+
+    public function branchId(): ?int
+    {
+        return $this->branch_id === null ? null : (int) $this->branch_id;
     }
 
     /**

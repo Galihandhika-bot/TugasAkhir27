@@ -11,7 +11,7 @@ class FnbItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['fnb_category_id', 'name', 'subcategory', 'price', 'quantity', 'is_available'];
+    protected $fillable = ['branch_id', 'fnb_category_id', 'name', 'subcategory', 'price', 'quantity', 'is_available'];
     protected $appends = ['category_id'];
 
     public function getCategoryIdAttribute(): ?int
@@ -22,6 +22,11 @@ class FnbItem extends Model
     protected function casts(): array
     {
         return ['price' => 'integer', 'quantity' => 'integer', 'is_available' => 'boolean'];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function category(): BelongsTo

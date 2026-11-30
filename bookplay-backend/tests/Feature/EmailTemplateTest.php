@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\BookingReceiptMail;
 use App\Mail\OtpCodeMail;
 use App\Models\Booking;
+use App\Models\Branch;
 use App\Models\FnbItem;
 use App\Models\Room;
 use App\Models\Transaction;
@@ -57,8 +58,15 @@ class EmailTemplateTest extends TestCase
     public function test_invoice_email_shows_schedule_items_and_total(): void
     {
         $user = User::factory()->create(['role' => 'user', 'status' => 'active', 'name' => 'Galih']);
+        $branch = Branch::query()->where('code', Branch::GEDANGAN)->firstOrFail();
+        $branch->update([
+            'address' => 'Jl. Raya Gedangan No. 12',
+            'phone' => '0812-3456-7890',
+        ]);
+
         $room = Room::factory()->create(['quantity' => 1, 'name' => 'VVIP 01', 'price_per_hour' => 35000]);
         $booking = Booking::factory()->for($user)->for($room)->create([
+            'branch_id' => $branch->id,
             'status' => 'confirmed',
             'booking_code' => 'BK-EMAIL01',
             'booking_date' => '2026-11-30',
@@ -94,10 +102,22 @@ class EmailTemplateTest extends TestCase
         $this->assertStringContainsString('Nasi Goreng × 2', $html);
         $this->assertStringContainsString('19:00 – 21:00', $html);
         $this->assertStringContainsString('BK-EMAIL01', $html);
+        $this->assertStringContainsString('PlayBook Gedangan', $html);
+        $this->assertStringContainsString('Jl. Raya Gedangan No. 12', $html);
+        $this->assertStringContainsString('0812-3456-7890', $html);
 
         $text = view('emails.booking-receipt-text', ['booking' => $booking])->render();
         $this->assertStringContainsString('Nasi Goreng x 2', $text);
         $this->assertStringContainsString('Total dibayar: Rp 100.000', $text);
+        $this->assertStringContainsString('Cabang     : PlayBook Gedangan', $text);
+        $this->assertStringContainsString('Jl. Raya Gedangan No. 12', $text);
+
+        $pdf = view('pdf.booking-receipt', [
+            'booking' => $booking->load('branch'),
+            'transaction' => $booking->transaction,
+        ])->render();
+        $this->assertStringContainsString('PlayBook Gedangan', $pdf);
+        $this->assertStringContainsString('Jl. Raya Gedangan No. 12', $pdf);
 
         $mail = new BookingReceiptMail($booking);
         $mail->build();

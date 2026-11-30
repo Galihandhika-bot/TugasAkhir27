@@ -7,6 +7,7 @@ use App\Events\BookingCreated;
 use App\Events\BookingUpdated;
 use App\Http\Requests\Api\RescheduleBookingRequest;
 use App\Models\Booking;
+use App\Models\Branch;
 use App\Models\BookingReschedule;
 use App\Models\Bundle;
 use App\Models\FnbCategory;
@@ -26,9 +27,12 @@ use Carbon\Carbon;
 
 class PlayBookController extends Controller
 {
-    public function rooms(): JsonResponse
+    public function rooms(Request $request): JsonResponse
     {
+        $branch = $this->resolveBranch($request);
+
         $rooms = Room::query()
+            ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
             ->with(['category', 'photos'])
             ->where('status', 'Available')
             ->where('is_closed', false)
@@ -58,8 +62,11 @@ class PlayBookController extends Controller
             'duration_hours' => ['required', 'integer', 'min:1', 'max:24'],
         ]);
 
+        $branch = $this->resolveBranch($request);
+
         $date = Carbon::createFromFormat('Y-m-d', $validated['booking_date']);
         $operatingHour = OperatingHour::query()
+            ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
             ->where('day_of_week', $date->dayOfWeek)
             ->first();
 
@@ -96,6 +103,7 @@ class PlayBookController extends Controller
 
         $runningCounts = Ticket::query()
             ->join('bookings', 'bookings.id', '=', 'tickets.booking_id')
+            ->where('bookings.branch_id', $branch->id)
             ->whereNotNull('tickets.checked_in_at')
             ->whereNull('tickets.checked_out_at')
             ->whereNotIn('bookings.status', ['cancelled', 'completed'])
@@ -104,6 +112,7 @@ class PlayBookController extends Controller
             ->pluck('total', 'room_id');
 
         $rooms = Room::query()
+            ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
             ->with(['category', 'photos'])
             ->where('status', 'Available')
             ->where('is_closed', false)
@@ -164,24 +173,36 @@ class PlayBookController extends Controller
         ]))]]);
     }
 
-    public function categories(): JsonResponse
+    public function categories(Request $request): JsonResponse
     {
+        $branch = $this->resolveBranch($request);
+
         return response()->json(['data' => FnbCategory::query()->where('is_active', true)->with([
-            'items' => fn ($query) => $query->where('is_available', true)->where('quantity', '>', 0),
+            'items' => fn ($query) => $query->where(fn ($inner) => $inner->where('branch_id', $branch->id)->orWhereNull('branch_id'))
+                ->where('is_available', true)
+                ->where('quantity', '>', 0),
         ])->get()]);
     }
 
-    public function bundles(): JsonResponse
+    public function bundles(Request $request): JsonResponse
     {
+        $branch = $this->resolveBranch($request);
+
         return response()->json(['data' => Bundle::query()
+            ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
             ->with(['category', 'fnbItems'])
             ->where('is_active', true)
             ->get()]);
     }
 
-    public function operatingHours(): JsonResponse
+    public function operatingHours(Request $request): JsonResponse
     {
-        return response()->json(['data' => OperatingHour::query()->orderBy('day_of_week')->get()]);
+        $branch = $this->resolveBranch($request);
+
+        return response()->json(['data' => OperatingHour::query()
+            ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
+            ->orderBy('day_of_week')
+            ->get()]);
     }
 
     public function profile(Request $request): JsonResponse
@@ -198,7 +219,7 @@ class PlayBookController extends Controller
     public function bookings(Request $request): JsonResponse
     {
         $bookings = $request->user()->bookings()
-            ->with(['room.photos', 'bundle', 'items', 'transaction', 'ticket'])
+            ->with(['room.photos', 'bundle', 'items', 'transaction', 'ticket', 'branch'])
             ->latest()
             ->paginate(20);
 
@@ -212,6 +233,8 @@ class PlayBookController extends Controller
                 ]);
             }
 
+            $data['branch'] = $booking->branch?->only(['id', 'code', 'name', 'city', 'address', 'phone']);
+
             return $data;
         });
 
@@ -222,7 +245,7 @@ class PlayBookController extends Controller
     {
         $transactions = Transaction::query()
             ->whereHas('booking', fn ($query) => $query->where('user_id', $request->user()->id))
-            ->with(['booking.room', 'booking.ticket'])
+            ->with(['booking.room', 'booking.ticket', 'booking.branch'])
             ->latest()
             ->paginate(20);
 
@@ -233,7 +256,7 @@ class PlayBookController extends Controller
     {
         $tickets = Ticket::query()
             ->whereHas('booking', fn ($query) => $query->where('user_id', $request->user()->id))
-            ->with(['booking.room', 'booking.transaction'])
+            ->with(['booking.room', 'booking.transaction', 'booking.branch'])
             ->latest()
             ->paginate(20);
 
@@ -244,14 +267,14 @@ class PlayBookController extends Controller
     {
         abort_unless($ticket->booking()->where('user_id', $request->user()->id)->exists(), 404);
 
-        return response()->json(['data' => $ticket->load(['booking.room', 'booking.bundle', 'booking.items', 'booking.transaction'])]);
+        return response()->json(['data' => $ticket->load(['booking.room', 'booking.bundle', 'booking.items', 'booking.transaction', 'booking.branch'])]);
     }
 
     public function bookingTransaction(Request $request, Booking $booking): JsonResponse
     {
         abort_unless($booking->user_id === $request->user()->id, 404);
 
-        $transaction = $booking->transaction()->with(['booking.room', 'booking.ticket'])->firstOrFail();
+        $transaction = $booking->transaction()->with(['booking.room', 'booking.ticket', 'booking.branch'])->firstOrFail();
 
         return response()->json(['data' => $transaction]);
     }
@@ -260,7 +283,7 @@ class PlayBookController extends Controller
     {
         abort_unless($booking->user_id === $request->user()->id, 404);
 
-        $ticket = $booking->ticket()->with(['booking.room', 'booking.bundle', 'booking.items', 'booking.transaction'])->firstOrFail();
+        $ticket = $booking->ticket()->with(['booking.room', 'booking.bundle', 'booking.items', 'booking.transaction', 'booking.branch'])->firstOrFail();
 
         return response()->json(['data' => $ticket]);
     }
@@ -275,6 +298,7 @@ class PlayBookController extends Controller
             'end_time' => ['nullable', 'date_format:H:i'],
             'duration_hours' => ['nullable', 'integer', 'min:1', 'max:24'],
             'payment_method' => ['required', 'string', 'max:50'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'bundle_id' => ['nullable', 'integer', 'exists:bundles,id'],
             'items' => ['array'],
             'items.*.fnb_item_id' => ['required', 'integer', 'exists:fnb_items,id'],
@@ -282,6 +306,7 @@ class PlayBookController extends Controller
         ]);
 
         $packageMode = empty($validated['room_id']) && !empty($validated['bundle_id']);
+        $branch = $this->resolveBranch($request);
 
         if (! $packageMode && (empty($validated['room_id']) || empty($validated['start_time']) || empty($validated['end_time']) || empty($validated['duration_hours']))) {
             throw ValidationException::withMessages([
@@ -290,8 +315,15 @@ class PlayBookController extends Controller
         }
 
         if ($packageMode) {
-            $package = Bundle::query()->where('is_active', true)->findOrFail($validated['bundle_id']);
+            $package = Bundle::query()->findOrFail($validated['bundle_id']);
+            if (! $package->is_active) {
+                throw ValidationException::withMessages(['bundle_id' => 'Paket ini sedang tidak tersedia.']);
+            }
+            if ($package->branch_id !== null && (int) $package->branch_id !== $branch->id) {
+                throw ValidationException::withMessages(['bundle_id' => 'Paket bukan milik cabang yang dipilih.']);
+            }
             $operating = OperatingHour::query()
+                ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
                 ->where('day_of_week', Carbon::createFromFormat('Y-m-d', $validated['booking_date'])->dayOfWeek)
                 ->first();
 
@@ -319,6 +351,7 @@ class PlayBookController extends Controller
             $validated['end_time'] = $packageEnd->format('H:i');
 
             $candidateRooms = Room::query()
+                ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
                 ->where('type', $package->room_type)
                 ->where('status', 'Available')
                 ->where('is_closed', false)
@@ -387,12 +420,16 @@ class PlayBookController extends Controller
             return $replayed;
         }
 
-        $booking = DB::transaction(function () use ($validated, $request, $packageMode): Booking {
+        $booking = DB::transaction(function () use ($validated, $request, $packageMode, $branch): Booking {
             $room = Room::query()->lockForUpdate()->findOrFail($validated['room_id']);
+            if ($room->branch_id !== null && (int) $room->branch_id !== $branch->id) {
+                throw ValidationException::withMessages(['room_id' => 'Ruangan bukan milik cabang yang dipilih.']);
+            }
             if ($room->is_closed || $room->status !== 'Available') {
                 throw ValidationException::withMessages(['room_id' => 'Ruangan tidak tersedia.']);
             }
             $operatingHour = OperatingHour::query()
+                ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
                 ->where('day_of_week', Carbon::createFromFormat('Y-m-d', $validated['booking_date'])->dayOfWeek)
                 ->first();
             if ($operatingHour === null || !$operatingHour->is_open) {
@@ -426,14 +463,30 @@ class PlayBookController extends Controller
             }
 
             $bundle = !empty($validated['bundle_id']) ? Bundle::findOrFail($validated['bundle_id']) : null;
+            if ($bundle && $bundle->branch_id !== null && (int) $bundle->branch_id !== $branch->id) {
+                throw ValidationException::withMessages(['bundle_id' => 'Paket bukan milik cabang yang dipilih.']);
+            }
             if ($bundle && (!$bundle->is_active || $bundle->room_type !== $room->type)) {
                 throw ValidationException::withMessages(['bundle_id' => 'Paket yang dipilih tidak tersedia untuk ruangan ini.']);
             }
-            $items = collect($validated['items'] ?? [])->map(function (array $item) {
+            $items = collect($validated['items'] ?? [])->map(function (array $item) use ($branch) {
                 $fnbItem = \App\Models\FnbItem::query()
-                    ->where('is_available', true)
+                    ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
                     ->lockForUpdate()
-                    ->findOrFail($item['fnb_item_id']);
+                    ->find($item['fnb_item_id']);
+
+                if ($fnbItem === null) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Item F&B bukan milik cabang yang dipilih.',
+                    ]);
+                }
+
+                if (! $fnbItem->is_available) {
+                    throw ValidationException::withMessages([
+                        "items.{$fnbItem->id}" => "Item {$fnbItem->name} sedang tidak tersedia.",
+                    ]);
+                }
+
                 if ($fnbItem->quantity < $item['quantity']) {
                     throw ValidationException::withMessages([
                         "items.{$fnbItem->id}" => "Stock for {$fnbItem->name} is not enough ({$fnbItem->quantity} left).",
@@ -448,6 +501,7 @@ class PlayBookController extends Controller
             $bundlePrice = $bundle?->price ?? 0;
             $booking = $request->user()->bookings()->create([
                 'booking_code' => 'BK-'.strtoupper(Str::random(10)),
+                'branch_id' => $branch->id,
                 'room_id' => $room->id,
                 'bundle_id' => $bundle?->id,
                 'booking_date' => $validated['booking_date'],
@@ -481,7 +535,7 @@ class PlayBookController extends Controller
             return $booking;
         });
 
-        $booking->load(['room', 'bundle', 'items', 'transaction', 'ticket']);
+        $booking->load(['room', 'bundle', 'items', 'transaction', 'ticket', 'branch']);
         // Broadcasting is best-effort: a broken realtime server must never fail the booking.
         try {
             broadcast(new BookingCreated($booking))->toOthers();
@@ -637,7 +691,7 @@ class PlayBookController extends Controller
      */
     private function bookingPayload(Booking $booking): array
     {
-        $booking->loadMissing(['user', 'room.photos', 'bundle', 'items', 'transaction', 'ticket']);
+        $booking->loadMissing(['user', 'room.photos', 'bundle', 'items', 'transaction', 'ticket', 'branch']);
 
         $data = $booking->toArray();
 
@@ -648,7 +702,62 @@ class PlayBookController extends Controller
             ]);
         }
 
+        $data['branch'] = $booking->branch?->only(['id', 'code', 'name', 'city', 'address', 'phone']);
+
         return ['data' => $data];
+    }
+
+    public function branches(): JsonResponse
+    {
+        return response()->json(['data' => Branch::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'address', 'city', 'phone', 'is_active', 'timezone'])]);
+    }
+
+    public function branchDetail(Branch $branch): JsonResponse
+    {
+        abort_unless($branch->is_active, 404);
+
+        return response()->json(['data' => array_merge($branch->only([
+            'id', 'code', 'name', 'address', 'city', 'phone', 'is_active', 'timezone',
+        ]), [
+            'operating_hours' => OperatingHour::query()
+                ->where('branch_id', $branch->id)
+                ->orderBy('day_of_week')
+                ->get(['day_of_week', 'open_time', 'close_time', 'is_open']),
+        ])]);
+    }
+
+    /**
+     * Cabang yang dipakai request: parameter `branch_id`, atau cabang aktif pertama
+     * (perilaku lama sebelum aplikasi mengirim branch_id).
+     */
+    private function resolveBranch(Request $request): Branch
+    {
+        $requested = $request->query('branch_id', $request->input('branch_id'));
+
+        if ($requested !== null && $requested !== '') {
+            $branch = Branch::query()->where('is_active', true)->find((int) $requested);
+
+            if ($branch === null) {
+                throw ValidationException::withMessages([
+                    'branch_id' => 'Cabang tidak ditemukan atau sedang tidak aktif.',
+                ]);
+            }
+
+            return $branch;
+        }
+
+        $branch = Branch::query()->where('is_active', true)->orderBy('id')->first();
+
+        if ($branch === null) {
+            throw ValidationException::withMessages([
+                'branch_id' => 'Belum ada cabang aktif.',
+            ]);
+        }
+
+        return $branch;
     }
 
     private function replayIdempotent(Request $request, string $endpoint, ?string $key): ?JsonResponse

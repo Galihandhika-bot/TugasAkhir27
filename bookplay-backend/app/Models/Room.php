@@ -10,11 +10,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 class Room extends Model
 {
     use HasFactory;
-    protected $fillable = ['name', 'type', 'room_category_id', 'price_per_hour', 'quantity', 'status', 'is_closed'];
+    protected $fillable = ['branch_id', 'name', 'type', 'room_category_id', 'price_per_hour', 'quantity', 'status', 'is_closed'];
 
     protected function casts(): array
     {
         return ['price_per_hour' => 'integer', 'quantity' => 'integer', 'is_closed' => 'boolean'];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function category(): BelongsTo

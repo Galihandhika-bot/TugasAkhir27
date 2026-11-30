@@ -28,6 +28,11 @@
                 </a>
             @endif
             <h2 class="truncate text-xl font-semibold text-text-primary sm:text-2xl">{{ $title }}</h2>
+            @if (auth()->check() && auth()->user()->isAdmin())
+                <x-badge :variant="($allBranches ?? false) ? 'brand' : 'neutral'">
+                    {{ ($allBranches ?? false) ? 'Semua cabang' : ($currentBranch?->name ?? 'Cabang belum diatur') }}
+                </x-badge>
+            @endif
         </div>
 
         @if ($subtitle)

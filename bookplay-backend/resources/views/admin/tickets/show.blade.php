@@ -75,6 +75,7 @@
                     @foreach ([
                         ['Pelanggan', $booking->user?->name ?? '—'],
                         ['Email', $booking->user?->email ?? '—'],
+                        ['Cabang', $booking->branch?->name ?? '—'],
                         ['Paket', $booking->bundle?->name ?? '—'],
                         ['Room', $booking->room?->name ?? '—'],
                         ['Pembayaran', ucfirst($booking->transaction?->payment_status ?? 'pending')],

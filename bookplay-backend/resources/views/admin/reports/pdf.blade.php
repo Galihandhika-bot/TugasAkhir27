@@ -47,7 +47,7 @@
 </head>
 <body>
     <div class="header">
-        <div class="brand">PlayBook</div>
+        <div class="brand">PlayBook · {{ $branchName ?? 'Semua cabang' }}</div>
         <h1>Laporan pendapatan</h1>
         <p class="muted">
             Periode {{ $startDate->copy()->locale('id')->translatedFormat('d F Y') }}
@@ -76,6 +76,43 @@
         </tr>
     </table>
 
+    @if (($branchRows ?? collect())->isNotEmpty())
+        <table class="data" style="margin-bottom:16px;">
+            <thead>
+                <tr>
+                    <th>Rekap per cabang</th>
+                    <th class="right">Booking</th>
+                    <th class="right">Lunas</th>
+                    <th class="right">Pendapatan room</th>
+                    <th class="right">F&amp;B</th>
+                    <th class="right">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($branchRows as $row)
+                    <tr>
+                        <td>{{ $row['name'] }}</td>
+                        <td class="right">{{ $row['bookings'] }}</td>
+                        <td class="right">{{ $row['paid'] }}</td>
+                        <td class="right nowrap">Rp{{ number_format($row['revenue'], 0, ',', '.') }}</td>
+                        <td class="right nowrap">Rp{{ number_format($row['fnb'], 0, ',', '.') }}</td>
+                        <td class="right nowrap">Rp{{ number_format($row['revenue'] + $row['fnb'], 0, ',', '.') }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td><strong>Total keseluruhan</strong></td>
+                    <td class="right"><strong>{{ $branchRows->sum('bookings') }}</strong></td>
+                    <td class="right"><strong>{{ $branchRows->sum('paid') }}</strong></td>
+                    <td class="right nowrap"><strong>Rp{{ number_format($branchRows->sum('revenue'), 0, ',', '.') }}</strong></td>
+                    <td class="right nowrap"><strong>Rp{{ number_format($branchRows->sum('fnb'), 0, ',', '.') }}</strong></td>
+                    <td class="right nowrap"><strong>Rp{{ number_format($branchRows->sum('revenue') + $branchRows->sum('fnb'), 0, ',', '.') }}</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+    @endif
+
     @if ($bookings->isEmpty())
         <div class="empty">Tidak ada transaksi pada periode ini.</div>
     @else
@@ -83,6 +120,7 @@
             <thead>
                 <tr>
                     <th>Tanggal</th>
+                    <th>Cabang</th>
                     <th>Kode booking</th>
                     <th>Pelanggan</th>
                     <th>Room</th>
@@ -95,6 +133,7 @@
                     @php $paid = $booking->transaction?->payment_status === 'paid'; @endphp
                     <tr>
                         <td class="nowrap">{{ $booking->booking_date?->format('d M Y') ?? '—' }}</td>
+                        <td class="nowrap">{{ $booking->branch?->name ?? '—' }}</td>
                         <td class="nowrap">{{ $booking->booking_code }}</td>
                         <td>{{ $booking->user?->name ?? '—' }}</td>
                         <td>{{ $booking->room?->name ?? '—' }}</td>
@@ -105,7 +144,7 @@
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="4" class="right">Total pendapatan</td>
+                    <td colspan="5" class="right">Total pendapatan</td>
                     <td class="right nowrap">Rp{{ number_format($revenueTotal, 0, ',', '.') }}</td>
                     <td></td>
                 </tr>

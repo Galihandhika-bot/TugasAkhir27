@@ -12,7 +12,9 @@ use App\Models\Room;
 use App\Models\Ticket;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Models\Branch;
 use App\Policies\BookingPolicy;
+use App\Policies\BranchPolicy;
 use App\Policies\BundlePolicy;
 use App\Policies\FnbCategoryPolicy;
 use App\Policies\FnbItemPolicy;
@@ -35,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(\App\Support\BranchContext::class);
     }
 
     /**
@@ -53,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Report::class, ReportPolicy::class);
         Gate::policy(Transaction::class, TransactionPolicy::class);
         Gate::policy(Ticket::class, TicketPolicy::class);
+        Gate::policy(Branch::class, BranchPolicy::class);
 
         RateLimiter::for('otp-send', function (Request $request) {
             $email = mb_strtolower((string) $request->input('email'));

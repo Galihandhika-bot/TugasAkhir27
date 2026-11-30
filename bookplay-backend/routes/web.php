@@ -21,6 +21,8 @@ use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\Admin\TransactionController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\OperatingHourController;
+use App\Http\Controllers\Admin\BranchController;
+use App\Http\Controllers\Admin\StaffController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -51,7 +53,19 @@ Route::get('/payment/finish', function (Request $request) {
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest')->group(function () {
         Route::get('/login', [AdminAuthController::class, 'create'])->name('login');
-        Route::post('/login', [AdminAuthController::class, 'store'])->name('login.store');
+        Route::post('/login', [AdminAuthController::class, 'store'])
+            ->middleware('throttle:otp-send')
+            ->name('login.store');
+
+        // Verifikasi dua langkah: akun admin baru login setelah kode email benar.
+        Route::get('/otp', [AdminAuthController::class, 'showOtp'])->name('otp.show');
+        Route::post('/otp', [AdminAuthController::class, 'verifyOtp'])
+            ->middleware('throttle:otp-verify')
+            ->name('otp.verify');
+        Route::post('/otp/resend', [AdminAuthController::class, 'resendOtp'])
+            ->middleware('throttle:otp-send')
+            ->name('otp.resend');
+        Route::post('/otp/cancel', [AdminAuthController::class, 'cancelOtp'])->name('otp.cancel');
 
         Route::get('/forgot-password', [AdminPasswordResetLinkController::class, 'create'])->name('password.request');
         Route::post('/forgot-password', [AdminPasswordResetLinkController::class, 'store'])
@@ -63,8 +77,17 @@ Route::prefix('admin')->name('admin.')->group(function () {
             ->name('password.store');
     });
 
-    Route::middleware(['auth', 'admin'])->group(function () {
+    Route::middleware(['auth', 'admin', 'branch.scope'])->group(function () {
         Route::post('/logout', [AdminAuthController::class, 'destroy'])->name('logout');
+        Route::post('/branch/switch', [BranchController::class, 'switch'])->name('branch.switch');
+        Route::get('/branches', [BranchController::class, 'index'])->name('branches.index');
+        Route::get('/branches/create', [BranchController::class, 'create'])->name('branches.create');
+        Route::post('/branches', [BranchController::class, 'store'])->name('branches.store');
+        Route::get('/branches/{branch}/edit', [BranchController::class, 'edit'])->name('branches.edit');
+        Route::put('/branches/{branch}', [BranchController::class, 'update'])->name('branches.update');
+        Route::delete('/branches/{branch}', [BranchController::class, 'destroy'])->name('branches.destroy');
+        Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+        Route::patch('/staff/{user}', [StaffController::class, 'update'])->name('staff.update');
         Route::get('/', DashboardController::class)->name('dashboard');
         Route::get('/dashboard', DashboardController::class)->name('dashboard.view');
         Route::resource('rooms', RoomController::class)->except(['show']);

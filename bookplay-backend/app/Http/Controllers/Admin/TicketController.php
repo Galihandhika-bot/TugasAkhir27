@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Events\TicketCheckedOut;
 use App\Models\Ticket;
+use App\Support\BranchContext;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -16,12 +17,16 @@ use Illuminate\View\View;
 
 class TicketController extends Controller
 {
+    public function __construct(private readonly BranchContext $branch)
+    {
+    }
+
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Ticket::class);
 
-        $tickets = Ticket::query()
-            ->with(['booking.user', 'booking.room', 'booking.transaction', 'booking.bundle'])
+        $tickets = $this->branch->scopeRelation(Ticket::query(), 'booking')
+            ->with(['booking.user', 'booking.room', 'booking.transaction', 'booking.bundle', 'booking.branch'])
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = (string) $request->string('search');
                 $query->where(function ($q) use ($search): void {

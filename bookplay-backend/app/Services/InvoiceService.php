@@ -13,7 +13,7 @@ class InvoiceService
 {
     public function sendReceipt(Booking $booking, bool $force = false): void
     {
-        $booking->loadMissing(['user', 'room', 'bundle', 'items', 'transaction']);
+        $booking->loadMissing(['user', 'room', 'bundle', 'items', 'transaction', 'branch']);
         $transaction = $booking->transaction;
 
         if ($transaction === null || $transaction->payment_status !== 'paid') {

@@ -26,7 +26,7 @@ class AdminPagesSmokeTest extends TestCase
 
     public function test_every_admin_page_renders_with_seeded_data(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $customer = User::factory()->create(['name' => 'Smoke Customer']);
         $category = RoomCategory::factory()->create(['name' => 'Smoke Type']);
         $room = Room::factory()->for($category, 'category')->create(['name' => 'Smoke Room']);

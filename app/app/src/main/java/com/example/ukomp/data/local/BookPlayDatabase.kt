@@ -16,13 +16,13 @@ import kotlinx.coroutines.flow.Flow
 @Entity(tableName = "profiles")
 data class ProfileEntity(@PrimaryKey val userId: Int, val email: String, val name: String, val cachedAt: Long = System.currentTimeMillis())
 @Entity(tableName = "operating_hours")
-data class OperatingHourEntity(@PrimaryKey val dayOfWeek: Int, val openTime: String?, val closeTime: String?, val isOpen: Boolean, val cachedAt: Long = System.currentTimeMillis())
+data class OperatingHourEntity(@PrimaryKey val dayOfWeek: Int, val openTime: String?, val closeTime: String?, val isOpen: Boolean, val cachedAt: Long = System.currentTimeMillis(), val branchId: Int = 0)
 @Entity(tableName = "rooms")
-data class RoomEntity(@PrimaryKey val id: Int, val name: String, val type: String, val pricePerHour: Int, val status: String, val isClosed: Boolean, val cachedAt: Long = System.currentTimeMillis())
+data class RoomEntity(@PrimaryKey val id: Int, val name: String, val type: String, val pricePerHour: Int, val status: String, val isClosed: Boolean, val cachedAt: Long = System.currentTimeMillis(), val branchId: Int = 0)
 @Entity(tableName = "fnb_items")
-data class FnbEntity(@PrimaryKey val id: Int, val categoryId: Int, val categoryName: String, val name: String, val price: Int, val isAvailable: Boolean, val cachedAt: Long = System.currentTimeMillis())
+data class FnbEntity(@PrimaryKey val id: Int, val categoryId: Int, val categoryName: String, val name: String, val price: Int, val isAvailable: Boolean, val cachedAt: Long = System.currentTimeMillis(), val branchId: Int = 0)
 @Entity(tableName = "bundles")
-data class BundleEntity(@PrimaryKey val id: Int, val name: String, val description: String, val price: Int, val roomType: String, val durationHours: Int, val isActive: Boolean, val cachedAt: Long = System.currentTimeMillis())
+data class BundleEntity(@PrimaryKey val id: Int, val name: String, val description: String, val price: Int, val roomType: String, val durationHours: Int, val isActive: Boolean, val cachedAt: Long = System.currentTimeMillis(), val branchId: Int = 0)
 @Entity(tableName = "pending_sync")
 data class PendingSyncEntity(@PrimaryKey val operationId: String, val userId: Int, val kind: String, val bookingId: Int, val payloadJson: String, val createdAt: Long = System.currentTimeMillis(), val lastError: String? = null)
 
@@ -30,7 +30,7 @@ data class PendingSyncEntity(@PrimaryKey val operationId: String, val userId: In
 data class BookingDraftEntity(@PrimaryKey val requestId: String, val userId: Int, val payloadJson: String, val createdAt: Long = System.currentTimeMillis())
 
 @Entity(tableName = "bookings", primaryKeys = ["userId", "id"])
-data class BookingEntity(val userId: Int, val id: Int, val bookingCode: String, val roomId: Int?, val roomName: String, val bookingDate: String, val startTime: String, val endTime: String, val durationHours: Int, val roomPricePerHour: Int, val totalAmount: Int, val bookingStatus: String, val paymentStatus: String, val paymentMethod: String, val ticketStatus: String, val fnbSubtotal: Int, val bundlePrice: Int, val bundleName: String, val cachedAt: Long = System.currentTimeMillis(), val updatedAt: String? = null, val itemsJson: String = "")
+data class BookingEntity(val userId: Int, val id: Int, val bookingCode: String, val roomId: Int?, val roomName: String, val bookingDate: String, val startTime: String, val endTime: String, val durationHours: Int, val roomPricePerHour: Int, val totalAmount: Int, val bookingStatus: String, val paymentStatus: String, val paymentMethod: String, val ticketStatus: String, val fnbSubtotal: Int, val bundlePrice: Int, val bundleName: String, val cachedAt: Long = System.currentTimeMillis(), val updatedAt: String? = null, val itemsJson: String = "", val branchName: String = "", val branchId: Int = 0)
 @Entity(tableName = "transactions", primaryKeys = ["userId", "id"])
 data class TransactionEntity(
     val userId: Int,
@@ -105,7 +105,7 @@ interface BookPlayDao {
     @Query("DELETE FROM tickets WHERE userId = :userId AND id NOT IN (:ids)") suspend fun deleteTicketsNotIn(userId: Int, ids: List<Int>)
 }
 
-@Database(entities = [ProfileEntity::class, OperatingHourEntity::class, RoomEntity::class, FnbEntity::class, BundleEntity::class, BookingEntity::class, TransactionEntity::class, TicketEntity::class, PendingSyncEntity::class, BookingDraftEntity::class], version = 8, exportSchema = true)
+@Database(entities = [ProfileEntity::class, OperatingHourEntity::class, RoomEntity::class, FnbEntity::class, BundleEntity::class, BookingEntity::class, TransactionEntity::class, TicketEntity::class, PendingSyncEntity::class, BookingDraftEntity::class], version = 9, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class BookPlayDatabase : RoomDatabase() {
     abstract fun bookPlayDao(): BookPlayDao
@@ -141,6 +141,17 @@ abstract class BookPlayDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN midtransRedirectUrl TEXT")
             }
         }
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE operating_hours ADD COLUMN branchId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE rooms ADD COLUMN branchId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE fnb_items ADD COLUMN branchId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE bundles ADD COLUMN branchId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE bookings ADD COLUMN branchName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bookings ADD COLUMN branchId INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE bookings ADD COLUMN itemsJson TEXT NOT NULL DEFAULT ''")
@@ -149,7 +160,7 @@ abstract class BookPlayDatabase : RoomDatabase() {
         @Volatile private var instance: BookPlayDatabase? = null
         fun get(context: android.content.Context): BookPlayDatabase = instance ?: synchronized(this) {
             instance ?: androidx.room.Room.databaseBuilder(context.applicationContext, BookPlayDatabase::class.java, "bookplay-local.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build().also { instance = it }
         }
     }

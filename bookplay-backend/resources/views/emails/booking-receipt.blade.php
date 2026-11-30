@@ -1,7 +1,7 @@
 @extends('emails.layouts.base', [
     'mailTitle' => 'Invoice ' . $booking->booking_code,
     'eyebrow' => 'Invoice pembayaran',
-    'preheader' => 'Pembayaran ' . $booking->booking_code . ' sudah diterima. Invoice PDF terlampir.',
+    'preheader' => 'Pembayaran ' . $booking->booking_code . ' di ' . ($booking->branch?->name ?? 'PlayBook') . ' sudah diterima. Invoice PDF terlampir.',
     'footerNote' => 'Invoice ini dikirim otomatis setelah pembayaran diterima. Simpan email ini sebagai bukti pembayaran yang sah.',
     'helpNote' => 'Ada yang perlu dikoreksi? Balas email ini dengan menyebutkan kode booking ' . $booking->booking_code . '.',
 ])
@@ -45,12 +45,15 @@
         Jadwal bermain
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#102A43;">
-        @foreach ([
+        @foreach (array_values(array_filter([
+            ['Cabang', $booking->branch?->name ?? '-'],
+            ['Alamat', $booking->branch?->address],
+            ['Telepon', $booking->branch?->phone],
             ['Ruangan', $booking->room?->name ?? '-'],
             ['Tanggal', $date],
             ['Jam', $start . ' – ' . $end . ' (' . $booking->duration_hours . ' jam)'],
             ['Kode booking', $booking->booking_code],
-        ] as [$label, $value])
+        ], fn ($row) => filled($row[1]))) as [$label, $value])
             <tr>
                 <td style="padding:7px 0;border-bottom:1px solid #EEF1F6;color:#7B8794;width:38%;">{{ $label }}</td>
                 <td style="padding:7px 0;border-bottom:1px solid #EEF1F6;font-weight:600;">{{ $value }}</td>

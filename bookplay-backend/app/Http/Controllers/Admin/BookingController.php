@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Http\Requests\Admin\UpdateBookingPaymentRequest;
 use App\Http\Requests\Admin\UpdateBookingStatusRequest;
 use App\Services\InvoiceService;
+use App\Support\BranchContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,10 +18,14 @@ use Illuminate\View\View;
 
 class BookingController extends Controller
 {
+    public function __construct(private readonly BranchContext $branch)
+    {
+    }
+
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Booking::class);
-        $bookings = Booking::with(['user', 'room', 'bundle', 'transaction'])
+        $bookings = $this->branch->scope(Booking::with(['user', 'room', 'bundle', 'transaction', 'branch']))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = (string) $request->string('search');
                 $query->where(function ($query) use ($search): void {

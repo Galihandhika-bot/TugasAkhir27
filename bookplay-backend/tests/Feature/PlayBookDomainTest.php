@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Bundle;
 use App\Models\Booking;
 use App\Models\BookingItem;
+use App\Models\Branch;
 use App\Models\FnbCategory;
 use App\Models\FnbItem;
 use App\Models\OperatingHour;
@@ -25,13 +26,13 @@ class PlayBookDomainTest extends TestCase
     public function test_domain_tables_have_required_columns_and_constraints(): void
     {
         $tables = [
-            'rooms' => ['name', 'type', 'room_category_id', 'price_per_hour', 'status', 'is_closed'],
+            'rooms' => ['branch_id', 'name', 'type', 'room_category_id', 'price_per_hour', 'status', 'is_closed'],
             'room_categories' => ['name', 'is_active'],
             'fnb_categories' => ['name', 'is_active'],
-            'fnb_items' => ['fnb_category_id', 'name', 'price', 'is_available'],
-            'bundles' => ['name', 'included_description', 'price', 'room_type', 'room_category_id', 'duration_hours', 'is_active'],
-            'operating_hours' => ['day_of_week', 'open_time', 'close_time', 'is_open'],
-            'bookings' => ['booking_code', 'user_id', 'room_id', 'bundle_id', 'booking_date', 'start_time', 'end_time', 'duration_hours', 'room_price_per_hour', 'fnb_subtotal', 'bundle_price', 'total_amount', 'status'],
+            'fnb_items' => ['branch_id', 'fnb_category_id', 'name', 'price', 'is_available'],
+            'bundles' => ['branch_id', 'name', 'included_description', 'price', 'room_type', 'room_category_id', 'duration_hours', 'is_active'],
+            'operating_hours' => ['branch_id', 'day_of_week', 'open_time', 'close_time', 'is_open'],
+            'bookings' => ['branch_id', 'booking_code', 'user_id', 'room_id', 'bundle_id', 'booking_date', 'start_time', 'end_time', 'duration_hours', 'room_price_per_hour', 'fnb_subtotal', 'bundle_price', 'total_amount', 'status'],
             'booking_items' => ['booking_id', 'fnb_item_id', 'item_name', 'unit_price', 'quantity', 'subtotal'],
             'transactions' => ['booking_id', 'payment_status', 'payment_method', 'amount', 'paid_at'],
             'tickets' => ['booking_id', 'status'],
@@ -72,11 +73,18 @@ class PlayBookDomainTest extends TestCase
         $this->assertSame(0, $hour->day_of_week);
     }
 
-    public function test_operating_day_and_booking_code_are_unique(): void
+    public function test_operating_day_is_unique_per_branch(): void
     {
-        OperatingHour::factory()->create(['day_of_week' => 1]);
-        $this->expectException(\Illuminate\Database\QueryException::class);
-        OperatingHour::factory()->create(['day_of_week' => 1]);
+        $gedangan = Branch::query()->create(['code' => 'PSB-T1', 'name' => 'Cabang Uji 1']);
+        $buduran = Branch::query()->create(['code' => 'PSB-T2', 'name' => 'Cabang Uji 2']);
+
+        OperatingHour::factory()->create(['branch_id' => $gedangan->id, 'day_of_week' => 1]);
+
+        // Hari yang sama di cabang lain tetap boleh.
+        OperatingHour::factory()->create(['branch_id' => $buduran->id, 'day_of_week' => 1]);
+
+        $this->expectException(QueryException::class);
+        OperatingHour::factory()->create(['branch_id' => $gedangan->id, 'day_of_week' => 1]);
     }
 
     public function test_foreign_keys_reject_orphaned_domain_rows(): void

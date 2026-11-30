@@ -22,9 +22,11 @@ class OtpCodeMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: $this->purpose === 'reset_password'
-                ? 'Kode atur ulang kata sandi PlayBook: ' . $this->code
-                : 'Kode verifikasi PlayBook: ' . $this->code,
+            subject: match ($this->purpose) {
+                'reset_password' => 'Kode atur ulang kata sandi PlayBook: ' . $this->code,
+                'admin_login' => 'Kode masuk admin PlayBook: ' . $this->code,
+                default => 'Kode verifikasi PlayBook: ' . $this->code,
+            },
         );
     }
 

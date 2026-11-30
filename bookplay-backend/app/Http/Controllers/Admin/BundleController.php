@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Bundle;
 use App\Models\FnbItem;
 use App\Models\RoomCategory;
+use App\Support\BranchContext;
 use App\Http\Requests\Admin\StoreBundleRequest;
 use App\Http\Requests\Admin\UpdateBundleRequest;
 use Illuminate\Support\Facades\Gate;
@@ -15,12 +16,16 @@ use Illuminate\View\View;
 
 class BundleController extends Controller
 {
+    public function __construct(private readonly BranchContext $branch)
+    {
+    }
+
     public function index(): View
     {
         Gate::authorize('viewAny', Bundle::class);
 
         return view('admin.bundles.index', [
-            'bundles' => Bundle::with(['category', 'fnbItems'])->withCount('bookings')->latest()->paginate(15),
+            'bundles' => $this->branch->scope(Bundle::with(['category', 'fnbItems']))->withCount('bookings')->latest()->paginate(15),
         ]);
     }
 
@@ -31,7 +36,7 @@ class BundleController extends Controller
         return view('admin.bundles.form', [
             'bundle' => new Bundle(),
             'categories' => RoomCategory::query()->orderBy('name')->get(),
-            'fnbItems' => FnbItem::with('category')->where('is_available', true)->orderBy('name')->get(),
+            'fnbItems' => $this->branch->scope(FnbItem::with('category'))->where('is_available', true)->orderBy('name')->get(),
         ]);
     }
 
@@ -39,7 +44,14 @@ class BundleController extends Controller
     {
         Gate::authorize('create', Bundle::class);
 
-        $bundle = Bundle::create($this->withCategory($request->validated()) + ['is_active' => $request->boolean('is_active')]);
+        if ($this->branch->id() === null) {
+            return back()->withErrors(['branch_id' => 'Pilih cabang tertentu di menu atas sebelum menambah bundling.'])->withInput();
+        }
+
+        $bundle = Bundle::create($this->withCategory($request->validated()) + [
+            'branch_id' => $this->branch->id(),
+            'is_active' => $request->boolean('is_active'),
+        ]);
         $this->syncFnbItems($bundle, $request->validated('fnb_items') ?? []);
 
         return redirect()->route('admin.bundles.index')->with('success', 'Bundling dibuat.');

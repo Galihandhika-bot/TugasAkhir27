@@ -49,7 +49,7 @@ class AdminWebIndexViewTest extends TestCase
 
     public function test_users_and_bookings_index_views_render_server_side(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         User::factory()->create(['name' => 'Web Member', 'email' => 'member@example.test']);
 
         $this->actingAs($admin)->get(route('admin.users.index'))

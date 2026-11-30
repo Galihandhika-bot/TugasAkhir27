@@ -107,6 +107,16 @@ data class BundleOption(
     val duration: Int,
     val includes: List<BundleInclude> = emptyList()
 )
+data class BranchOption(
+    val id: Int,
+    val code: String,
+    val name: String,
+    val city: String = "",
+    val address: String = "",
+    val phone: String = "",
+    val isActive: Boolean = true
+)
+
 data class Booking(
     val id: String, val room: String, val date: String, val time: String, val duration: Int,
     val roomPrice: Int, val food: String, val foodTotal: Int, val bundle: String, val bundlePrice: Int,
@@ -118,7 +128,8 @@ data class Booking(
     val snapToken: String? = null,
     val checkedInAt: String? = null,
     val checkedOutAt: String? = null,
-    val items: List<com.example.ukomp.data.model.BookingItemLine> = emptyList()
+    val items: List<com.example.ukomp.data.model.BookingItemLine> = emptyList(),
+    val branch: String = ""
 ) {
     val total: Int get() = amount
     val isPlaying: Boolean get() = checkedInAt != null && checkedOutAt == null
@@ -139,7 +150,12 @@ data class UiState(
     val roomDetailLoading: Boolean = false, val roomDetailError: String = "",
     val rescheduleLoading: Boolean = false, val rescheduleMessage: String = "",
     val pendingOtpEmail: String? = null, val otpResendAvailableAt: Long = 0L,
-    val roomPhotos: Map<Int, List<String>> = emptyMap()
+    val roomPhotos: Map<Int, List<String>> = emptyMap(),
+    val branches: List<BranchOption> = emptyList(),
+    val selectedBranchId: Int? = null,
+    val branchName: String = "",
+    val branchCity: String = "",
+    val branchAddress: String = ""
 )
 
 class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
@@ -242,6 +258,9 @@ viewModelScope.launch {
         row.id, ticket?.status ?: row.ticketStatus, row.bookingStatus, false, null, null,
         checkedInAt = ticket?.checkedInAt,
         checkedOutAt = ticket?.checkedOutAt,
+        // Cabang disimpan di cache supaya kartu "Booking terakhir" tetap jelas
+        // walau booking berasal dari cabang lain.
+        branch = row.branchName,
         items = runCatching {
             com.google.gson.Gson().fromJson(
                 row.itemsJson,
@@ -283,7 +302,18 @@ viewModelScope.launch {
 
     private fun loadState(): UiState {
         val token = preferences.getString("apiToken", "") ?: ""
-        return UiState(loggedIn = token.isNotBlank(), email = preferences.getString("email", "") ?: "", name = preferences.getString("name", "") ?: "", token = token, userId = preferences.getInt("userId", 0))
+        val savedBranchId = preferences.getInt("branchId", 0)
+        return UiState(
+            loggedIn = token.isNotBlank(),
+            email = preferences.getString("email", "") ?: "",
+            name = preferences.getString("name", "") ?: "",
+            token = token,
+            userId = preferences.getInt("userId", 0),
+            selectedBranchId = savedBranchId.takeIf { it > 0 },
+            branchName = preferences.getString("branchName", "") ?: "",
+            branchCity = preferences.getString("branchCity", "") ?: "",
+            branchAddress = preferences.getString("branchAddress", "") ?: ""
+        )
     }
 
     private fun update(transform: (UiState) -> UiState) {
@@ -487,7 +517,26 @@ viewModelScope.launch {
             // 1. Replay locally queued changes first so the server sees them before we pull.
             val flush = if (resolvedUserId > 0) kotlinx.coroutines.runBlocking { repository.flushPending(resolvedUserId, token) } else FlushResult(0, 0, emptyList())
 
-            val roomResponse = repository.rooms(token)
+            val branchResponse = repository.branches(token)
+            val branchList = branchResponse.data
+            if (branchList == null) throw IllegalStateException(branchResponse.message ?: "Gagal memuat cabang.")
+            val branchesFromApi = branchList.map {
+                BranchOption(it.id, it.code, it.name, it.city.orEmpty(), it.address.orEmpty(), it.phone.orEmpty(), it.is_active)
+            }
+            val savedBranchId = preferences.getInt("branchId", 0)
+            val savedBranch = branchesFromApi.firstOrNull { it.id == savedBranchId }
+            if (savedBranch != null) repository.saveSelectedBranch(
+                com.example.ukomp.data.model.BranchItem(
+                    savedBranch.id, savedBranch.code, savedBranch.name,
+                    savedBranch.address, savedBranch.city, savedBranch.phone, savedBranch.isActive
+                )
+            )
+            // Belum memilih cabang: muat katalog cabang pertama agar aplikasi tidak kosong,
+            // tetapi pemilih cabang tetap muncul sampai pelanggan memilih.
+            val activeBranch = savedBranch ?: branchesFromApi.firstOrNull()
+            val branchId = activeBranch?.id
+
+            val roomResponse = repository.rooms(token, branchId)
             if (roomResponse.data == null) throw IllegalStateException(roomResponse.message ?: "Gagal memuat ruangan.")
             val roomsFromApi = roomResponse.data.data.map {
                 RoomOption(
@@ -499,7 +548,7 @@ viewModelScope.launch {
             }
             val photosByRoom = roomsFromApi.associate { room -> room.id to room.photos }
 
-            val categoryResponse = repository.fnbCategories(token)
+            val categoryResponse = repository.fnbCategories(token, branchId)
             if (categoryResponse.data == null) throw IllegalStateException(categoryResponse.message ?: "Gagal memuat menu.")
             val menuFromApi = categoryResponse.data?.flatMap { cat ->
                 cat.items?.map { item ->
@@ -508,7 +557,7 @@ viewModelScope.launch {
                 } ?: emptyList()
             } ?: emptyList()
 
-            val bundleResponse = repository.bundles(token)
+            val bundleResponse = repository.bundles(token, branchId)
             if (bundleResponse.data == null) throw IllegalStateException(bundleResponse.message ?: "Gagal memuat paket.")
             val bundlesFromApi = bundleResponse.data?.map { item ->
                 BundleOption(
@@ -521,16 +570,16 @@ viewModelScope.launch {
                     includes = item.fnb_items.map { fnb -> BundleInclude(fnb.name, fnb.pivot?.quantity ?: 1) }
                 )
             } ?: emptyList()
-            val roomsCached = roomResponse.data.data.map { RoomEntity(it.id, it.name, it.type, it.price_per_hour, it.status, it.is_closed) }
-            val fnbCached = categoryResponse.data?.flatMap { category -> category.items.orEmpty().map { item -> FnbEntity(item.id, item.category_id ?: category.id, category.name, item.name, item.price, item.is_available) } } ?: emptyList()
-            val bundlesCached = bundleResponse.data?.map { BundleEntity(it.id, it.name, it.included_description, it.price, it.room_type, it.duration_hours, it.is_active) } ?: emptyList()
+            val roomsCached = roomResponse.data.data.map { RoomEntity(it.id, it.name, it.type, it.price_per_hour, it.status, it.is_closed, branchId = branchId ?: 0) }
+            val fnbCached = categoryResponse.data?.flatMap { category -> category.items.orEmpty().map { item -> FnbEntity(item.id, item.category_id ?: category.id, category.name, item.name, item.price, item.is_available, branchId = branchId ?: 0) } } ?: emptyList()
+            val bundlesCached = bundleResponse.data?.map { BundleEntity(it.id, it.name, it.included_description, it.price, it.room_type, it.duration_hours, it.is_active, branchId = branchId ?: 0) } ?: emptyList()
 
-            val hoursResponse = repository.operatingHours(token)
+            val hoursResponse = repository.operatingHours(token, branchId)
             if (hoursResponse.data == null) throw IllegalStateException(hoursResponse.message ?: "Gagal memuat jam operasional.")
             val hoursList = hoursResponse.data.orEmpty()
             val hours = hoursList.filter { it.is_open && it.open_time != null && it.close_time != null }.associate { it.day_of_week to (it.open_time!!.take(5) to it.close_time!!.take(5)) }
             val openDays = hoursList.associate { it.day_of_week to it.is_open }
-            val cachedHours = hoursList.map { OperatingHourEntity(it.day_of_week, it.open_time, it.close_time, it.is_open) }
+            val cachedHours = hoursList.map { OperatingHourEntity(it.day_of_week, it.open_time, it.close_time, it.is_open, branchId = branchId ?: 0) }
 
             val bookingsResponse = repository.bookings(token)
             if (bookingsResponse.data == null) throw IllegalStateException(bookingsResponse.message ?: "Gagal memuat booking.")
@@ -562,7 +611,8 @@ viewModelScope.launch {
                     midtransOrderId = trx?.midtrans_transaction_id,
                     snapToken = trx?.snap_token,
                     checkedInAt = ticket?.checked_in_at,
-                    checkedOutAt = ticket?.checked_out_at
+                    checkedOutAt = ticket?.checked_out_at,
+                    branch = b.branch?.name ?: ""
                 )
             }
 
@@ -580,7 +630,7 @@ viewModelScope.launch {
                 pendingCount > 0 -> "Online · $pendingCount perubahan menunggu sinkronisasi."
                 else -> "Online · data tersinkron."
             }
-            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message) } }
+            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, branches = branchesFromApi, selectedBranchId = savedBranch?.id, branchName = savedBranch?.name ?: "", branchCity = savedBranch?.city ?: "", branchAddress = savedBranch?.address ?: "", loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message) } }
         }, { error -> update { it.copy(loading = false, refreshing = false, syncStatus = if (networkMonitor.isOnline()) "error" else "offline", message = error) } })
     }
 
@@ -593,6 +643,41 @@ viewModelScope.launch {
             mainHandler.post { update { UiState() } }
         })
     }
+    /** Pelanggan memilih cabang: simpan, kosongkan katalog lama, lalu muat ulang. */
+    fun selectBranch(branch: BranchOption) {
+        repository.saveSelectedBranch(
+            com.example.ukomp.data.model.BranchItem(
+                branch.id, branch.code, branch.name,
+                branch.address, branch.city, branch.phone, branch.isActive
+            )
+        )
+        update {
+            it.copy(
+                selectedBranchId = branch.id,
+                branchName = branch.name,
+                branchCity = branch.city,
+                branchAddress = branch.address,
+                cart = emptyMap(),
+                selectedRoom = "",
+                selectedRoomId = null,
+                selectedBundle = "",
+                selectedBundleId = null,
+                availableRooms = emptyList(),
+                availableRoomsLoaded = false,
+                availabilityNote = "",
+                rooms = emptyList(),
+                menuItems = emptyList(),
+                bundles = emptyList(),
+                operatingHours = emptyMap(),
+                operatingDays = emptyMap(),
+                roomPhotos = emptyMap(),
+                message = "Cabang aktif: ${branch.name}."
+            )
+        }
+        apiCall({ kotlinx.coroutines.runBlocking { repository.clearCatalog() } })
+        refreshServerData()
+    }
+
     // Memilih room biasa berarti keluar dari mode paket.
     fun setRoom(room: RoomOption) = update { it.copy(selectedRoom = room.name, selectedRoomId = room.id, selectedBundle = "", selectedBundleId = null) }
 
@@ -648,7 +733,7 @@ viewModelScope.launch {
         val startTime = current.selectedTime
         val duration = current.duration
         apiCall({
-            val result = repository.availableRooms(token, isoDate, startTime, duration)
+            val result = repository.availableRooms(token, isoDate, startTime, duration, current.selectedBranchId)
             val rooms = result.data
             if (rooms == null) throw IllegalStateException(result.message ?: "Gagal memeriksa ketersediaan ruangan.")
             val photoMap = _state.value.roomPhotos
@@ -764,7 +849,7 @@ viewModelScope.launch {
             done(false, "Jam mulai sudah lewat. Pilih jam yang masih akan datang.", null)
             return
         }
-        val request = BookingRequest(room_id = roomId, booking_date = date, start_time = s.selectedTime, end_time = end, duration_hours = s.duration, payment_method = method, bundle_id = bundleId, items = items)
+        val request = BookingRequest(room_id = roomId, booking_date = date, start_time = s.selectedTime, end_time = end, duration_hours = s.duration, payment_method = method, bundle_id = bundleId, branch_id = s.selectedBranchId, items = items)
         if (!networkMonitor.isOnline()) {
             update { it.copy(loading = true, message = "Menyimpan booking offline…") }
             apiCall({
@@ -837,6 +922,7 @@ viewModelScope.launch {
             start_time = s.selectedTime,
             payment_method = method,
             bundle_id = bundle.id,
+            branch_id = s.selectedBranchId,
             items = items
         )
 
@@ -1025,9 +1111,15 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); splash = false }
     if (splash) Splash() else {
         val nav = rememberNavController()
+        LaunchedEffect(state.loggedIn, state.selectedBranchId, state.branches.size) {
+            if (state.loggedIn && state.selectedBranchId == null && state.branches.isNotEmpty()) {
+                nav.navigate("cabang") { launchSingleTop = true }
+            }
+        }
         NavHost(nav, if (state.loggedIn) "beranda" else "akun") {
             composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, done -> vm.authenticate(email, password, nickname, register) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }, { address, done -> vm.requestPasswordReset(address, done) }, { address, code, secret, done -> vm.submitPasswordReset(address, code, secret, done) }) }
             composable("beranda") { Shell(nav, "beranda", state) { HomeScreen(nav, state) } }
+            composable("cabang") { Shell(nav, "cabang", state) { BranchScreen(nav, vm, state) } }
             composable("booking") { Shell(nav, "booking", state) { BookingScreen(nav, vm, state) } }
             composable("paket") { Shell(nav, "paket", state) { BundleScreen(nav, vm, state) } }
             composable("paket/{id}") { entry ->
@@ -1037,7 +1129,7 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
             composable("makanan") { Shell(nav, "makanan", state) { FoodScreen(nav, vm, state) } }
             composable("transaksi") { Shell(nav, "transaksi", state) { TransactionsScreen(nav, vm, state) } }
             composable("tiket") { Shell(nav, "tiket", state) { TicketScreen(nav, vm, state) } }
-            composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state, { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } }, { nav.navigate("transaksi") }, { nav.navigate("tiket") }) } }
+            composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state, { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } }, { nav.navigate("transaksi") }, { nav.navigate("tiket") }, { nav.navigate("cabang") }) } }
             composable("room/{id}") { entry ->
                 val roomId = entry.arguments?.getString("id")?.toIntOrNull() ?: 0
                 val room = state.rooms.firstOrNull { it.id == roomId } ?: state.availableRooms.firstOrNull { it.id == roomId }
@@ -1696,10 +1788,63 @@ private fun maskEmail(email: String): String {
             }
         }
 
+        // Pemilih cabang selalu terlihat di Beranda: satu baris, aksi jelas "Ganti".
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().clickable { nav.navigate("cabang") }
+        ) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Place,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(
+                        "CABANG AKTIF",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        state.branchName.ifBlank { "Pilih cabang" },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val branchLocation = listOf(state.branchCity, state.branchAddress).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (branchLocation.isNotBlank()) {
+                        Text(
+                            branchLocation,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Text(
+                    "Ganti",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
         Surface(
             color = MaterialTheme.colorScheme.primary,
             shape = MaterialTheme.shapes.large,
-            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp).fillMaxWidth()
         ) {
             Column(Modifier.padding(20.dp)) {
                 Text(
@@ -1822,6 +1967,10 @@ private fun maskEmail(email: String): String {
             )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(b.room, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                // Booking bisa berasal dari cabang lain; sebutkan cabangnya agar tidak tertukar.
+                if (b.branch.isNotBlank()) {
+                    Text(b.branch, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+                }
                 Text("${tanggalId(b.date)} · ${b.time}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 Text(b.id, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
@@ -2763,6 +2912,7 @@ private fun maskEmail(email: String): String {
                     SummaryRow("Paket", if (bundle == null) "Tidak ada" else "${bundle.name} · ${rupiah(bundle.price)}")
                 }
                 SummaryRow("F&B tambahan", if (foodTotal == 0) "Tidak ada" else rupiah(foodTotal))
+                SummaryRow("Cabang", state.branchName.ifBlank { "-" })
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SummaryRow("Total dibayar", rupiah(total), true)
             }
@@ -3084,6 +3234,9 @@ private fun maskEmail(email: String): String {
                         Column(Modifier.weight(1f)) {
                             Text(booking.room, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                             Text("${tanggalId(booking.date)} · ${booking.time} · ${booking.duration} jam", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                            if (booking.branch.isNotBlank()) {
+                                Text("Cabang · ${booking.branch}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 1.dp))
+                            }
                         }
                         if (booking.isPlaying) {
                             StatusChip("Sedang bermain", SuccessGreen)
@@ -3171,6 +3324,9 @@ private fun maskEmail(email: String): String {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 DetailRow("ID booking", booking.id)
+                if (booking.branch.isNotBlank()) {
+                    DetailRow("Cabang", booking.branch)
+                }
                 DetailRow("Ruangan", booking.room)
                 DetailRow("Jadwal", "${tanggalId(booking.date)}, ${booking.time}")
                 DetailRow("Durasi", "${booking.duration} jam")
@@ -3337,7 +3493,14 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
     val paidTickets = state.bookings.filter {
         it.bookingStatus in setOf("pending", "confirmed") && it.paymentStatus == "paid" && it.ticketStatus == "paid"
     }
-    val active = paidTickets.filter { it.checkedInAt == null }
+    // Urutkan tiket dari booking terbaru (serverId auto-increment), bukan dari jam mulai.
+    val active = paidTickets
+        .filter { it.checkedInAt == null }
+        .sortedWith(
+            compareByDescending<Booking> { if (it.serverId > 0) it.serverId else Int.MAX_VALUE }
+                .thenByDescending { it.date }
+                .thenByDescending { it.time }
+        )
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Header("Tiket", "Tunjukkan QR ini saat check-in")
@@ -3373,6 +3536,14 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
                     }
 
                     Text(booking.id, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
+                    if (booking.branch.isNotBlank()) {
+                        Text(
+                            "Cabang · ${booking.branch}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
 
                     val hasBundle = booking.bundle.isNotBlank()
 
@@ -3461,7 +3632,88 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
     else -> method.replace("_", " ").replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("id", "ID")) else it.toString() }.ifBlank { "Belum dipilih" }
 }
 
-@Composable private fun ProfileScreen(vm: BookPlayViewModel, state: UiState, logout: () -> Unit, onOpenTransactions: () -> Unit, onOpenTickets: () -> Unit) {
+@Composable private fun BranchScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Header(
+            "Pilih cabang",
+            "Harga dan jadwal mengikuti cabang yang kamu pilih",
+            if (state.selectedBranchId != null) ({ nav.popBackStack() }) else null
+        )
+
+        if (state.branches.isEmpty()) {
+            EmptyStateCard(
+                Icons.Default.Place,
+                "Belum ada cabang aktif",
+                "Cabang sedang tidak menerima booking. Coba muat ulang sebentar lagi.",
+                "Coba lagi"
+            ) { vm.refreshServerData() }
+        } else {
+            state.branches.forEach { branch ->
+                val active = branch.id == state.selectedBranchId
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(
+                        1.dp,
+                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                branch.name,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusChip(
+                                if (active) "Dipakai" else if (branch.isActive) "Buka" else "Tutup",
+                                if (active) MaterialTheme.colorScheme.primary else if (branch.isActive) SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        val location = listOf(branch.city, branch.address).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (location.isNotBlank()) {
+                            Text(
+                                location,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+
+                        Button(
+                            {
+                                vm.selectBranch(branch)
+                                nav.navigate("beranda") { popUpTo("beranda") { inclusive = true } }
+                            },
+                            Modifier.fillMaxWidth().padding(top = 12.dp).height(42.dp),
+                            enabled = !active && branch.isActive,
+                            shape = MaterialTheme.shapes.small,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Text(if (active) "Sedang dipakai" else "Gunakan cabang ini", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            Text(
+                "Kamu bisa mengganti cabang kapan saja lewat menu Profil.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable private fun ProfileScreen(vm: BookPlayViewModel, state: UiState, logout: () -> Unit, onOpenTransactions: () -> Unit, onOpenTickets: () -> Unit, onOpenBranch: () -> Unit) {
     var name by remember(state.name) { mutableStateOf(state.name) }
     var confirmLogout by remember { mutableStateOf(false) }
     val clean = name.trim()
@@ -3544,6 +3796,8 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
             modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth()
         ) {
             Column(Modifier.padding(vertical = 4.dp)) {
+                ProfileRow(Icons.Default.Place, "Cabang aktif", state.branchName.ifBlank { "Pilih cabang" }) { onOpenBranch() }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileRow(Icons.Default.ReceiptLong, "Riwayat transaksi", "Semua pembayaran dan struk") { onOpenTransactions() }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileRow(Icons.Default.ConfirmationNumber, "Tiket saya", "Tiket aktif dan riwayat sesi") { onOpenTickets() }

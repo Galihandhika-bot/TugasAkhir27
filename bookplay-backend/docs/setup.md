@@ -76,7 +76,38 @@ Seeder hanya mengisi room yang belum punya foto, jadi aman dijalankan berulang.
 - Agar email terkirim, isi `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`,
   `MAIL_FROM_ADDRESS` di `.env`. Untuk uji lokal: `MAIL_MAILER=log` lalu lihat `storage/logs/laravel.log`.
 
-## 4. Aplikasi Android
+## 4. Multi-cabang
+
+Dua cabang: **PlayBook Gedangan** (`PSB-GDG`, data lama) dan **PlayBook Buduran** (`PSB-BDR`).
+Database tetap satu; pemisahan data memakai kolom `branch_id`.
+
+Akun admin (kata sandi diatur oleh `MultiBranchSeeder`, hanya untuk lingkungan lokal):
+
+| Email | Peran | Cabang |
+|---|---|---|
+| `galihsugeng03@gmail.com` | `super_admin` | semua cabang |
+| `galihbudi202@gmail.com` | `admin` | PlayBook Buduran |
+| admin lama (mis. `galihbebas48@gmail.com`) | `admin` | PlayBook Gedangan |
+
+Jalankan seeder akun: `php artisan db:seed --class=MultiBranchSeeder`.
+Isi alamat, kota, dan telepon tiap cabang dari menu **Cabang** di admin (tidak diisi otomatis).
+Katalog Buduran disalin dari Gedangan saat migrasi backfill; penyesuaian harga/stok lewat admin cabang masing-masing.
+
+API pelanggan: `GET /api/v1/branches` untuk daftar cabang aktif, lalu kirim `?branch_id=<id>`
+ke `rooms`, `rooms/available`, `bundles`, `fnb/categories`, `operating-hours`, dan `POST /bookings`.
+Tanpa `branch_id`, server memakai cabang aktif pertama (kompatibilitas aplikasi lama).
+
+## 5. Verifikasi OTP login admin
+
+Setiap login admin memakai dua langkah: email + kata sandi, lalu kode OTP 6 digit yang dikirim
+ke email admin (berlaku 10 menit, maksimal 3 percobaan, kirim ulang setelah 60 detik).
+
+- Produksi: pastikan `MAIL_*` valid, jika tidak admin tidak bisa masuk.
+- Lokal tanpa SMTP: set `MAIL_MAILER=log`, lalu ambil kode terakhir dari
+  `storage/logs/laravel.log` (`php artisan config:clear` setelah mengubah `.env`).
+- Halaman verifikasi: `/admin/otp`. Kode hanya bisa dipakai sekali.
+
+## 6. Aplikasi Android
 
 ```bash
 cd app
@@ -92,7 +123,7 @@ lihat [`../../docs/verifikasi-fitur-mobile.md`](../../docs/verifikasi-fitur-mobi
 - URL gambar dari API memakai `APP_URL` di `.env`; kalau IP berubah, ubah `APP_URL` lalu
   `php artisan config:clear`.
 
-## 5. Setelah deploy
+## 7. Setelah deploy
 
 ```bash
 php artisan optimize:clear

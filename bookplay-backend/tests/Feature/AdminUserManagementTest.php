@@ -13,7 +13,7 @@ class AdminUserManagementTest extends TestCase
 
     public function test_admin_can_search_users_and_view_details_without_sensitive_fields(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $target = User::factory()->create([
             'name' => 'Search Target',
             'email' => 'target@example.test',
@@ -40,7 +40,7 @@ class AdminUserManagementTest extends TestCase
 
     public function test_admin_can_update_other_user_role_and_status(): void
     {
-        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $target = User::factory()->create(['role' => 'user', 'status' => 'active']);
 
         $this->actingAs($admin)

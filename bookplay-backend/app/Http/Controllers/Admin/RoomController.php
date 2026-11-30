@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\RoomIndexRequest;
 use App\Models\Room;
 use App\Models\RoomCategory;
 use App\Services\RoomPhotoUploader;
+use App\Support\BranchContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -16,13 +17,16 @@ use Illuminate\View\View;
 
 class RoomController extends Controller
 {
-    public function __construct(private readonly RoomPhotoUploader $photoUploader)
+    public function __construct(
+        private readonly RoomPhotoUploader $photoUploader,
+        private readonly BranchContext $branch,
+    )
     {
     }
     public function index(RoomIndexRequest $request): View
     {
         Gate::authorize('viewAny', Room::class);
-        $rooms = Room::query()->with(['category', 'photos'])->withCount('bookings')
+        $rooms = $this->branch->scope(Room::query())->with(['category', 'photos'])->withCount('bookings')
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = (string) $request->string('search');
                 $query->where(function ($query) use ($search): void {
@@ -49,6 +53,10 @@ class RoomController extends Controller
     {
         Gate::authorize('create', Room::class);
 
+        if ($this->branch->id() === null) {
+            return back()->withErrors(['branch_id' => 'Pilih cabang tertentu di menu atas sebelum menambah room.'])->withInput();
+        }
+
         $maxFiles = (int) config('room_photos.max_per_room', 8);
         $maxKb = (int) config('room_photos.max_kilobytes', 4096);
         $request->validate([
@@ -56,7 +64,10 @@ class RoomController extends Controller
             'photos.*' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.$maxKb],
         ]);
 
-        $room = Room::create($this->withCategory($request->validated()) + ['is_closed' => $request->boolean('is_closed')]);
+        $room = Room::create($this->withCategory($request->validated()) + [
+            'branch_id' => $this->branch->id(),
+            'is_closed' => $request->boolean('is_closed'),
+        ]);
 
         $files = $request->file('photos', []);
         if (! empty($files)) {

@@ -71,6 +71,50 @@
         <x-stat label="Pendapatan F&B" value="Rp{{ number_format($fnbTotal, 0, ',', '.') }}" hint="Makanan & minuman" icon="utensils" />
     </div>
 
+    @if (($isSuperAdmin ?? false) && ($branchSummary ?? collect())->isNotEmpty())
+        <x-card class="mt-5" title="Laporan keuangan per cabang" subtitle="Mengikuti filter tanggal, room, dan status di atas" :padding="false">
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[720px] text-left text-sm">
+                    <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
+                        <tr>
+                            <th class="px-5 py-2.5 font-medium">Cabang</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Booking</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Lunas</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Pendapatan room</th>
+                            <th class="px-3 py-2.5 text-right font-medium">F&amp;B</th>
+                            <th class="px-5 py-2.5 text-right font-medium">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        @foreach ($branchSummary as $row)
+                            <tr class="align-middle hover:bg-surface-sunken/40">
+                                <td class="px-5 py-3">
+                                    <p class="font-medium text-text-primary">{{ $row['branch']->name }}</p>
+                                    <p class="mt-0.5 text-xs text-text-muted">{{ $row['branch']->code }}</p>
+                                </td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">{{ $row['bookings'] }}</td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">{{ $row['paid'] }}</td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">Rp{{ number_format($row['revenue'], 0, ',', '.') }}</td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">Rp{{ number_format($row['fnb'], 0, ',', '.') }}</td>
+                                <td class="tnum px-5 py-3 text-right font-medium text-text-primary">Rp{{ number_format($row['revenue'] + $row['fnb'], 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="border-t border-border-strong bg-surface-sunken/60">
+                        <tr>
+                            <td class="px-5 py-3 font-semibold text-text-primary">Total keseluruhan</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">{{ $branchSummary->sum('bookings') }}</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">{{ $branchSummary->sum('paid') }}</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">Rp{{ number_format($branchSummary->sum('revenue'), 0, ',', '.') }}</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">Rp{{ number_format($branchSummary->sum('fnb'), 0, ',', '.') }}</td>
+                            <td class="tnum px-5 py-3 text-right font-semibold">Rp{{ number_format($branchSummary->sum('revenue') + $branchSummary->sum('fnb'), 0, ',', '.') }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </x-card>
+    @endif
+
     @php
         $hasRevenue = array_sum($revenueByDate) > 0;
         $hasOccupancy = collect($occupancy)->sum('occupancy_rate') > 0;

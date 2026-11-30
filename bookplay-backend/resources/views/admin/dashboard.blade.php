@@ -63,6 +63,49 @@
         />
     </div>
 
+    @if ($isSuperAdmin ?? false)
+        <x-card class="mt-6" title="Ringkasan per cabang" subtitle="Angka hari ini untuk setiap cabang" :padding="false">
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[680px] text-left text-sm">
+                    <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
+                        <tr>
+                            <th class="px-5 py-2.5 font-medium">Cabang</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Room</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Booking hari ini</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Booking aktif</th>
+                            <th class="px-5 py-2.5 text-right font-medium">Pendapatan hari ini</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        @foreach ($branchStats as $row)
+                            <tr class="align-middle hover:bg-surface-sunken/40">
+                                <td class="px-5 py-3">
+                                    <p class="font-medium text-text-primary">{{ $row['branch']->name }}</p>
+                                    <p class="mt-0.5 text-xs text-text-muted">{{ $row['branch']->code }}</p>
+                                </td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">{{ $row['rooms'] }}</td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">{{ $row['bookings_today'] }}</td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">{{ $row['active_bookings'] }}</td>
+                                <td class="tnum px-5 py-3 text-right font-medium text-text-primary">
+                                    Rp{{ number_format($row['revenue_today'], 0, ',', '.') }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="border-t border-border-strong bg-surface-sunken/60">
+                        <tr>
+                            <td class="px-5 py-3 font-semibold text-text-primary">Total keseluruhan</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">{{ $branchStats->sum('rooms') }}</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">{{ $branchStats->sum('bookings_today') }}</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">{{ $branchStats->sum('active_bookings') }}</td>
+                            <td class="tnum px-5 py-3 text-right font-semibold">Rp{{ number_format($branchStats->sum('revenue_today'), 0, ',', '.') }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </x-card>
+    @endif
+
     <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <x-card title="Booking terbaru" subtitle="8 aktivitas terakhir" :padding="false">
             <x-slot:actions>

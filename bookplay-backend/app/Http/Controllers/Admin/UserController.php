@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\BranchContext;
 use App\Http\Requests\Admin\UpdateUserRoleRequest;
 use App\Http\Requests\Admin\UpdateUserStatusRequest;
 use App\Http\Requests\Admin\DeleteUserRequest;
@@ -14,10 +15,19 @@ use Illuminate\View\View;
 
 class UserController extends Controller
 {
+    public function __construct(private readonly BranchContext $branch)
+    {
+    }
+
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', User::class);
         $users = User::query()->withCount('bookings')
+            ->when(! $request->user()->isSuperAdmin(), function ($query): void {
+                $branchId = $this->branch->id();
+                $query->where('role', 'user')
+                    ->whereHas('bookings', fn ($bookings) => $bookings->where('branch_id', $branchId));
+            })
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $search = (string) $request->string('search');
                 $query->where(function ($query) use ($search): void {

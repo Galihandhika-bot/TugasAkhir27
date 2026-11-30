@@ -6,6 +6,7 @@ import com.example.ukomp.data.model.AvailableRoomsResponse
 import com.example.ukomp.data.model.BookingRequest
 import com.example.ukomp.data.model.BookingResponse
 import com.example.ukomp.data.model.BookingsResponse
+import com.example.ukomp.data.model.BranchesResponse
 import com.example.ukomp.data.model.BundlesResponse
 import com.example.ukomp.data.model.FnbCategoriesResponse
 import com.example.ukomp.data.model.GoogleLoginResponse
@@ -94,9 +95,15 @@ interface BookPlayService {
         @Header("Authorization") authHeader: String
     ): Call<ApiResponse<LogoutResponse>>
 
+    @GET("branches")
+    fun branches(
+        @Header("Authorization") authHeader: String
+    ): Call<ApiResponse<BranchesResponse>>
+
     @GET("rooms")
     fun rooms(
         @Header("Authorization") authHeader: String,
+        @Query("branch_id") branchId: Int? = null,
         @Query("page") page: Int = 1
     ): Call<ApiResponse<RoomsResponse>>
 
@@ -105,7 +112,8 @@ interface BookPlayService {
         @Header("Authorization") authHeader: String,
         @Query("booking_date") bookingDate: String,
         @Query("start_time") startTime: String,
-        @Query("duration_hours") durationHours: Int
+        @Query("duration_hours") durationHours: Int,
+        @Query("branch_id") branchId: Int? = null
     ): Call<ApiResponse<AvailableRoomsResponse>>
 
     @GET("room-categories")
@@ -121,17 +129,20 @@ interface BookPlayService {
 
     @GET("fnb/categories")
     fun fnbCategories(
-        @Header("Authorization") authHeader: String
+        @Header("Authorization") authHeader: String,
+        @Query("branch_id") branchId: Int? = null
     ): Call<ApiResponse<FnbCategoriesResponse>>
 
     @GET("bundles")
     fun bundles(
-        @Header("Authorization") authHeader: String
+        @Header("Authorization") authHeader: String,
+        @Query("branch_id") branchId: Int? = null
     ): Call<ApiResponse<BundlesResponse>>
 
     @GET("operating-hours")
     fun operatingHours(
-        @Header("Authorization") authHeader: String
+        @Header("Authorization") authHeader: String,
+        @Query("branch_id") branchId: Int? = null
     ): Call<ApiResponse<OperatingHoursResponse>>
 
     @GET("transactions")

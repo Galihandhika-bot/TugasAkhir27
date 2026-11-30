@@ -41,6 +41,19 @@ data class RoomPhotoItem(
     val sort_order: Int? = null
 )
 
+data class BranchItem(
+    val id: Int,
+    val code: String,
+    val name: String,
+    val address: String? = null,
+    val city: String? = null,
+    val phone: String? = null,
+    val is_active: Boolean = true,
+    val timezone: String? = null
+)
+
+typealias BranchesResponse = List<BranchItem>
+
 data class RoomItem(
     val id: Int,
     val name: String,
@@ -185,6 +198,7 @@ data class BookingResponseItem(
     val items: List<BookingItemResponse>?,
     val transaction: TransactionResponse?,
     val ticket: TicketResponse?,
+    val branch: BranchItem? = null,
     val updated_at: String? = null
 )
 
@@ -232,6 +246,7 @@ data class BookingRequest(
     val duration_hours: Int? = null,
     val payment_method: String,
     val bundle_id: Int? = null,
+    val branch_id: Int? = null,
     val items: List<BookingItemRequest>? = null
 )
 

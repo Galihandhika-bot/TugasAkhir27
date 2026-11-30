@@ -89,6 +89,9 @@
                 <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                     <tr>
                         <th class="px-5 py-2.5 font-medium">Kode</th>
+                        @if ($isSuperAdmin ?? false)
+                            <th class="px-3 py-2.5 font-medium">Cabang</th>
+                        @endif
                         <th class="px-3 py-2.5 font-medium">Pelanggan</th>
                         <th class="px-3 py-2.5 font-medium">Room</th>
                         <th class="px-3 py-2.5 font-medium">Jadwal</th>
@@ -104,6 +107,9 @@
                             <td class="whitespace-nowrap px-5 py-3">
                                 <a href="{{ route('admin.bookings.show', $booking) }}" class="font-medium text-text-primary hover:text-secondary hover:underline">{{ $booking->booking_code }}</a>
                             </td>
+                            @if ($isSuperAdmin ?? false)
+                                <td class="whitespace-nowrap px-3 py-3 text-text-secondary">{{ $booking->branch?->name ?? '—' }}</td>
+                            @endif
                             <td class="max-w-[200px] px-3 py-3">
                                 <p class="truncate text-text-primary">{{ $booking->user?->name ?? '—' }}</p>
                                 <p class="truncate text-xs text-text-muted">{{ $booking->user?->email ?? '—' }}</p>
@@ -134,7 +140,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-5 py-10">
+                            <td colspan="{{ ($isSuperAdmin ?? false) ? 9 : 8 }}" class="px-5 py-10">
                                 <x-empty-state
                                     icon="calendar-check"
                                     title="{{ $hasFilter ? 'Tidak ada booking yang cocok' : 'Belum ada booking' }}"
@@ -160,6 +166,8 @@
 
     @push('scripts')
     <script>
+        const showBranchColumn = {{ ($isSuperAdmin ?? false) ? 'true' : 'false' }};
+
         function subscribeToBookingEvents() {
             if (!window.BookPlayEcho) return;
 
@@ -181,6 +189,7 @@
                     row.className = 'bg-brand-soft/40';
                     row.innerHTML = `
                         <td class="px-5 py-3 font-medium">${booking.booking_code ?? '—'}</td>
+                        ${showBranchColumn ? `<td class="px-3 py-3 text-text-secondary">${booking.branch?.name ?? '—'}</td>` : ''}
                         <td class="px-3 py-3"><p class="truncate">${booking.user?.name ?? '—'}</p><p class="text-xs text-text-muted">${booking.user?.email ?? '—'}</p></td>
                         <td class="px-3 py-3">${booking.room?.name ?? '—'}</td>
                         <td class="px-3 py-3 tnum">${booking.booking_date ?? '—'}</td>

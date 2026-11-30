@@ -11,11 +11,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 class Bundle extends Model
 {
     use HasFactory;
-    protected $fillable = ['name', 'included_description', 'price', 'room_type', 'room_category_id', 'duration_hours', 'is_active'];
+    protected $fillable = ['branch_id', 'name', 'included_description', 'price', 'room_type', 'room_category_id', 'duration_hours', 'is_active'];
 
     protected function casts(): array
     {
         return ['price' => 'integer', 'duration_hours' => 'integer', 'is_active' => 'boolean'];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function category(): BelongsTo

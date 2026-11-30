@@ -7,6 +7,7 @@ use App\Events\BookingUpdated;
 use App\Events\TicketCheckedIn;
 use App\Events\TicketCheckedOut;
 use App\Models\Booking;
+use App\Support\BranchContext;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -18,13 +19,17 @@ use Illuminate\View\View;
 
 class CheckInController extends Controller
 {
+    public function __construct(private readonly BranchContext $branch)
+    {
+    }
+
     public function index(): View
     {
         Gate::authorize('viewAny', Booking::class);
 
         $this->autoCheckOutExpired();
 
-        $runningBookings = Booking::query()
+        $runningBookings = $this->branch->scope(Booking::query())
             ->with(['room', 'user', 'ticket'])
             ->whereHas('ticket', function ($query): void {
                 $query->whereNotNull('checked_in_at')->whereNull('checked_out_at');
@@ -34,7 +39,7 @@ class CheckInController extends Controller
             ->get();
 
         // Tiket yang masih menunggu scan: dipakai sebagai pintasan di kartu input manual.
-        $readyBookings = Booking::query()
+        $readyBookings = $this->branch->scope(Booking::query())
             ->with(['room', 'user', 'ticket', 'transaction'])
             ->where('booking_date', '>=', now()->toDateString())
             ->whereIn('status', ['pending', 'confirmed'])
@@ -53,7 +58,7 @@ class CheckInController extends Controller
 
     private function autoCheckOutExpired(): void
     {
-        $running = Booking::query()
+        $running = $this->branch->scope(Booking::query())
             ->with(['ticket'])
             ->whereHas('ticket', function ($query): void {
                 $query->whereNotNull('checked_in_at')->whereNull('checked_out_at');
@@ -102,6 +107,13 @@ class CheckInController extends Controller
             ->where('booking_code', $code)
             ->first();
 
+        if ($booking !== null && ! $this->branch->allows($booking->branch_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => $this->otherBranchMessage($booking),
+            ], 422);
+        }
+
         if ($booking === null) {
             return response()->json([
                 'success' => false,
@@ -117,6 +129,13 @@ class CheckInController extends Controller
 
     public function checkIn(Booking $booking): JsonResponse
     {
+        if (! $this->branch->allows($booking->branch_id)) {
+            return response()->json([
+                'success' => false,
+                'message' => $this->otherBranchMessage($booking),
+            ], 422);
+        }
+
         Gate::authorize('update', $booking);
 
         $opensAt = $this->checkInOpensAt($booking);
@@ -211,6 +230,13 @@ class CheckInController extends Controller
     {
         return 'Check-in dibuka '.config('booking.check_in_lead_minutes', 30)
             .' menit sebelum jam mulai, yaitu '.$opensAt->format('H:i').'.';
+    }
+
+    private function otherBranchMessage(Booking $booking): string
+    {
+        $name = $booking->branch?->name ?? 'cabang lain';
+
+        return 'Tiket ini milik '.$name.'. Scan di cabang tersebut.';
     }
 
     private function normalizeCode(string $code): string

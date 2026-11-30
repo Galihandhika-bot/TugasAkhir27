@@ -33,6 +33,7 @@
 
 <div class="header">
     <div class="brand">{{ config('app.name', 'BookPlay') }}</div>
+    <div class="muted">{{ $booking->branch?->name ?? 'PlayBook' }}@if ($booking->branch?->address) &middot; {{ $booking->branch->address }}@endif @if ($booking->branch?->phone) &middot; {{ $booking->branch->phone }}@endif</div>
     <div class="invoice-title">INVOICE PEMBAYARAN</div>
     <div class="invoice-number">{{ $booking->booking_code }}</div>
 </div>
@@ -46,6 +47,22 @@
         <td class="label">Email</td>
         <td>{{ $booking->user?->email ?? '-' }}</td>
     </tr>
+    <tr>
+        <td class="label">Cabang</td>
+        <td class="value">{{ $booking->branch?->name ?? '-' }}</td>
+    </tr>
+    @if ($booking->branch?->address)
+        <tr>
+            <td class="label">Alamat cabang</td>
+            <td>{{ $booking->branch->address }}</td>
+        </tr>
+    @endif
+    @if ($booking->branch?->phone)
+        <tr>
+            <td class="label">Telepon cabang</td>
+            <td>{{ $booking->branch->phone }}</td>
+        </tr>
+    @endif
     <tr>
         <td class="label">Ruangan</td>
         <td>{{ $booking->room?->name ?? '-' }}</td>

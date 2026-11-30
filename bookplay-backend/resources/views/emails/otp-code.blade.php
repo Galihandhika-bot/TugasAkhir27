@@ -1,5 +1,9 @@
 @extends('emails.layouts.base', [
-    'mailTitle' => ($purpose ?? 'register') === 'reset_password' ? 'Kode atur ulang kata sandi' : 'Kode verifikasi',
+    'mailTitle' => match ($purpose ?? 'register') {
+        'reset_password' => 'Kode atur ulang kata sandi',
+        'admin_login' => 'Kode verifikasi masuk admin',
+        default => 'Kode verifikasi',
+    },
     'eyebrow' => 'Keamanan akun',
     'preheader' => 'Kode ' . $code . ' berlaku ' . $expiresInMinutes . ' menit. Jangan bagikan kode ini.',
     'footerNote' => 'Kode ini hanya berlaku sekali. Email ini dikirim otomatis dan tidak perlu dibalas.',
@@ -7,13 +11,19 @@
 
 @section('content')
     <p class="pb-title" style="margin:0;font-family:'Segoe UI',Arial,sans-serif;font-size:22px;font-weight:600;line-height:1.3;color:#102A43;">
-        {{ ($purpose ?? 'register') === 'reset_password' ? 'Atur ulang kata sandi' : 'Verifikasi email kamu' }}
+        {{ match ($purpose ?? 'register') {
+            'reset_password' => 'Atur ulang kata sandi',
+            'admin_login' => 'Masuk ke konsol admin',
+            default => 'Verifikasi email kamu',
+        } }}
     </p>
 
     <p style="margin:12px 0 0;font-family:'Segoe UI',Arial,sans-serif;font-size:14px;line-height:1.65;color:#4A5568;">
         Hai {{ $recipientName }},
         @if (($purpose ?? 'register') === 'reset_password')
             kami menerima permintaan untuk mengatur ulang kata sandi akun PlayBook kamu. Masukkan kode berikut di aplikasi.
+        @elseif (($purpose ?? 'register') === 'admin_login')
+            kami menerima percobaan masuk ke konsol admin PlayBook. Masukkan kode berikut di halaman verifikasi untuk melanjutkan.
         @else
             terima kasih sudah mendaftar di PlayBook. Masukkan kode berikut di aplikasi untuk menyelesaikan verifikasi.
         @endif

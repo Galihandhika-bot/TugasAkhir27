@@ -49,6 +49,11 @@
                     <dd class="text-xs text-text-muted">{{ $booking->user?->email ?? '—' }}</dd>
                 </div>
                 <div>
+                    <dt class="text-xs uppercase tracking-wide text-text-muted">Cabang</dt>
+                    <dd class="mt-1 font-medium text-text-primary">{{ $booking->branch?->name ?? '—' }}</dd>
+                    <dd class="text-xs text-text-muted">{{ $booking->branch?->city ?? '—' }}</dd>
+                </div>
+                <div>
                     <dt class="text-xs uppercase tracking-wide text-text-muted">Room</dt>
                     <dd class="mt-1 font-medium text-text-primary">{{ $booking->room?->name ?? '—' }}</dd>
                     <dd class="text-xs text-text-muted">{{ $booking->room?->type ?? '—' }}</dd>

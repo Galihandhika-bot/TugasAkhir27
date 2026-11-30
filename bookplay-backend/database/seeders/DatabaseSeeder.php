@@ -16,5 +16,6 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(PlayBookSeeder::class);
         $this->call(FnbMenuSeeder::class);
+        $this->call(MultiBranchSeeder::class);
     }
 }

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Mail\OtpCodeMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class AdminAuthorizationTest extends TestCase
@@ -37,10 +39,20 @@ class AdminAuthorizationTest extends TestCase
             'status' => 'inactive',
         ]);
 
+        Mail::fake();
+
         $this->post(route('admin.login.store'), [
             'email' => 'admin@example.test',
             'password' => 'password123',
-        ])->assertRedirect(route('admin.dashboard'));
+        ])->assertRedirect(route('admin.otp.show'));
+
+        $this->assertGuest();
+        Mail::assertSent(OtpCodeMail::class);
+        $code = Mail::sent(OtpCodeMail::class)->first()->code;
+
+        $this->post(route('admin.otp.verify'), ['code' => $code])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticated();
 
         $this->post(route('admin.logout'))->assertRedirect(route('admin.login'));
         $this->post(route('admin.login.store'), [

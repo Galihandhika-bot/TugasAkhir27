@@ -19,7 +19,7 @@ class BookingReceiptMail extends Mailable
 
     public function build(): self
     {
-        $this->booking->loadMissing(['user', 'room', 'bundle', 'items', 'transaction']);
+        $this->booking->loadMissing(['user', 'room', 'bundle', 'items', 'transaction', 'branch']);
 
         $pdf = Pdf::loadView('pdf.booking-receipt', [
             'booking' => $this->booking,

@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => route('admin.login'));
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'branch.scope' => \App\Http\Middleware\SetActiveBranch::class,
         ]);
         // Pesan validasi API selalu Bahasa Indonesia.
         $middleware->appendToGroup('api', \App\Http\Middleware\SetApiLocale::class);

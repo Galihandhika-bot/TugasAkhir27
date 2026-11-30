@@ -89,12 +89,56 @@
         @endif
     </form>
 
+    @if (($isSuperAdmin ?? false) && ($branchFinance ?? collect())->isNotEmpty())
+        <x-card class="mb-5" title="Laporan keuangan per cabang" subtitle="Mengikuti pencarian dan filter di atas" :padding="false">
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[720px] text-left text-sm">
+                    <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
+                        <tr>
+                            <th class="px-5 py-2.5 font-medium">Cabang</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Transaksi</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Lunas</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Menunggu</th>
+                            <th class="px-5 py-2.5 text-right font-medium">Total lunas</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle">
+                        @foreach ($branchFinance as $row)
+                            <tr class="hover:bg-surface-sunken/40">
+                                <td class="px-5 py-3">
+                                    <p class="font-medium text-text-primary">{{ $row['branch']->name }}</p>
+                                    <p class="mt-0.5 text-xs text-text-muted">{{ $row['branch']->code }}</p>
+                                </td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">{{ $row['count'] }}</td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">Rp{{ number_format($row['paid'], 0, ',', '.') }}</td>
+                                <td class="tnum px-3 py-3 text-right text-text-secondary">Rp{{ number_format($row['pending'], 0, ',', '.') }}</td>
+                                <td class="tnum px-5 py-3 text-right font-medium text-text-primary">Rp{{ number_format($row['paid'], 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="border-t border-border-strong bg-surface-sunken/60">
+                        <tr>
+                            <td class="px-5 py-3 font-semibold text-text-primary">Total keseluruhan</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">{{ $branchFinance->sum('count') }}</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">Rp{{ number_format($branchFinance->sum('paid'), 0, ',', '.') }}</td>
+                            <td class="tnum px-3 py-3 text-right font-semibold">Rp{{ number_format($branchFinance->sum('pending'), 0, ',', '.') }}</td>
+                            <td class="tnum px-5 py-3 text-right font-semibold">Rp{{ number_format($branchFinance->sum('paid'), 0, ',', '.') }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </x-card>
+    @endif
+
     <x-card :padding="false">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[980px] text-left text-sm">
                 <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                     <tr>
                         <th class="px-5 py-2.5 font-medium">Booking</th>
+                        @if ($isSuperAdmin ?? false)
+                            <th class="px-3 py-2.5 font-medium">Cabang</th>
+                        @endif
                         <th class="px-3 py-2.5 font-medium">Pelanggan</th>
                         <th class="px-3 py-2.5 font-medium">Room</th>
                         <th class="px-3 py-2.5 text-right font-medium">Nilai booking</th>
@@ -118,6 +162,9 @@
                                 </a>
                                 <p class="tnum text-xs text-text-muted">{{ $transaction->booking->booking_date?->format('d M Y') ?? '—' }}</p>
                             </td>
+                            @if ($isSuperAdmin ?? false)
+                                <td class="whitespace-nowrap px-3 py-3 text-text-secondary">{{ $transaction->booking->branch?->name ?? '—' }}</td>
+                            @endif
                             <td class="max-w-[180px] px-3 py-3">
                                 <p class="truncate text-text-primary">{{ $transaction->booking->user?->name ?? '—' }}</p>
                                 <p class="truncate text-xs text-text-muted">{{ $transaction->booking->user?->email ?? '—' }}</p>
@@ -157,7 +204,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-5 py-10">
+                            <td colspan="{{ ($isSuperAdmin ?? false) ? 10 : 9 }}" class="px-5 py-10">
                                 <x-empty-state
                                     icon="wallet"
                                     title="{{ $hasFilter ? 'Tidak ada transaksi yang cocok' : 'Belum ada transaksi' }}"

@@ -40,6 +40,13 @@
                 ['label' => 'Pengguna', 'url' => route('admin.users.index'), 'icon' => 'users', 'active' => 'admin.users.*'],
             ],
         ];
+
+        if (auth()->user()->isSuperAdmin()) {
+            $navGroups['Cabang'] = [
+                ['label' => 'Cabang', 'url' => route('admin.branches.index'), 'icon' => 'layers', 'active' => 'admin.branches.*'],
+                ['label' => 'Staf', 'url' => route('admin.staff.index'), 'icon' => 'users', 'active' => 'admin.staff.*'],
+            ];
+        }
         $initials = collect(explode(' ', trim(auth()->user()->name)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') ?: 'A';
     @endphp
 
@@ -107,6 +114,24 @@
                 </div>
 
                 <div class="flex items-center gap-2">
+                    @if ($isSuperAdmin ?? false)
+                        <form method="post" action="{{ route('admin.branch.switch') }}" class="flex items-center">
+                            @csrf
+                            <label for="branch-switcher" class="sr-only">Cabang aktif</label>
+                            <select id="branch-switcher" name="branch_id" onchange="this.form.submit()"
+                                    class="max-w-[150px] rounded-md border border-border-strong bg-surface px-2 py-1.5 text-xs font-medium text-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 sm:max-w-none">
+                                <option value="0" @selected($allBranches ?? false)>Semua cabang</option>
+                                @foreach (($branchOptions ?? collect()) as $branch)
+                                    <option value="{{ $branch->id }}" @selected(! ($allBranches ?? false) && ($currentBranch?->id ?? null) === $branch->id)>{{ $branch->name }}</option>
+                                @endforeach
+                            </select>
+                        </form>
+                    @else
+                        <span class="hidden items-center gap-1.5 rounded-md bg-surface-sunken px-2 py-1 text-xs font-medium text-text-secondary sm:inline-flex">
+                            <x-icon name="layers" class="size-3.5 text-text-tertiary" />
+                            {{ $currentBranch?->name ?? 'Belum ada cabang' }}
+                        </span>
+                    @endif
                     <span id="live-clock" class="tnum hidden text-xs text-text-muted sm:inline" aria-live="off"></span>
                     <span class="hidden h-6 w-px bg-border-subtle sm:block" aria-hidden="true"></span>
                     <form method="post" action="{{ route('admin.logout') }}">

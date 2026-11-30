@@ -78,6 +78,9 @@
                 <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                     <tr>
                         <th class="px-5 py-2.5 font-medium">Tiket</th>
+                        @if ($isSuperAdmin ?? false)
+                            <th class="px-3 py-2.5 font-medium">Cabang</th>
+                        @endif
                         <th class="px-3 py-2.5 font-medium">Pelanggan</th>
                         <th class="px-3 py-2.5 font-medium">Room / Paket</th>
                         <th class="px-3 py-2.5 font-medium">Jadwal</th>
@@ -97,6 +100,9 @@
                                 <p class="tnum font-medium text-text-primary">{{ $ticket->ticket_code ?? '—' }}</p>
                                 <p class="text-xs text-text-muted">{{ $booking->booking_code }}</p>
                             </td>
+                            @if ($isSuperAdmin ?? false)
+                                <td class="whitespace-nowrap px-3 py-3 text-text-secondary">{{ $booking->branch?->name ?? '—' }}</td>
+                            @endif
                             <td class="max-w-[180px] px-3 py-3">
                                 <p class="truncate text-text-primary">{{ $booking->user?->name ?? '—' }}</p>
                                 <p class="truncate text-xs text-text-muted">{{ $booking->user?->email ?? '—' }}</p>
@@ -137,7 +143,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-10">
+                            <td colspan="{{ ($isSuperAdmin ?? false) ? 8 : 7 }}" class="px-5 py-10">
                                 <x-empty-state
                                     icon="ticket"
                                     title="{{ $hasFilter ? 'Tidak ada tiket yang cocok' : 'Tidak ada tiket yang menunggu check-in' }}"

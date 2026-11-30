@@ -21,6 +21,8 @@ import com.example.ukomp.data.model.AvailableRoomsResponse
 import com.example.ukomp.data.model.BookingRequest
 import com.example.ukomp.data.model.BookingResponse
 import com.example.ukomp.data.model.BookingsResponse
+import com.example.ukomp.data.model.BranchItem
+import com.example.ukomp.data.model.BranchesResponse
 import com.example.ukomp.data.model.BundlesResponse
 import com.example.ukomp.data.model.FnbCategoriesResponse
 import com.example.ukomp.data.model.GoogleLoginResponse
@@ -124,7 +126,7 @@ class BookPlayRepository(private val context: Context) {
         if (bookings.isEmpty() && dao.bookingCount(userId) > 0) return@withTransaction
         val bookingEntities = bookings.map { b ->
             val lines = b.items.orEmpty().map { com.example.ukomp.data.model.BookingItemLine(it.item_name, it.quantity, it.subtotal) }
-            BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at, itemsJson = com.google.gson.Gson().toJson(lines))
+            BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at, itemsJson = com.google.gson.Gson().toJson(lines), branchName = b.branch?.name ?: "", branchId = b.branch?.id ?: 0)
         }
         val transactions = bookings.mapNotNull { b -> b.transaction?.let { TransactionEntity(userId, it.id, b.id, it.payment_status, it.payment_method, it.amount, it.paid_at, it.midtrans_transaction_id, null, it.snap_token, it.midtrans_redirect_url) } }
         val tickets = bookings.mapNotNull { b -> b.ticket?.let { TicketEntity(userId, it.id, b.id, it.status, it.checked_in_at, it.checked_out_at) } }
@@ -138,7 +140,7 @@ class BookPlayRepository(private val context: Context) {
     suspend fun applyRemoteBookings(userId: Int, bookings: List<com.example.ukomp.data.model.BookingResponseItem>) = database.withTransaction {
         val bookingEntities = bookings.map { b ->
             val lines = b.items.orEmpty().map { com.example.ukomp.data.model.BookingItemLine(it.item_name, it.quantity, it.subtotal) }
-            BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at, itemsJson = com.google.gson.Gson().toJson(lines))
+            BookingEntity(userId, b.id, b.booking_code, b.room?.id, b.room?.name ?: "", b.booking_date, b.start_time, b.end_time, b.duration_hours, b.room_price_per_hour, b.total_amount, b.status, b.transaction?.payment_status ?: "pending", b.transaction?.payment_method ?: "cash_at_counter", b.ticket?.status ?: "unpaid", b.fnb_subtotal, b.bundle_price, b.bundle?.name ?: "", updatedAt = b.updated_at, itemsJson = com.google.gson.Gson().toJson(lines), branchName = b.branch?.name ?: "", branchId = b.branch?.id ?: 0)
         }
         val transactions = bookings.mapNotNull { b -> b.transaction?.let { TransactionEntity(userId, it.id, b.id, it.payment_status, it.payment_method, it.amount, it.paid_at, it.midtrans_transaction_id, null, it.snap_token, it.midtrans_redirect_url) } }
         val tickets = bookings.mapNotNull { b -> b.ticket?.let { TicketEntity(userId, it.id, b.id, it.status, it.checked_in_at, it.checked_out_at) } }
@@ -157,6 +159,10 @@ class BookPlayRepository(private val context: Context) {
 
     suspend fun cacheBookings(userId: Int, bookings: List<com.example.ukomp.data.model.BookingResponseItem>) = applyRemoteBookings(userId, bookings)
 
+    suspend fun clearCatalog() {
+        database.withTransaction { dao.clearRooms(); dao.clearFnb(); dao.clearBundles(); dao.clearOperatingHours() }
+    }
+
     suspend fun clearUserCache(userId: Int) {
         database.withTransaction { dao.clearProfile(userId); dao.clearBookings(userId); dao.clearTransactions(userId); dao.clearTickets(userId); dao.clearPendingSync(userId); dao.clearBookingDrafts(userId) }
     }
@@ -166,6 +172,30 @@ class BookPlayRepository(private val context: Context) {
     private val PREF_NAME = "name"
 
     fun getToken(): String = preferences.getString(PREF_TOKEN, "") ?: ""
+
+    fun selectedBranchId(): Int = preferences.getInt("branchId", 0)
+
+    fun saveSelectedBranch(branch: BranchItem) {
+        preferences.edit()
+            .putInt("branchId", branch.id)
+            .putString("branchCode", branch.code)
+            .putString("branchName", branch.name)
+            .putString("branchCity", branch.city.orEmpty())
+            .putString("branchAddress", branch.address.orEmpty())
+            .putString("branchPhone", branch.phone.orEmpty())
+            .apply()
+    }
+
+    fun clearSelectedBranch() {
+        preferences.edit()
+            .remove("branchId").remove("branchCode").remove("branchName")
+            .remove("branchCity").remove("branchAddress").remove("branchPhone")
+            .apply()
+    }
+
+    fun selectedBranchName(): String = preferences.getString("branchName", "") ?: ""
+    fun selectedBranchCity(): String = preferences.getString("branchCity", "") ?: ""
+    fun selectedBranchAddress(): String = preferences.getString("branchAddress", "") ?: ""
 
     fun saveToken(token: String, email: String, name: String) {
         preferences.edit()
@@ -181,6 +211,8 @@ class BookPlayRepository(private val context: Context) {
             .remove(PREF_EMAIL)
             .remove(PREF_NAME)
             .remove("userId")
+            .remove("branchId").remove("branchCode").remove("branchName")
+            .remove("branchCity").remove("branchAddress").remove("branchPhone")
             .apply()
     }
 
@@ -200,12 +232,16 @@ class BookPlayRepository(private val context: Context) {
 
     fun logout(token: String): ApiResponse<LogoutResponse> = response(apiService.logout("Bearer $token"), "Logout gagal.")
 
-    fun rooms(token: String): ApiResponse<RoomsResponse> {
-        val first = response(apiService.rooms("Bearer $token", 1), "Gagal memuat ruangan.")
+    fun branches(token: String): ApiResponse<BranchesResponse> = response(apiService.branches("Bearer $token"), "Gagal memuat cabang.")
+
+    private fun branchArgs(branchId: Int?): Int? = branchId?.takeIf { it > 0 }
+
+    fun rooms(token: String, branchId: Int? = null): ApiResponse<RoomsResponse> {
+        val first = response(apiService.rooms("Bearer $token", branchArgs(branchId), 1), "Gagal memuat ruangan.")
         val initial = first.data ?: return first
         val all = initial.data.toMutableList()
         for (page in 2..initial.last_page) {
-            val next = response(apiService.rooms("Bearer $token", page), "Gagal memuat ruangan.")
+            val next = response(apiService.rooms("Bearer $token", branchArgs(branchId), page), "Gagal memuat ruangan.")
             val payload = next.data ?: return ApiResponse(null, next.message)
             if (payload.current_page != page) return ApiResponse(null, "Pagination ruangan tidak konsisten.")
             all += payload.data
@@ -217,13 +253,13 @@ class BookPlayRepository(private val context: Context) {
 
     fun roomCategoryDetail(token: String, categoryId: Int): ApiResponse<RoomCategoryDetail> = response(apiService.roomCategoryDetail("Bearer $token", categoryId), "Gagal memuat detail ruangan.")
 
-    fun fnbCategories(token: String): ApiResponse<FnbCategoriesResponse> = response(apiService.fnbCategories("Bearer $token"), "Gagal memuat menu.")
+    fun fnbCategories(token: String, branchId: Int? = null): ApiResponse<FnbCategoriesResponse> = response(apiService.fnbCategories("Bearer $token", branchArgs(branchId)), "Gagal memuat menu.")
 
-    fun bundles(token: String): ApiResponse<BundlesResponse> = response(apiService.bundles("Bearer $token"), "Gagal memuat paket.")
+    fun bundles(token: String, branchId: Int? = null): ApiResponse<BundlesResponse> = response(apiService.bundles("Bearer $token", branchArgs(branchId)), "Gagal memuat paket.")
 
-    fun operatingHours(token: String): ApiResponse<OperatingHoursResponse> = response(apiService.operatingHours("Bearer $token"), "Gagal memuat jam operasional.")
+    fun operatingHours(token: String, branchId: Int? = null): ApiResponse<OperatingHoursResponse> = response(apiService.operatingHours("Bearer $token", branchArgs(branchId)), "Gagal memuat jam operasional.")
 
-    fun availableRooms(token: String, bookingDate: String, startTime: String, durationHours: Int): ApiResponse<AvailableRoomsResponse> = response(apiService.availableRooms("Bearer $token", bookingDate, startTime, durationHours), "Gagal memeriksa ketersediaan ruangan.")
+    fun availableRooms(token: String, bookingDate: String, startTime: String, durationHours: Int, branchId: Int? = null): ApiResponse<AvailableRoomsResponse> = response(apiService.availableRooms("Bearer $token", bookingDate, startTime, durationHours, branchArgs(branchId)), "Gagal memeriksa ketersediaan ruangan.")
 
     fun bookings(token: String): ApiResponse<BookingsResponse> {
         val first = response(apiService.bookings("Bearer $token", 1), "Gagal memuat booking.")

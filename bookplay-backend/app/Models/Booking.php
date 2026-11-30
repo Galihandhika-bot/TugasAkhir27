@@ -12,7 +12,7 @@ class Booking extends Model
 {
     use HasFactory;
     protected $fillable = [
-        'booking_code', 'user_id', 'room_id', 'bundle_id', 'booking_date',
+        'booking_code', 'user_id', 'branch_id', 'room_id', 'bundle_id', 'booking_date',
         'start_time', 'end_time', 'duration_hours', 'room_price_per_hour',
         'fnb_subtotal', 'bundle_price', 'total_amount', 'status',
     ];
@@ -29,6 +29,7 @@ class Booking extends Model
         ];
     }
 
+    public function branch(): BelongsTo { return $this->belongsTo(Branch::class); }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
     public function room(): BelongsTo { return $this->belongsTo(Room::class); }
     public function bundle(): BelongsTo { return $this->belongsTo(Bundle::class); }
