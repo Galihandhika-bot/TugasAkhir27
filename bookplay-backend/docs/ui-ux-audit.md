@@ -91,6 +91,8 @@ Status: `done` = sudah diperbaiki di commit ini · `next` = teridentifikasi, bel
 | 88 | Email admin cabang tidak bisa diverifikasi | Tidak ada cara mengetahui email cabang benar-benar terkirim; email hanya dikirim ke akun admin | Ditambah **email notifikasi cabang** di form cabang + tombol **Tes email** di daftar cabang, serta ringkasan booking lunas otomatis ke email cabang. Buduran diisi `galihbudi202@gmail.com` | done |
 | 89 | Akun baru tidak muncul di halaman Pengguna | Filter admin cabang hanya menampilkan pengguna yang sudah punya booking di cabangnya, sehingga akun baru (belum booking) tidak terlihat | Registrasi kini menyimpan cabang asal (dipilih di aplikasi, fallback cabang pertama), filter admin cabang memakai `branch_id` atau riwayat booking, dan pengguna lama di-backfill dari booking terakhir | done |
 | 90 | Pengguna cabang lain tetap tidak muncul | Setelah cabang disimpan saat registrasi, akun pelanggan Gedangan tidak tampil di admin Buduran padahal pelanggan bebas booking di cabang mana pun | Direktori pelanggan dijadikan **global** untuk semua admin cabang (daftar + detail); riwayat booking di halaman detail tetap difilter ke cabang admin, dan booking pertama mengunci cabang pelanggan | done |
+| 91 | Foto room tidak konsisten & detail paket tanpa foto | Foto room hilang saat katalog belum dimuat atau foto API kosong; detail paket bundling hanya teks | Foto digabung dari katalog + cache per room (tidak menimpa cache dengan daftar kosong); detail paket menampilkan galeri foto room sesuai tipe paket | done |
+
 
 
 

@@ -61,6 +61,7 @@ import com.example.ukomp.ui.theme.ErrorRed
 import com.example.ukomp.ui.theme.Navy
 import com.example.ukomp.ui.theme.SuccessGreen
 import com.example.ukomp.ui.theme.WarningAmber
+import com.example.ukomp.ui.components.RoomPhotoGallery
 import com.example.ukomp.ui.components.RoomThumbnail
 import com.example.ukomp.ui.screens.RoomDetailScreen
 import com.example.ukomp.ui.screens.RoomDetailView
@@ -151,6 +152,7 @@ data class UiState(
     val rescheduleLoading: Boolean = false, val rescheduleMessage: String = "",
     val pendingOtpEmail: String? = null, val otpResendAvailableAt: Long = 0L,
     val roomPhotos: Map<Int, List<String>> = emptyMap(),
+    val catalogRooms: List<RoomOption> = emptyList(),
     val branches: List<BranchOption> = emptyList(),
     val selectedBranchId: Int? = null,
     val branchName: String = "",
@@ -219,7 +221,7 @@ class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
     private fun observeCachedData() {
         viewModelScope.launch {
             repository.observeRooms().collect { rows ->
-                val availableRooms = rows.filter { it.status.equals("Available", true) && !it.isClosed }.map { RoomOption(it.id, it.name, it.type, it.pricePerHour) }
+                val availableRooms = rows.filter { it.status.equals("Available", true) && !it.isClosed }.map { RoomOption(it.id, it.name, it.type, it.pricePerHour, photos = _state.value.roomPhotos[it.id].orEmpty()) }
                 update { it.copy(rooms = availableRooms, selectedRoomId = it.selectedRoomId?.takeIf { id -> availableRooms.any { room -> room.id == id } }) }
             }
         }
@@ -602,7 +604,9 @@ viewModelScope.launch {
                         .mapNotNull { photo -> photo.url }
                 )
             }
-            val photosByRoom = roomsFromApi.associate { room -> room.id to room.photos }
+            val photosByRoom = roomsFromApi.associate { room ->
+                room.id to room.photos.ifEmpty { _state.value.roomPhotos[room.id].orEmpty() }
+            }
 
             val categoryResponse = repository.fnbCategories(token, branchId)
             if (categoryResponse.data == null) throw IllegalStateException(categoryResponse.message ?: "Gagal memuat menu.")
@@ -688,7 +692,7 @@ viewModelScope.launch {
             }
             val newlyUsed = CheckInNotifier.notifyNewCheckIns(getApplication(), serverBookings, resolvedUserId)
             val usedNotice = newlyUsed.lastOrNull()
-            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, usedTicketCode = usedNotice?.id ?: it.usedTicketCode, usedTicketRoom = usedNotice?.room ?: it.usedTicketRoom, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, branches = branchesFromApi, selectedBranchId = savedBranch?.id, branchName = savedBranch?.name ?: "", branchCity = savedBranch?.city ?: "", branchAddress = savedBranch?.address ?: "", loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message) } }
+            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, usedTicketCode = usedNotice?.id ?: it.usedTicketCode, usedTicketRoom = usedNotice?.room ?: it.usedTicketRoom, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, branches = branchesFromApi, selectedBranchId = savedBranch?.id, branchName = savedBranch?.name ?: "", branchCity = savedBranch?.city ?: "", branchAddress = savedBranch?.address ?: "", loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message, catalogRooms = roomsFromApi) } }
         }, { error -> update { it.copy(loading = false, refreshing = false, syncStatus = if (networkMonitor.isOnline()) "error" else "offline", message = error) } })
     }
 
@@ -729,6 +733,7 @@ viewModelScope.launch {
                 operatingHours = emptyMap(),
                 operatingDays = emptyMap(),
                 roomPhotos = emptyMap(),
+                catalogRooms = emptyList(),
                 message = "Cabang aktif: ${branch.name}."
             )
         }
@@ -1257,7 +1262,9 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
                             type = room.type,
                             price = room.price,
                             remaining = room.remaining,
-                            photoUrls = room.photos.ifEmpty { state.roomPhotos[room.id].orEmpty() }
+                            photoUrls = (room.photos + state.roomPhotos[room.id].orEmpty() +
+                                (state.catalogRooms.firstOrNull { it.id == room.id }?.photos.orEmpty()))
+                                .distinct()
                         ),
                         detail = state.roomCategoryDetail,
                         loading = state.roomDetailLoading,
@@ -2400,6 +2407,22 @@ private fun maskEmail(email: String): String {
                     onAction = { nav.popBackStack() }
                 )
             } else {
+                // Foto memakai room yang tipenya sesuai paket; sumbernya katalog cabang
+                // (bukan ketersediaan tanggal) agar tetap tampil sebelum tanggal dipilih.
+                val bundleRoom = state.catalogRooms.firstOrNull { it.type.equals(bundle.roomType, true) }
+                    ?: state.rooms.firstOrNull { it.type.equals(bundle.roomType, true) }
+                    ?: state.availableRooms.firstOrNull { it.type.equals(bundle.roomType, true) }
+                val bundlePhotos = (bundleRoom?.photos.orEmpty() +
+                    state.roomPhotos[bundleRoom?.id].orEmpty()).distinct()
+
+                if (bundlePhotos.isNotEmpty()) {
+                    RoomPhotoGallery(
+                        urls = bundlePhotos,
+                        contentDescription = "Foto paket ${bundle.name}",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                     Text(bundle.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
