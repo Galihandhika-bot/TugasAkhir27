@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -39,6 +40,8 @@ class BranchController extends Controller
             'is_active' => $request->boolean('is_active', true),
         ]);
 
+        ActivityLogger::log('branch.create', "Cabang {$branch->name} dibuat.", $branch);
+
         return redirect()->route('admin.branches.index')
             ->with('success', "Cabang {$branch->name} dibuat. Lengkapi alamat dan telepon agar tampil di aplikasi.");
     }
@@ -57,6 +60,8 @@ class BranchController extends Controller
         $branch->update($this->validated($request, $branch) + [
             'is_active' => $request->boolean('is_active'),
         ]);
+
+        ActivityLogger::log('branch.update', "Cabang {$branch->name} diperbarui.", $branch);
 
         return redirect()->route('admin.branches.index')->with('success', "Cabang {$branch->name} diperbarui.");
     }

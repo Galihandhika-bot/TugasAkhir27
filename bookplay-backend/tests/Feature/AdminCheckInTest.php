@@ -131,7 +131,7 @@ class AdminCheckInTest extends TestCase
         $this->actingAs($admin)
             ->postJson(route('admin.bookings.check-in', $booking))
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Booking belum dibayar.');
+            ->assertJsonPath('message', 'Booking belum dibayar. Konfirmasi pembayaran atau minta admin mengizinkan scan.');
 
         $this->assertDatabaseHas('bookings', [
             'id' => $booking->id,
@@ -149,7 +149,7 @@ class AdminCheckInTest extends TestCase
         $this->actingAs($admin)
             ->postJson(route('admin.bookings.check-in', $booking))
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Booking tidak dapat check-in.');
+            ->assertJsonPath('message', 'Booking tidak dapat check-in (status tidak aktif).');
     }
 
     public function test_booking_that_is_already_checked_in_cannot_be_checked_in_again(): void
@@ -162,7 +162,7 @@ class AdminCheckInTest extends TestCase
         $this->actingAs($admin)
             ->postJson(route('admin.bookings.check-in', $booking))
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Booking sudah check-in.');
+            ->assertJsonPath('message', 'Tiket sudah terpakai.');
     }
 
     public function test_lookup_with_invalid_code_returns_not_found(): void

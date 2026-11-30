@@ -38,6 +38,7 @@
                 ['label' => 'Jam Operasional', 'url' => route('admin.operating-hours.index'), 'icon' => 'clock', 'active' => 'admin.operating-hours.*'],
                 ['label' => 'Laporan', 'url' => route('admin.reports.index'), 'icon' => 'bar-chart', 'active' => 'admin.reports.*'],
                 ['label' => 'Pengguna', 'url' => route('admin.users.index'), 'icon' => 'users', 'active' => 'admin.users.*'],
+                ['label' => 'Log Aktivitas', 'url' => route('admin.activity-logs.index'), 'icon' => 'clock', 'active' => 'admin.activity-logs.*'],
             ],
         ];
 

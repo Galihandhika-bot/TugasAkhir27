@@ -44,7 +44,7 @@ class BookingController extends Controller
     public function show(Booking $booking): View
     {
         Gate::authorize('view', $booking);
-        return view('admin.bookings.show', ['booking' => $booking->load(['user', 'room', 'bundle', 'items.fnbItem', 'transaction', 'ticket'])]);
+        return view('admin.bookings.show', ['booking' => $booking->load(['user', 'room', 'bundle', 'items.fnbItem', 'transaction', 'ticket', 'scanOverrideBy'])]);
     }
 
     public function updateStatus(UpdateBookingStatusRequest $request, Booking $booking): RedirectResponse

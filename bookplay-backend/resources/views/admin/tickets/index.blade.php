@@ -120,12 +120,12 @@
                                 <p class="tnum text-xs text-text-muted">{{ substr((string) $booking->start_time, 0, 5) }}–{{ substr((string) $booking->end_time, 0, 5) }}</p>
                             </td>
                             <td class="px-3 py-3">
-                                <x-badge :variant="$tone($ticket->status)">{{ ucfirst($ticket->status) }}</x-badge>
+                                <x-badge :variant="$ticket->checked_in_at ? 'success' : $tone($ticket->status)">{{ $ticket->checked_in_at ? 'Terpakai' : ucfirst($ticket->status) }}</x-badge>
                                 <p class="mt-1 text-xs text-text-muted">{{ $booking->transaction?->payment_status === 'paid' ? 'Lunas' : 'Belum dibayar' }}</p>
                             </td>
                             <td class="px-3 py-3 text-xs">
                                 @if ($isLive)
-                                    <x-badge variant="success">Berjalan</x-badge>
+                                    <x-badge variant="success">Terpakai · berjalan</x-badge>
                                     <p class="tnum mt-1 text-text-muted">Masuk {{ $ticket->checked_in_at?->format('H:i') }}</p>
                                 @elseif ($ticket->checked_out_at)
                                     <x-badge variant="neutral">Selesai</x-badge>

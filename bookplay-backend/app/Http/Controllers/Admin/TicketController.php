@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Events\TicketCheckedOut;
 use App\Models\Ticket;
+use App\Support\ActivityLogger;
 use App\Support\BranchContext;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,10 @@ class TicketController extends Controller
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Ticket::class);
+
+        // Sesi yang waktunya habis langsung ditutup, jadi daftar tiket tidak
+        // menampilkan ruangan yang sebenarnya sudah selesai.
+        app(\App\Services\AutoCheckOut::class)->run($this->branch);
 
         $tickets = $this->branch->scopeRelation(Ticket::query(), 'booking')
             ->with(['booking.user', 'booking.room', 'booking.transaction', 'booking.bundle', 'booking.branch'])
@@ -121,6 +126,7 @@ class TicketController extends Controller
         }
 
         $ticket->refresh();
+        ActivityLogger::log('checkout', "Check-out tiket {$bookingCode}.", $ticket);
 
         Log::info('Ticket checked out by admin', [
             'ticket_id' => $ticket->id,

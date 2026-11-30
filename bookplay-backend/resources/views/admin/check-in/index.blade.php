@@ -666,6 +666,25 @@
         <p id="scanner-hint" class="mt-2 text-xs text-text-muted">
             Tanpa kamera? Masukkan kode booking lewat kartu Input manual.
         </p>
+
+        <div id="used-dialog" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/40 p-4" role="dialog" aria-modal="true" aria-labelledby="used-dialog-title">
+            <div class="w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-lg">
+                <div class="flex items-start gap-3">
+                    <span class="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-warning-light text-warning">
+                        <x-icon name="alert" class="size-5" />
+                    </span>
+                    <div>
+                        <h3 id="used-dialog-title" class="text-base font-semibold text-text-primary">Tiket sudah terpakai</h3>
+                        <p id="used-dialog-detail" class="mt-1 text-sm text-text-secondary"></p>
+                    </div>
+                </div>
+                <div class="mt-4 flex justify-end">
+                    <button type="button" id="used-dialog-close" class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:outline-none focus:ring-2 focus:ring-primary/30">
+                        Mengerti
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="flex h-full flex-col rounded-lg border border-border-subtle bg-surface p-5 shadow-sm">
@@ -795,6 +814,7 @@
 
         const lookupUrl = @json(route('admin.check-in.lookup'));
         const checkInUrl = (id) => @json(url('/admin/bookings')) + '/' + id + '/check-in';
+        const allowScanUrl = (id) => @json(url('/admin/bookings')) + '/' + id + '/allow-scan';
         const checkOutUrlBase = @json(url('/admin/tickets'));
         const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
@@ -823,7 +843,7 @@
         const H5Q_PAUSED = (window.Html5QrcodeScannerState && window.Html5QrcodeScannerState.PAUSED) || 3;
 
         const RESUME_DELAY_MS = { success: 2400, error: 4200 };
-        const DUPLICATE_WINDOW_MS = 6000;
+        const DUPLICATE_WINDOW_MS = 1500;
 
         const els = {
             shell: document.getElementById('scanner-shell'),
@@ -857,7 +877,6 @@
         let isBusy = false;                // processing lock selama validasi & check-in
         let lastCode = null;
         let lastCodeAt = 0;
-        let handledCodes = new Set();      // kode yang sudah sukses check-in di sesi ini
         let resumeTimer = null;
         let torchOn = false;
         let torchSupported = false;
@@ -1374,11 +1393,80 @@
         }
 
         function checkInBlockedMessage(booking) {
-            if (booking.checked_in_at) return 'Booking sudah check-in.';
+            if (booking.checked_in_at) return 'Tiket sudah terpakai dan tidak dapat dipindai ulang.';
             if (booking.payment_status && booking.payment_status !== 'paid') return 'Booking belum dibayar.';
             if (booking.status === 'cancelled') return 'Booking dibatalkan.';
             if (booking.status === 'completed') return 'Booking sudah selesai.';
             return 'Booking tidak dapat check-in.';
+        }
+
+        const usedDialog = document.getElementById('used-dialog');
+        const usedDialogDetail = document.getElementById('used-dialog-detail');
+
+        // Dialog jelas saat QR tiket yang sudah dipakai dipindai ulang.
+        function showUsedDialog(booking) {
+            const when = booking.checked_in_at
+                ? new Date(booking.checked_in_at).toLocaleString('id-ID')
+                : '—';
+            usedDialogDetail.textContent =
+                (booking.booking_code || '-') +
+                ' · ' + (booking.room || '-') +
+                ' · check-in ' + when +
+                '. Tiket ini sudah terpakai dan tidak dapat dipindai ulang.';
+            usedDialog.classList.remove('hidden');
+            usedDialog.classList.add('flex');
+            document.getElementById('used-dialog-close').focus();
+        }
+
+        function closeUsedDialog() {
+            usedDialog.classList.add('hidden');
+            usedDialog.classList.remove('flex');
+        }
+
+        document.getElementById('used-dialog-close').addEventListener('click', closeUsedDialog);
+        usedDialog.addEventListener('click', function (event) {
+            if (event.target === usedDialog) closeUsedDialog();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !usedDialog.classList.contains('hidden')) closeUsedDialog();
+        });
+
+        // Tiket tunai yang belum lunas boleh dipindai hanya setelah admin memberi izin.
+        function needsScanPermission(booking) {
+            return !booking.checked_in_at
+                && booking.payment_status && booking.payment_status !== 'paid'
+                && !booking.can_scan_unpaid
+                && ['pending', 'confirmed'].indexOf(booking.status) !== -1;
+        }
+
+        async function allowAndCheckIn(booking, code) {
+            // Satu request: server memberi izin + check-in sekaligus (lebih cepat).
+            const result = await postJson(checkInUrl(booking.id), { allow_unpaid: true });
+            if (!result.ok) {
+                scanFailed(result.message || 'Check-in gagal.', code);
+                return;
+            }
+
+            await onScanSuccess(result.data.booking || booking);
+        }
+
+        function scanNeedsPermission(booking, code) {
+            setScanState(SCAN_STATE.ERROR);
+            setBanner(
+                SCAN_STATE.ERROR,
+                'Tiket belum dibayar',
+                (code ? 'Kode: ' + code + ' · ' : '') + 'Izinkan scan jika pelanggan membayar di kasir.',
+                {
+                    label: 'Izinkan & check-in',
+                    handler: function () {
+                        allowAndCheckIn(booking, code).catch(function () {
+                            scanFailed('Gagal menghubungi server. Coba lagi.', code);
+                        });
+                    },
+                }
+            );
+            setMessage('Tiket belum dibayar. Gunakan tombol "Izinkan & check-in" bila pelanggan membayar tunai di kasir.', 'info');
+            feedback('error');
         }
 
         function onDecoded(decodedText) {
@@ -1392,9 +1480,6 @@
 
             const code = normalizeCode(rawText);
             if (!code) return;
-
-            // Jangan proses ulang tiket yang sudah berhasil check-in di sesi ini.
-            if (handledCodes.has(code)) return;
 
             // Cegah request berulang saat QR yang sama masih di depan kamera.
             const now = Date.now();
@@ -1417,7 +1502,17 @@
 
                 const booking = lookup.data.booking || {};
 
+                if (booking.checked_in_at) {
+                    showUsedDialog(booking);
+                    scanFailed('Tiket sudah terpakai.', code);
+                    return;
+                }
+
                 if (!booking.can_check_in) {
+                    if (needsScanPermission(booking)) {
+                        scanNeedsPermission(booking, code);
+                        return;
+                    }
                     scanFailed(checkInBlockedMessage(booking), code);
                     return;
                 }
@@ -1439,10 +1534,9 @@
 
         async function onScanSuccess(booking) {
             const code = normalizeCode(booking.booking_code || '');
-            if (code) handledCodes.add(code);
 
-            // Check-in berhasil: kamera langsung dimatikan (dilepas) dan tampil panel hasil.
-            await stopScanner();
+            // Check-in berhasil: kamera TIDAK dimatikan supaya scan berikutnya
+            // (termasuk validasi tiket terpakai) langsung bisa dilakukan.
             resetManualResult();
             setScanState(SCAN_STATE.SUCCESS);
             showComplete(booking);
@@ -1453,6 +1547,17 @@
             // Langsung tampilkan di daftar ruangan aktif, lalu rekonsiliasi dengan server.
             upsertRunningRow(booking);
             await refreshRunningList();
+
+            if (window.PlayBookToast) {
+                window.PlayBookToast.show('Check-in berhasil: ' + (booking.booking_code || ''), 'success');
+            }
+
+            // Panel hasil ditutup otomatis; kamera tetap aktif untuk scan berikutnya.
+            window.setTimeout(function () {
+                if (document.hidden) return;
+                hideComplete();
+                if (scanner) setScanState(SCAN_STATE.SCANNING);
+            }, 2000);
         }
 
         function scanFailed(message, code) {
@@ -1503,6 +1608,10 @@
                 ? 'Check-in: ' + new Date(booking.checked_in_at).toLocaleString('id-ID')
                 : 'Belum check-in.';
 
+            if (booking.checked_in_at) {
+                showUsedDialog(booking);
+            }
+
             if (data.checkInSucceeded) {
                 els.checkInBtn.dataset.mode = 'done';
                 els.checkInBtn.disabled = false;
@@ -1511,12 +1620,16 @@
                 els.checkInBtn.dataset.mode = 'checkin';
                 els.checkInBtn.disabled = false;
                 els.checkInBtn.textContent = 'Check-in';
+            } else if (needsScanPermission(booking)) {
+                els.checkInBtn.dataset.mode = 'allow';
+                els.checkInBtn.disabled = false;
+                els.checkInBtn.textContent = 'Izinkan & Check-in';
             } else {
                 els.checkInBtn.dataset.mode = '';
                 els.checkInBtn.disabled = true;
                 const opensAt = booking.check_in_opens_at ? formatClock(booking.check_in_opens_at) : null;
                 els.checkInBtn.textContent = wasCheckedIn
-                    ? 'Sudah check-in'
+                    ? 'Tiket terpakai'
                     : (booking.check_in_too_early && opensAt ? 'Dibuka ' + opensAt : 'Tidak dapat check-in');
             }
 
@@ -1526,9 +1639,11 @@
             if (data.checkInSucceeded) {
                 setMessage('Check-in berhasil.', 'success');
             } else if (wasCheckedIn) {
-                setMessage('Booking sudah check-in.', 'info');
+                setMessage('Tiket sudah terpakai.', 'info');
             } else if (booking.check_in_too_early) {
                 setMessage(booking.check_in_message || 'Check-in belum dibuka.', 'info');
+            } else if (needsScanPermission(booking)) {
+                setMessage('Booking belum dibayar. Izinkan scan bila pelanggan membayar tunai di kasir.', 'info');
             } else {
                 setMessage('Booking ditemukan. Siap check-in.', 'success');
             }
@@ -1750,7 +1865,10 @@
             els.checkInBtn.textContent = 'Memproses...';
 
             try {
-                const result = await postJson(checkInUrl(currentBooking.id), null);
+                const result = await postJson(
+                    checkInUrl(currentBooking.id),
+                    els.checkInBtn.dataset.mode === 'allow' ? { allow_unpaid: true } : null
+                );
 
                 if (!result.ok) {
                     setMessage(result.message || 'Check-in gagal.', 'error');
@@ -1858,6 +1976,12 @@
         syncFrameSize();
         updateFlashUi();
         setScanState(SCAN_STATE.IDLE);
+
+        // Sesi yang jam mainnya habis hilang dari daftar tanpa perlu refresh/checkout manual.
+        window.setInterval(function () {
+            if (document.hidden) return;
+            refreshRunningList();
+        }, 15_000);
     })();
 </script>
 @endsection

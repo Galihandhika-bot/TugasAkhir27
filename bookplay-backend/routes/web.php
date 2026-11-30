@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminNewPasswordController;
 use App\Http\Controllers\Admin\AdminPasswordResetLinkController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoomController;
 use App\Http\Controllers\Admin\RoomPhotoController;
@@ -112,7 +113,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/check-in', [CheckInController::class, 'index'])->name('check-in.index');
         Route::post('/check-in/lookup', [CheckInController::class, 'lookup'])->name('check-in.lookup');
         Route::post('/bookings/{booking}/check-in', [CheckInController::class, 'checkIn'])->name('bookings.check-in');
+        Route::post('/bookings/{booking}/allow-scan', [CheckInController::class, 'allowScan'])->name('bookings.allow-scan');
+        Route::post('/bookings/{booking}/revoke-scan', [CheckInController::class, 'revokeScan'])->name('bookings.revoke-scan');
         Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
         Route::get('/reports/export-csv', [ReportController::class, 'exportCsv'])->name('reports.export-csv');
         Route::get('/reports/export-pdf', [ReportController::class, 'exportPdf'])->name('reports.export-pdf');
         Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions.index');

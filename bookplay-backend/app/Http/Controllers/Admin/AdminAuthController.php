@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\OtpCodeMail;
 use App\Models\EmailVerificationCode;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -132,6 +133,7 @@ class AdminAuthController extends Controller
 
         Auth::login($user, $remember);
         $request->session()->regenerate();
+        ActivityLogger::log('admin.login', 'Login admin berhasil (kata sandi + OTP).');
 
         return redirect()->intended(route('admin.dashboard'))->with('success', 'Berhasil masuk.');
     }

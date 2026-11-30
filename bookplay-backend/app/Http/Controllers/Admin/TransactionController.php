@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Events\TransactionUpdated;
 use App\Models\Transaction;
+use App\Support\ActivityLogger;
 use App\Support\BranchContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -124,6 +125,11 @@ class TransactionController extends Controller
                 'admin_id' => auth()->id(),
             ]);
         });
+
+        ActivityLogger::log('payment.update', "Status pembayaran {$transaction->booking?->booking_code} diubah menjadi {$validated['payment_status']}.", $transaction, [
+            'previous' => $previousStatus,
+            'new' => $validated['payment_status'],
+        ]);
 
         $transaction->refresh()->load(['booking.user', 'booking.room']);
         try {

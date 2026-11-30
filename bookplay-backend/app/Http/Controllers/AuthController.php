@@ -344,6 +344,14 @@ class AuthController extends Controller
             'id_token' => ['required', 'string', 'max:2048'],
         ]);
 
+        if (blank(config('services.google.client_id'))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Login Google belum diaktifkan admin. Gunakan email dan kata sandi.',
+                'error' => 'google_not_configured',
+            ], 422);
+        }
+
         $googleClient = new Google_Client;
         $googleClient->setClientId(config('services.google.client_id'));
         $googleClient->addScope('openid');

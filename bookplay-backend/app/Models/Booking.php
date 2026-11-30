@@ -15,12 +15,14 @@ class Booking extends Model
         'booking_code', 'user_id', 'branch_id', 'room_id', 'bundle_id', 'booking_date',
         'start_time', 'end_time', 'duration_hours', 'room_price_per_hour',
         'fnb_subtotal', 'bundle_price', 'total_amount', 'status',
+        'scan_override_at', 'scan_override_by',
     ];
 
     protected function casts(): array
     {
         return [
             'booking_date' => 'date:Y-m-d',
+            'scan_override_at' => 'datetime',
             'duration_hours' => 'integer',
             'room_price_per_hour' => 'integer',
             'fnb_subtotal' => 'integer',
@@ -36,5 +38,7 @@ class Booking extends Model
     public function items(): HasMany { return $this->hasMany(BookingItem::class); }
     public function transaction(): HasOne { return $this->hasOne(Transaction::class); }
     public function ticket(): HasOne { return $this->hasOne(Ticket::class); }
+
+    public function scanOverrideBy(): BelongsTo { return $this->belongsTo(User::class, 'scan_override_by'); }
     public function reschedules(): HasMany { return $this->hasMany(BookingReschedule::class); }
 }

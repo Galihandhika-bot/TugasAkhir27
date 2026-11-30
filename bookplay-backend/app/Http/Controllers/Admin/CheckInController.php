@@ -7,6 +7,7 @@ use App\Events\BookingUpdated;
 use App\Events\TicketCheckedIn;
 use App\Events\TicketCheckedOut;
 use App\Models\Booking;
+use App\Support\ActivityLogger;
 use App\Support\BranchContext;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -43,7 +44,10 @@ class CheckInController extends Controller
             ->with(['room', 'user', 'ticket', 'transaction'])
             ->where('booking_date', '>=', now()->toDateString())
             ->whereIn('status', ['pending', 'confirmed'])
-            ->whereHas('transaction', fn ($query) => $query->where('payment_status', 'paid'))
+            ->where(function ($query): void {
+                $query->whereHas('transaction', fn ($inner) => $inner->where('payment_status', 'paid'))
+                    ->orWhereNotNull('scan_override_at');
+            })
             ->where(function ($query): void {
                 $query->whereDoesntHave('ticket')
                     ->orWhereHas('ticket', fn ($ticket) => $ticket->whereNull('checked_in_at'));
@@ -58,39 +62,7 @@ class CheckInController extends Controller
 
     private function autoCheckOutExpired(): void
     {
-        $running = $this->branch->scope(Booking::query())
-            ->with(['ticket'])
-            ->whereHas('ticket', function ($query): void {
-                $query->whereNotNull('checked_in_at')->whereNull('checked_out_at');
-            })
-            ->get();
-
-        $now = now();
-
-        foreach ($running as $booking) {
-            $ticket = $booking->ticket;
-            if ($ticket === null) {
-                continue;
-            }
-
-            $startAt = Carbon::createFromFormat('Y-m-d H:i',
-                $booking->booking_date->toDateString().' '.substr((string) $booking->start_time, 0, 5));
-            $expiresAt = $startAt->copy()->addHours((int) $booking->duration_hours);
-
-            if ($now->greaterThanOrEqualTo($expiresAt)) {
-                DB::transaction(function () use ($booking, $ticket, $expiresAt): void {
-                    $ticket->update(['checked_out_at' => $expiresAt]);
-                    $booking->update(['status' => 'completed']);
-                });
-
-                $ticket->refresh();
-                try {
-                    broadcast(new TicketCheckedOut($ticket))->toOthers();
-                } catch (\Throwable $e) {
-                    \Log::warning('Auto check-out broadcast skipped: '.$e->getMessage());
-                }
-            }
-        }
+        app(\App\Services\AutoCheckOut::class)->run($this->branch);
     }
 
     public function lookup(Request $request): JsonResponse
@@ -127,7 +99,7 @@ class CheckInController extends Controller
         ]);
     }
 
-    public function checkIn(Booking $booking): JsonResponse
+    public function checkIn(Request $request, Booking $booking): JsonResponse
     {
         if (! $this->branch->allows($booking->branch_id)) {
             return response()->json([
@@ -146,30 +118,44 @@ class CheckInController extends Controller
             ], 422);
         }
 
-        DB::transaction(function () use ($booking): void {
+        DB::transaction(function () use ($booking, $request): void {
             $locked = Booking::query()
                 ->lockForUpdate()
                 ->with(['transaction', 'ticket'])
                 ->findOrFail($booking->id);
 
-            if ($locked->transaction?->payment_status !== 'paid') {
+            // Tiket yang belum lunas tidak boleh dipindai, kecuali admin sudah
+            // memberikan izin khusus (mis. pelanggan membayar tunai di kasir).
+            if ($locked->transaction?->payment_status !== 'paid' && $locked->scan_override_at === null) {
+                if (! $request->boolean('allow_unpaid')) {
+                    throw new HttpResponseException(response()->json([
+                        'success' => false,
+                        'message' => 'Booking belum dibayar. Konfirmasi pembayaran atau minta admin mengizinkan scan.',
+                    ], 422));
+                }
+
+                // Satu permintaan: izin scan + check-in sekaligus agar tidak menunggu dua request.
+                $locked->update([
+                    'scan_override_at' => now(),
+                    'scan_override_by' => auth()->id(),
+                ]);
+                ActivityLogger::log('scan.allow', "Izin scan diberikan untuk {$locked->booking_code}.", $locked);
+            }
+
+            // Cek "sudah terpakai" lebih dulu: tiket yang sudah dipindai bisa saja
+            // bookingnya sudah berstatus completed (auto check-out), dan tetap harus
+            // dijawab "Tiket sudah terpakai", bukan "tidak dapat check-in".
+            if ($locked->ticket?->checked_in_at !== null) {
                 throw new HttpResponseException(response()->json([
                     'success' => false,
-                    'message' => 'Booking belum dibayar.',
+                    'message' => 'Tiket sudah terpakai.',
                 ], 422));
             }
 
             if (!in_array($locked->status, ['pending', 'confirmed'], true)) {
                 throw new HttpResponseException(response()->json([
                     'success' => false,
-                    'message' => 'Booking tidak dapat check-in.',
-                ], 422));
-            }
-
-            if ($locked->ticket?->checked_in_at !== null) {
-                throw new HttpResponseException(response()->json([
-                    'success' => false,
-                    'message' => 'Booking sudah check-in.',
+                    'message' => 'Booking tidak dapat check-in (status tidak aktif).',
                 ], 422));
             }
 
@@ -192,6 +178,8 @@ class CheckInController extends Controller
                 'admin_id' => auth()->id(),
             ]);
         });
+
+        ActivityLogger::log('checkin', "Check-in {$booking->booking_code} ({$booking->room?->name}).", $booking);
 
         $booking->load(['user', 'room', 'transaction', 'ticket']);
         try {
@@ -249,6 +237,59 @@ class CheckInController extends Controller
         return $code;
     }
 
+    /** Admin mengizinkan scan untuk booking yang belum lunas (mis. bayar di kasir). */
+    public function allowScan(Booking $booking): JsonResponse|\Illuminate\Http\RedirectResponse
+    {
+        Gate::authorize('update', $booking);
+
+        if (! $this->branch->allows($booking->branch_id)) {
+            return $this->scanPermissionResponse($booking, false, $this->otherBranchMessage($booking), 422);
+        }
+
+        $booking->update([
+            'scan_override_at' => now(),
+            'scan_override_by' => auth()->id(),
+        ]);
+
+        Log::info('Admin allowed unpaid ticket scan', [
+            'booking_id' => $booking->id,
+            'booking_code' => $booking->booking_code,
+            'admin_id' => auth()->id(),
+        ]);
+
+        ActivityLogger::log('scan.allow', "Izin scan diberikan untuk {$booking->booking_code}.", $booking);
+
+        return $this->scanPermissionResponse($booking, true, 'Scan diizinkan. Tiket bisa langsung dipindai.', 200);
+    }
+
+    /** Cabut izin scan sebelum tiket benar-benar dipindai. */
+    public function revokeScan(Booking $booking): JsonResponse|\Illuminate\Http\RedirectResponse
+    {
+        Gate::authorize('update', $booking);
+
+        if (! $this->branch->allows($booking->branch_id)) {
+            return $this->scanPermissionResponse($booking, false, $this->otherBranchMessage($booking), 422);
+        }
+
+        if ($booking->ticket?->checked_in_at !== null) {
+            return $this->scanPermissionResponse($booking, false, 'Tiket sudah dipindai, izin tidak bisa dicabut.', 422);
+        }
+
+        $booking->update(['scan_override_at' => null, 'scan_override_by' => null]);
+        ActivityLogger::log('scan.revoke', "Izin scan dicabut untuk {$booking->booking_code}.", $booking);
+
+        return $this->scanPermissionResponse($booking, true, 'Izin scan dicabut. Tiket kembali menunggu pembayaran.', 200);
+    }
+
+    private function scanPermissionResponse(Booking $booking, bool $ok, string $message, int $status): JsonResponse|\Illuminate\Http\RedirectResponse
+    {
+        if (request()->isJson() || request()->ajax()) {
+            return response()->json(['success' => $ok, 'message' => $message], $status);
+        }
+
+        return back()->with($ok ? 'success' : 'error', $message);
+    }
+
     private function bookingPayload(Booking $booking): array
     {
         $ticket = $booking->ticket;
@@ -266,9 +307,13 @@ class CheckInController extends Controller
             'duration_hours' => $booking->duration_hours,
             'status' => $booking->status,
             'payment_status' => $booking->transaction?->payment_status,
+            'can_scan_unpaid' => $booking->scan_override_at !== null,
+            'scan_override_at' => optional($booking->scan_override_at)->toIso8601String(),
             'ticket_id' => $ticket?->id,
             'checked_in_at' => optional($ticket?->checked_in_at)->toIso8601String(),
-            'can_check_in' => $booking->transaction?->payment_status === 'paid'
+            'already_used' => $ticket?->checked_in_at !== null,
+            'used_message' => $ticket?->checked_in_at !== null ? 'Tiket sudah terpakai.' : null,
+            'can_check_in' => ($booking->transaction?->payment_status === 'paid' || $booking->scan_override_at !== null)
                 && in_array($booking->status, ['pending', 'confirmed'], true)
                 && $ticket?->checked_in_at === null
                 && ! $isEarly,

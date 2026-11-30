@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use App\Support\ActivityLogger;
 use Illuminate\View\View;
 
 class StaffController extends Controller
@@ -64,6 +65,10 @@ class StaffController extends Controller
         ]);
 
         $target = $user->fresh('branch');
+
+        ActivityLogger::log('staff.update', "Peran {$user->email} diubah menjadi {$this->roleLabel($target)}.", $user, [
+            'role' => $target, 'branch_id' => $user->branch_id,
+        ]);
 
         return back()->with('success', "Akun {$user->email} sekarang {$this->roleLabel($target)}.");
     }

@@ -155,7 +155,10 @@ data class UiState(
     val selectedBranchId: Int? = null,
     val branchName: String = "",
     val branchCity: String = "",
-    val branchAddress: String = ""
+    val branchAddress: String = "",
+    // Dialog "Tiket sudah terpakai" sekali tampil saat admin memindai tiket.
+    val usedTicketCode: String = "",
+    val usedTicketRoom: String = ""
 )
 
 class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
@@ -170,6 +173,25 @@ class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
     init {
         observeCachedData()
         observeConnectivity()
+        // Cek status tiket tiap 8 detik (endpoint ringan) supaya notifikasi
+        // check-in muncul cepat, tanpa menunggu sinkronisasi penuh.
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(8_000)
+                if (_state.value.loggedIn && networkMonitor.isOnline()) {
+                    pollTicketStatus()
+                }
+            }
+        }
+        // Sinkronisasi katalog tetap berkala, tetapi lebih jarang.
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(120_000)
+                if (_state.value.loggedIn && networkMonitor.isOnline() && !_state.value.refreshing) {
+                    refreshServerData()
+                }
+            }
+        }
     }
 
     private fun observeConnectivity() {
@@ -498,6 +520,48 @@ viewModelScope.launch {
         }, { error -> mainHandler.post { update { it.copy(loading = false) }; done(false, error) } })
     }
 
+    private var ticketPollBusy = false
+
+    /**
+     * Ambil status tiket saja (ringan) untuk mendeteksi check-in lebih cepat.
+     * Dipakai oleh loop 8 detik dan saat aplikasi kembali ke depan.
+     */
+    fun pollTicketStatus() {
+        val snapshot = _state.value
+        if (ticketPollBusy || !snapshot.loggedIn || snapshot.token.isBlank() || !networkMonitor.isOnline()) return
+        ticketPollBusy = true
+        apiCall({
+            try {
+                val result = repository.tickets(snapshot.token)
+                val tickets = result.data?.data ?: return@apiCall
+                val byId = tickets.associateBy { it.id }
+                val merged = _state.value.bookings.map { booking ->
+                    val ticket = byId[booking.serverId] ?: return@map booking
+                    booking.copy(
+                        checkedInAt = ticket.checked_in_at ?: booking.checkedInAt,
+                        checkedOutAt = ticket.checked_out_at ?: booking.checkedOutAt,
+                        ticketStatus = ticket.status,
+                    )
+                }
+                val newlyUsed = CheckInNotifier.notifyNewCheckIns(getApplication(), merged, snapshot.userId)
+                val notice = newlyUsed.lastOrNull()
+                if (merged != _state.value.bookings || notice != null) {
+                    mainHandler.post {
+                        update {
+                            it.copy(
+                                bookings = merged,
+                                usedTicketCode = notice?.id ?: it.usedTicketCode,
+                                usedTicketRoom = notice?.room ?: it.usedTicketRoom
+                            )
+                        }
+                    }
+                }
+            } finally {
+                ticketPollBusy = false
+            }
+        }, onError = { /* polling diam-diam; error ditangani loop berikutnya */ })
+    }
+
     fun refreshServerData() {
         val token = _state.value.token
         if (token.isBlank() || _state.value.refreshing) return
@@ -630,7 +694,9 @@ viewModelScope.launch {
                 pendingCount > 0 -> "Online · $pendingCount perubahan menunggu sinkronisasi."
                 else -> "Online · data tersinkron."
             }
-            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, branches = branchesFromApi, selectedBranchId = savedBranch?.id, branchName = savedBranch?.name ?: "", branchCity = savedBranch?.city ?: "", branchAddress = savedBranch?.address ?: "", loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message) } }
+            val newlyUsed = CheckInNotifier.notifyNewCheckIns(getApplication(), serverBookings, resolvedUserId)
+            val usedNotice = newlyUsed.lastOrNull()
+            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, usedTicketCode = usedNotice?.id ?: it.usedTicketCode, usedTicketRoom = usedNotice?.room ?: it.usedTicketRoom, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, branches = branchesFromApi, selectedBranchId = savedBranch?.id, branchName = savedBranch?.name ?: "", branchCity = savedBranch?.city ?: "", branchAddress = savedBranch?.address ?: "", loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message) } }
         }, { error -> update { it.copy(loading = false, refreshing = false, syncStatus = if (networkMonitor.isOnline()) "error" else "offline", message = error) } })
     }
 
@@ -788,6 +854,7 @@ viewModelScope.launch {
 
     fun chooseBundle(id: Int, name: String) = update { it.copy(selectedBundle = name, selectedBundleId = id) }
     fun clearMessage() = update { it.copy(message = "") }
+    fun dismissUsedTicketNotice() = update { it.copy(usedTicketCode = "", usedTicketRoom = "") }
 
     fun saveProfile(name: String) {
         val s = _state.value
@@ -816,6 +883,24 @@ viewModelScope.launch {
 
     fun setPaymentChannel(channel: String) { update { it.copy(paymentChannel = channel) } }
 
+
+    /** Kembalikan form booking ke kondisi awal setelah booking berhasil dibuat. */
+    private fun resetBookingForm() = update {
+        it.copy(
+            selectedRoom = "Regular",
+            selectedRoomId = null,
+            selectedDate = "",
+            selectedTime = "19:00",
+            duration = 2,
+            cart = emptyMap(),
+            selectedBundle = "",
+            selectedBundleId = null,
+            availableRooms = emptyList(),
+            availableRoomsLoaded = false,
+            availabilityNote = "",
+            paymentChannel = ""
+        )
+    }
 
     fun createBooking(method: String = "cash_at_counter", done: (Boolean, String, Int?) -> Unit) {
         val s = _state.value
@@ -855,7 +940,8 @@ viewModelScope.launch {
             apiCall({
                 kotlinx.coroutines.runBlocking { repository.enqueueBooking(s.userId, request) }
                 mainHandler.post {
-                    update { it.copy(cart = emptyMap(), selectedBundle = "", loading = false, isOnline = false, syncStatus = "offline", message = "Booking disimpan offline. Akan dikirim otomatis saat koneksi pulih.") }
+                    update { it.copy(loading = false, isOnline = false, syncStatus = "offline", message = "Booking disimpan offline. Akan dikirim otomatis saat koneksi pulih.") }
+                    resetBookingForm()
                     done(false, "offline-queued", null)
                 }
             })
@@ -866,7 +952,8 @@ viewModelScope.launch {
             val result = repository.storeBooking(s.token, request)
             val booking = result.data ?: throw IllegalStateException(result.message ?: "Booking gagal.")
             mainHandler.post {
-                update { it.copy(cart = emptyMap(), selectedBundle = "", loading = false, message = if (method == "midtrans") "Booking dibuat. Menyiapkan pembayaran…" else "Booking dibuat. Pembayaran belum lunas.") }
+                update { it.copy(loading = false, message = if (method == "midtrans") "Booking dibuat. Menyiapkan pembayaran…" else "Booking dibuat. Pembayaran belum lunas.") }
+                resetBookingForm()
                 refreshServerData(); done(true, booking.booking_code, booking.id)
             }
         }, { error -> mainHandler.post { update { it.copy(loading = false, message = error) }; done(false, error, null) } })
@@ -933,15 +1020,13 @@ viewModelScope.launch {
                 mainHandler.post {
                     update {
                         it.copy(
-                            cart = emptyMap(),
-                            selectedBundle = "",
-                            selectedBundleId = null,
                             loading = false,
                             isOnline = false,
                             syncStatus = "offline",
                             message = "Booking paket disimpan offline. Akan dikirim otomatis saat koneksi pulih."
                         )
                     }
+                    resetBookingForm()
                     done(false, "offline-queued", null)
                 }
             })
@@ -955,13 +1040,11 @@ viewModelScope.launch {
             mainHandler.post {
                 update {
                     it.copy(
-                        cart = emptyMap(),
-                        selectedBundle = "",
-                        selectedBundleId = null,
                         loading = false,
                         message = if (method == "midtrans") "Booking paket dibuat. Menyiapkan pembayaran…" else "Booking paket dibuat. Pembayaran belum lunas."
                     )
                 }
+                resetBookingForm()
                 refreshServerData()
                 done(true, booking.booking_code, booking.id)
             }
@@ -1056,6 +1139,12 @@ class MainActivity : AppCompatActivity() {
     lateinit var midtransLauncher: androidx.activity.result.ActivityResultLauncher<android.content.Intent>
     private val vmHolder: BookPlayViewModel by lazy { androidx.lifecycle.ViewModelProvider(this)[BookPlayViewModel::class.java] }
 
+    override fun onResume() {
+        super.onResume()
+        // Segera periksa tiket saat aplikasi kembali aktif, jangan tunggu loop.
+        vmHolder.pollTicketStatus()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         midtransLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
@@ -1071,6 +1160,12 @@ class MainActivity : AppCompatActivity() {
                 .enableLog(BuildConfig.DEBUG)
                 .withColorTheme(CustomColorTheme("#FF725E", "#102A43", "#102A43"))
                 .build()
+        }
+        CheckInNotifier.ensureChannel(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
         enableEdgeToEdge()
         setContent { UkompTheme { PlayBookApp(vmHolder) } }
@@ -1110,6 +1205,22 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
     LaunchedEffect(state.loggedIn) { if (state.loggedIn) vm.refreshServerData() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); splash = false }
     if (splash) Splash() else {
+        if (state.usedTicketCode.isNotBlank()) {
+            AlertDialog(
+                onDismissRequest = { vm.dismissUsedTicketNotice() },
+                title = { Text("Tiket sudah terpakai") },
+                text = {
+                    Text(
+                        "Tiket ${state.usedTicketCode}" +
+                            (if (state.usedTicketRoom.isNotBlank()) " (${state.usedTicketRoom})" else "") +
+                            " sudah dipindai admin. Tiket ini tidak bisa dipindai lagi."
+                    )
+                },
+                confirmButton = {
+                    TextButton({ vm.dismissUsedTicketNotice() }) { Text("Mengerti") }
+                }
+            )
+        }
         val nav = rememberNavController()
         LaunchedEffect(state.loggedIn, state.selectedBranchId, state.branches.size) {
             if (state.loggedIn && state.selectedBranchId == null && state.branches.isNotEmpty()) {
@@ -1757,7 +1868,8 @@ private fun maskEmail(email: String): String {
 
 @Composable private fun HomeScreen(nav: NavHostController, state: UiState) {
     val nickname = state.name.trim().ifBlank { "Player" }
-    val latest = state.bookings.firstOrNull()
+    // Kartu "Booking terakhir" memakai booking terbaru, bukan urutan cache.
+    val latest = state.bookings.maxByOrNull { if (it.serverId > 0) it.serverId else Int.MAX_VALUE }
     val latestCover = latest?.let { booking ->
         state.rooms.firstOrNull { it.name.equals(booking.room, ignoreCase = true) }?.photos?.firstOrNull()
             ?: state.roomPhotos.entries.firstOrNull { entry -> state.rooms.any { it.id == entry.key && it.name.equals(booking.room, true) } }?.value?.firstOrNull()
@@ -3212,7 +3324,13 @@ private fun maskEmail(email: String): String {
             else ErrorCard(state.message)
         }
 
-        state.bookings.forEach { booking ->
+        // Transaksi terbaru selalu di atas: urutkan dari nomor booking (serverId),
+        // bukan dari tanggal/jam main.
+        val transactions = state.bookings.sortedWith(
+            compareByDescending<Booking> { if (it.serverId > 0) it.serverId else Int.MAX_VALUE }
+        )
+
+        transactions.forEach { booking ->
             val paymentStatus = booking.paymentStatus.lowercase(Locale.ROOT)
             val (label, tone) = when {
                 booking.pendingSync -> "Menunggu sinkronisasi" to WarningAmber
@@ -3489,18 +3607,30 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
 
 @Composable private fun TicketScreen(nav: NavHostController, vm: BookPlayViewModel, state: UiState) {
     LaunchedEffect(Unit) { vm.refreshServerData() }
-    // Tiket yang sudah discan admin tidak ditampilkan lagi supaya tidak terpakai dua kali.
-    val paidTickets = state.bookings.filter {
-        it.bookingStatus in setOf("pending", "confirmed") && it.paymentStatus == "paid" && it.ticketStatus == "paid"
+    var usedDetail by remember { mutableStateOf<Booking?>(null) }
+    // Tiket yang sudah dipindai (dipakai) langsung dihilangkan dari daftar.
+    // Tiket yang belum dipindai tetap tampil sampai jam main berakhir.
+    val nowMillis = System.currentTimeMillis()
+    fun sessionEnded(booking: Booking): Boolean {
+        val start = runCatching {
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                .parse("${booking.date} ${booking.time.take(5)}")?.time
+        }.getOrNull() ?: return false
+        return nowMillis >= start + booking.duration * 3_600_000L
+    }
+
+    val tickets = state.bookings.filter {
+        it.bookingStatus in setOf("pending", "confirmed", "completed") &&
+            it.ticketStatus in setOf("paid", "unpaid") &&
+            it.checkedInAt == null &&
+            !sessionEnded(it)
     }
     // Urutkan tiket dari booking terbaru (serverId auto-increment), bukan dari jam mulai.
-    val active = paidTickets
-        .filter { it.checkedInAt == null }
-        .sortedWith(
-            compareByDescending<Booking> { if (it.serverId > 0) it.serverId else Int.MAX_VALUE }
-                .thenByDescending { it.date }
-                .thenByDescending { it.time }
-        )
+    val active = tickets.sortedWith(
+        compareByDescending<Booking> { if (it.serverId > 0) it.serverId else Int.MAX_VALUE }
+            .thenByDescending { it.date }
+            .thenByDescending { it.time }
+    )
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Header("Tiket", "Tunjukkan QR ini saat check-in")
@@ -3508,17 +3638,12 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
         if (state.loading && active.isEmpty()) LoadingRow("Memuat tiket…")
 
         if (active.isEmpty() && !state.loading) {
-            val alreadyScanned = paidTickets.isNotEmpty()
             EmptyStateCard(
                 icon = Icons.Default.ConfirmationNumber,
-                title = if (alreadyScanned) "Tiket sudah dipakai" else "Belum ada tiket aktif",
-                description = if (alreadyScanned) {
-                    "Admin sudah memindai tiket kamu, jadi QR lama tidak berlaku. Sisa waktu bermain bisa dilihat di menu Transaksi."
-                } else {
-                    "Tiket muncul otomatis setelah pembayaran booking dikonfirmasi."
-                },
-                actionLabel = if (alreadyScanned) "Lihat transaksi" else "Buat booking",
-                onAction = { nav.navigate(if (alreadyScanned) "transaksi" else "booking") }
+                title = "Belum ada tiket aktif",
+                description = "Tiket muncul otomatis setelah booking dibuat, termasuk yang masih menunggu pembayaran di kasir.",
+                actionLabel = "Buat booking",
+                onAction = { nav.navigate("booking") }
             )
         }
 
@@ -3530,9 +3655,17 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp)) {
+                    val unpaid = booking.paymentStatus != "paid"
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("TIKET AKTIF", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
-                        StatusChip("Lunas", SuccessGreen)
+                        Text(
+                            "TIKET AKTIF",
+                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                            color = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f)
+                        )
+                        StatusChip(
+                            if (unpaid) "Belum dibayar" else "Lunas",
+                            if (unpaid) WarningAmber else SuccessGreen
+                        )
                     }
 
                     Text(booking.id, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
@@ -3581,7 +3714,11 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
                     }
 
                     Text(
-                        "Tunjukkan QR ke admin untuk check-in",
+                        if (unpaid) {
+                            "Tunjukkan QR ke admin. Tiket bisa dipindai setelah pembayaran atau setelah admin mengizinkan scan."
+                        } else {
+                            "Tunjukkan QR ke admin untuk check-in"
+                        },
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -3598,7 +3735,73 @@ private fun canRescheduleBooking(booking: Booking): Boolean {
             }
         }
 
+        // Tiket yang sudah dipindai tetap terlihat sebagai bukti, tanpa QR,
+        // agar pelanggan tahu tiketnya sudah terpakai dan tidak bisa dipakai lagi.
+        val used = state.bookings
+            .filter { it.checkedInAt != null && it.bookingStatus in setOf("pending", "confirmed", "completed") }
+            .sortedByDescending { if (it.serverId > 0) it.serverId else Int.MAX_VALUE }
+
+        if (used.isNotEmpty()) {
+            Text(
+                "Tiket terpakai",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp)
+            )
+            used.forEach { booking ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()
+                        .clickable { usedDetail = booking }
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "TIKET TERPAKAI",
+                                fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
+                            )
+                            StatusChip("Terpakai", MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(booking.id, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
+                        Text(
+                            "${booking.room}${if (booking.branch.isNotBlank()) " · ${booking.branch}" else ""}",
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "${tanggalId(booking.date)} · ${booking.time} · ${booking.duration} jam",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp)
+                        )
+                        Text(
+                            "Sudah dipindai admin. QR tiket tidak berlaku lagi.",
+                            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(20.dp))
+    }
+
+    usedDetail?.let { booking ->
+        AlertDialog(
+            onDismissRequest = { usedDetail = null },
+            title = { Text("Tiket sudah terpakai") },
+            text = {
+                Text(
+                    "Tiket ${booking.id}" +
+                        (if (booking.room.isNotBlank()) " (${booking.room})" else "") +
+                        " sudah dipindai admin. QR tiket ini tidak berlaku lagi."
+                )
+            },
+            confirmButton = {
+                TextButton({ usedDetail = null }) { Text("Mengerti") }
+            }
+        )
     }
 }
 

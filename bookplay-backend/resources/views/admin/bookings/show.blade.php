@@ -195,6 +195,36 @@
                     </form>
                 @endif
 
+                @if ($currentPayment !== 'paid')
+                    <div class="rounded-md border border-border-subtle bg-surface-sunken/60 p-3">
+                        <p class="text-xs font-medium text-text-primary">Izin scan tiket</p>
+                        @if ($booking->scan_override_at === null)
+                            <p class="mt-1 text-xs text-text-secondary">Booking belum dibayar, jadi tiket belum bisa dipindai. Izinkan scan hanya bila pelanggan membayar tunai di kasir.</p>
+                            <form method="post" action="{{ route('admin.bookings.allow-scan', $booking) }}" class="mt-2">
+                                @csrf
+                                <x-app-button type="submit" variant="secondary" class="w-full justify-start">
+                                    <x-icon name="qr-code" class="size-4" />
+                                    Izinkan scan sebelum bayar
+                                </x-app-button>
+                            </form>
+                        @else
+                            <p class="mt-1 text-xs text-text-secondary">
+                                Diizinkan {{ $booking->scan_override_at->format('d M Y H:i') }}@if ($booking->scanOverrideBy) oleh {{ $booking->scanOverrideBy->name }}@endif.
+                                Pembayaran tetap belum lunas.
+                            </p>
+                            @if ($booking->ticket?->checked_in_at === null)
+                                <form method="post" action="{{ route('admin.bookings.revoke-scan', $booking) }}" class="mt-2">
+                                    @csrf
+                                    <x-app-button type="submit" variant="ghost" class="w-full justify-start">
+                                        <x-icon name="x" class="size-4" />
+                                        Cabut izin scan
+                                    </x-app-button>
+                                </form>
+                            @endif
+                        @endif
+                    </div>
+                @endif
+
                 @if ($booking->ticket)
                     <x-app-button href="{{ route('admin.tickets.show', $booking->ticket) }}" variant="secondary" class="w-full justify-start">
                         <x-icon name="ticket" class="size-4" />

@@ -131,3 +131,17 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 ```
+
+## Scan tiket & notifikasi check-in
+
+- Tiket dengan pembayaran **belum lunas** tidak bisa dipindai; pesan: "Booking belum dibayar. Konfirmasi pembayaran atau minta admin mengizinkan scan."
+- Admin dapat memberi izin lewat halaman **Booking → detail → Izin scan tiket → "Izinkan scan sebelum bayar"** (tercatat waktu dan admin; bisa dicabut selama tiket belum dipindai). Izin tidak mengubah status pembayaran.
+- Setelah admin memindai tiket, aplikasi pelanggan mengirim **notifikasi lokal "Check-in berhasil"** saat sinkronisasi (aplikasi memeriksa tiket tiap menit selama aplikasi berjalan). Ini bukan FCM: notifikasi muncul saat aplikasi aktif di latar/foreground, bukan saat aplikasi dimatikan total.
+
+
+## Log aktivitas & login Google
+
+- Menu **Pengaturan → Log Aktivitas** mencatat aksi admin: login, ubah pembayaran, izin/cabut scan,
+  check-in, check-out, tambah/ubah cabang, dan ubah peran staf. Admin cabang hanya melihat log cabangnya.
+- Login Google memerlukan `GOOGLE_CLIENT_ID` di `.env`. Bila kosong, aplikasi menampilkan pesan
+  "Login Google belum diaktifkan admin" dan pengguna diarahkan memakai email + kata sandi.
