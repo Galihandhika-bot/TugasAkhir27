@@ -92,6 +92,16 @@ Status: `done` = sudah diperbaiki di commit ini · `next` = teridentifikasi, bel
 | 89 | Akun baru tidak muncul di halaman Pengguna | Filter admin cabang hanya menampilkan pengguna yang sudah punya booking di cabangnya, sehingga akun baru (belum booking) tidak terlihat | Registrasi kini menyimpan cabang asal (dipilih di aplikasi, fallback cabang pertama), filter admin cabang memakai `branch_id` atau riwayat booking, dan pengguna lama di-backfill dari booking terakhir | done |
 | 90 | Pengguna cabang lain tetap tidak muncul | Setelah cabang disimpan saat registrasi, akun pelanggan Gedangan tidak tampil di admin Buduran padahal pelanggan bebas booking di cabang mana pun | Direktori pelanggan dijadikan **global** untuk semua admin cabang (daftar + detail); riwayat booking di halaman detail tetap difilter ke cabang admin, dan booking pertama mengunci cabang pelanggan | done |
 | 91 | Foto room tidak konsisten & detail paket tanpa foto | Foto room hilang saat katalog belum dimuat atau foto API kosong; detail paket bundling hanya teks | Foto digabung dari katalog + cache per room (tidak menimpa cache dengan daftar kosong); detail paket menampilkan galeri foto room sesuai tipe paket | done |
+| 92 | Jam operasional tidak bisa diganti | Validasi unik `day_of_week` tidak dibatasi cabang, sehingga hari yang sama di cabang lain membuat penyimpanan ditolak | Aturan unik kini per cabang (update memakai cabang baris yang diedit, tambah memakai cabang aktif); ditambah tes untuk admin Buduran saat Gedangan punya hari yang sama | done |
+| 93 | Daftar item F&B tidak terkelompok | Semua menu tampil datar dengan kolom kategori berulang, sulit dipindai saat menu banyak | Daftar item dikelompokkan per kategori (header grup + jumlah item), kolom kategori dihapus, urutan kategori dan nama item alfabetis, ringkasan total item/kategori di bawah tabel | done |
+| 94 | Room tidak bisa diedit | Panel foto berisi `<form>` bersarang di dalam form edit, sehingga tombol **Simpan perubahan** tidak mengirim data room | Form foto diganti tombol aksi berbasis `fetch` (unggah/geser/cover/hapus), halaman edit kini hanya punya satu form valid; ditambah tes yang memastikan tidak ada form di panel foto | done |
+| 95 | Simpan perubahan room tetap gagal | Selain panel foto, form **Hapus room** juga bersarang di dalam form edit sehingga form utama tetap terpotong sebelum tombol simpan | Form hapus dipindah ke luar form edit (form tersembunyi + tombol konfirmasi), dan tes memastikan seluruh form utama utuh sampai tombol **Simpan perubahan** | done |
+| 96 | Super admin bisa scan lintas cabang tanpa memilih cabang | Mode "Semua cabang" mengizinkan pemindaian tiket cabang mana pun sehingga rawan salah check-in | Mode semua cabang kini hanya memantau: banner meminta pilih cabang, area scanner/input manual disembunyikan, dan endpoint lookup/check-in/izin scan menolak 422 sampai cabang dipilih | done |
+
+
+
+
+
 
 
 

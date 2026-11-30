@@ -48,41 +48,31 @@
                                 <span class="absolute left-2 top-2 rounded bg-primary/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Cover</span>
                             @endif
 
+                            {{-- Tombol foto memakai fetch, bukan <form>, agar tidak bersarang di form edit room. --}}
                             <div class="flex items-center justify-between gap-1 border-t border-border-subtle bg-surface px-1.5 py-1">
                                 <div class="flex items-center gap-0.5">
-                                    <form method="post" action="{{ route('admin.rooms.photos.move', [$room, $photo]) }}">
-                                        @csrf
-                                        <input type="hidden" name="direction" value="up">
-                                        <button type="submit" class="rounded p-1 text-text-muted hover:bg-surface-sunken hover:text-text-primary" aria-label="Geser foto ke kiri" @disabled($loop->first)>
-                                            <x-icon name="arrow-left" class="size-3.5" />
-                                        </button>
-                                    </form>
-                                    <form method="post" action="{{ route('admin.rooms.photos.move', [$room, $photo]) }}">
-                                        @csrf
-                                        <input type="hidden" name="direction" value="down">
-                                        <button type="submit" class="rounded p-1 text-text-muted hover:bg-surface-sunken hover:text-text-primary" aria-label="Geser foto ke kanan" @disabled($loop->last)>
-                                            <x-icon name="chevron-right" class="size-3.5" />
-                                        </button>
-                                    </form>
+                                    <button type="button" data-photo-action="move" data-url="{{ route('admin.rooms.photos.move', [$room, $photo]) }}" data-direction="up"
+                                            class="rounded p-1 text-text-muted hover:bg-surface-sunken hover:text-text-primary disabled:opacity-40" aria-label="Geser foto ke kiri" @disabled($loop->first)>
+                                        <x-icon name="arrow-left" class="size-3.5" />
+                                    </button>
+                                    <button type="button" data-photo-action="move" data-url="{{ route('admin.rooms.photos.move', [$room, $photo]) }}" data-direction="down"
+                                            class="rounded p-1 text-text-muted hover:bg-surface-sunken hover:text-text-primary disabled:opacity-40" aria-label="Geser foto ke kanan" @disabled($loop->last)>
+                                        <x-icon name="chevron-right" class="size-3.5" />
+                                    </button>
                                 </div>
 
                                 <div class="flex items-center gap-0.5">
                                     @unless ($photo->is_cover)
-                                        <form method="post" action="{{ route('admin.rooms.photos.cover', [$room, $photo]) }}">
-                                            @csrf
-                                            <button type="submit" class="rounded p-1 text-text-muted hover:bg-brand-soft hover:text-secondary" aria-label="Jadikan cover">
-                                                <x-icon name="star" class="size-3.5" />
-                                            </button>
-                                        </form>
-                                    @endunless
-                                    <form method="post" action="{{ route('admin.rooms.photos.destroy', [$room, $photo]) }}"
-                                          onsubmit="return confirm('Hapus foto ini? Tindakan tidak bisa dibatalkan.')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="rounded p-1 text-text-muted hover:bg-error-light hover:text-error" aria-label="Hapus foto">
-                                            <x-icon name="trash" class="size-3.5" />
+                                        <button type="button" data-photo-action="cover" data-url="{{ route('admin.rooms.photos.cover', [$room, $photo]) }}"
+                                                class="rounded p-1 text-text-muted hover:bg-brand-soft hover:text-secondary" aria-label="Jadikan cover">
+                                            <x-icon name="star" class="size-3.5" />
                                         </button>
-                                    </form>
+                                    @endunless
+                                    <button type="button" data-photo-action="delete" data-url="{{ route('admin.rooms.photos.destroy', [$room, $photo]) }}"
+                                            data-confirm="Hapus foto ini? Tindakan tidak bisa dibatalkan."
+                                            class="rounded p-1 text-text-muted hover:bg-error-light hover:text-error" aria-label="Hapus foto">
+                                        <x-icon name="trash" class="size-3.5" />
+                                    </button>
                                 </div>
                             </div>
                         </li>
@@ -93,8 +83,7 @@
             @endif
 
             @if ($photos->count() < $max)
-                <form method="post" action="{{ route('admin.rooms.photos.store', $room) }}" enctype="multipart/form-data" class="mt-5" data-dropzone>
-                    @csrf
+                <div class="mt-5" data-photo-uploader data-url="{{ route('admin.rooms.photos.store', $room) }}">
                     <label for="room-photos" class="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-border-strong bg-surface-sunken/50 px-4 py-6 text-center transition-colors duration-150 hover:border-secondary/60 hover:bg-brand-soft/40">
                         <x-icon name="upload" class="size-5 text-text-tertiary" />
                         <span class="text-sm font-medium text-text-primary">Tarik foto ke sini atau klik untuk memilih</span>
@@ -104,18 +93,14 @@
 
                     <div data-photo-preview class="mt-3 hidden grid-cols-2 gap-2 sm:grid-cols-4"></div>
 
-                    @error('photos')
-                        <p class="mt-2 text-xs text-error">{{ $message }}</p>
-                    @enderror
-
                     <div class="mt-3 flex items-center justify-between gap-2">
                         <p data-photo-count class="text-xs text-text-muted">Belum ada file dipilih.</p>
-                        <x-app-button type="submit" size="sm">
+                        <x-app-button type="button" size="sm" data-photo-upload>
                             <x-icon name="upload" class="size-4" />
                             Unggah foto
                         </x-app-button>
                     </div>
-                </form>
+                </div>
             @else
                 <p class="mt-4 text-xs text-text-muted">Batas {{ $max }} foto tercapai. Hapus salah satu foto untuk menambah yang baru.</p>
             @endif
@@ -128,6 +113,7 @@
     // One small helper drives both upload surfaces: the edit form (immediate upload)
     // and the create form (files submitted together with the room).
     const playbookMax = {{ (int) config('room_photos.max_per_room', 8) }};
+    const playbookCsrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
 
     function wirePhotoPicker(root, input, preview, count, zone) {
         if (!input) return;
@@ -184,14 +170,53 @@
         });
     }
 
-    document.querySelectorAll('[data-dropzone]').forEach((zone) => {
+    document.querySelectorAll('[data-photo-uploader]').forEach((zone) => {
+        const input = zone.querySelector('[data-photo-input]');
+        const button = zone.querySelector('[data-photo-upload]');
+
         wirePhotoPicker(
             zone,
-            zone.querySelector('[data-photo-input]'),
+            input,
             zone.querySelector('[data-photo-preview]'),
             zone.querySelector('[data-photo-count]'),
             zone
         );
+
+        if (!button || !input) return;
+
+        button.addEventListener('click', async () => {
+            if (!input.files || input.files.length === 0) {
+                if (window.PlayBookToast) window.PlayBookToast.show('Pilih foto terlebih dahulu.', 'warning');
+                return;
+            }
+
+            const body = new FormData();
+            body.append('_token', playbookCsrf);
+            Array.from(input.files).slice(0, playbookMax).forEach((file) => body.append('photos[]', file));
+
+            button.disabled = true;
+            button.textContent = 'Mengunggah…';
+
+            try {
+                const response = await fetch(zone.dataset.url, {
+                    method: 'POST',
+                    body,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                window.location.reload();
+            } catch (error) {
+                button.disabled = false;
+                button.textContent = 'Unggah foto';
+                if (window.PlayBookToast) {
+                    window.PlayBookToast.show('Foto gagal diunggah. Coba lagi.', 'error');
+                } else {
+                    alert('Foto gagal diunggah. Coba lagi.');
+                }
+            }
+        });
     });
 
     wirePhotoPicker(
@@ -201,5 +226,36 @@
         document.querySelector('[data-photo-count="new"]'),
         document.querySelector('label[for="new-room-photos"]')
     );
+
+    // Aksi foto (geser / jadikan cover / hapus) dikirim lewat fetch agar halaman
+    // edit room tetap satu <form> yang valid.
+    document.querySelectorAll('[data-photo-action]').forEach((button) => {
+        button.addEventListener('click', async () => {
+            if (button.dataset.confirm && !window.confirm(button.dataset.confirm)) return;
+
+            const body = new URLSearchParams({ _token: playbookCsrf });
+            if (button.dataset.direction) body.append('direction', button.dataset.direction);
+            if (button.dataset.action === 'delete') body.append('_method', 'DELETE');
+
+            button.disabled = true;
+
+            try {
+                const response = await fetch(button.dataset.url, {
+                    method: 'POST',
+                    body,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                window.location.reload();
+            } catch (error) {
+                button.disabled = false;
+                if (window.PlayBookToast) {
+                    window.PlayBookToast.show('Aksi foto gagal. Coba lagi.', 'error');
+                }
+            }
+        });
+    });
 </script>
 @endpush

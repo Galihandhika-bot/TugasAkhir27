@@ -603,7 +603,17 @@
     </x-slot:actions>
 </x-page-header>
 
-<div class="grid gap-5 lg:grid-cols-2">
+@unless ($canScan)
+    <div class="mb-5 flex flex-wrap items-start gap-3 rounded-lg border border-warning/25 bg-warning-light px-4 py-3 text-sm text-warning" role="status">
+        <x-icon name="info" class="mt-0.5 size-4 shrink-0" />
+        <div class="min-w-0 flex-1">
+            <p class="font-semibold">Pilih cabang untuk melakukan check-in</p>
+            <p class="mt-0.5 text-xs">Mode <strong>Semua cabang</strong> hanya untuk memantau ruangan yang sedang berjalan. Pilih Gedangan atau Buduran di menu atas agar kamera dan input manual aktif.</p>
+        </div>
+    </div>
+@endunless
+
+<div id="scan-area" class="{{ $canScan ? 'grid gap-5 lg:grid-cols-2' : 'hidden' }}">
     <div class="rounded-lg border border-border-subtle bg-surface p-5 shadow-sm">
         <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>

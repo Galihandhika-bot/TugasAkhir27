@@ -15,12 +15,17 @@ class UpdateOperatingHourRequest extends FormRequest
 
     public function rules(): array
     {
+        $hour = $this->route('operatingHour');
+        $branchId = $hour?->branch_id;
+
         return [
             'day_of_week' => [
                 'required',
                 'integer',
                 'between:0,6',
-                Rule::unique('operating_hours', 'day_of_week')->ignore($this->route('operatingHour')),
+                Rule::unique('operating_hours', 'day_of_week')
+                    ->ignore($hour?->id)
+                    ->where(fn ($query) => $query->where('branch_id', $branchId)),
             ],
             'open_time' => ['nullable', 'date_format:H:i'],
             'close_time' => ['nullable', 'date_format:H:i'],

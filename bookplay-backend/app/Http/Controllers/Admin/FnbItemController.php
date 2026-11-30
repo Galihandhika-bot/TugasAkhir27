@@ -22,8 +22,14 @@ class FnbItemController extends Controller
     public function index(): View
     {
         Gate::authorize('viewAny', FnbItem::class);
+        // Dikelompokkan per kategori agar daftar menu mudah dipindai admin.
+        $items = $this->branch->scope(FnbItem::with('category'))
+            ->get()
+            ->sortBy(fn (FnbItem $item) => mb_strtolower(($item->category?->name ?? 'zzz').'|'.$item->name));
+
         return view('admin.fnb.items.index', [
-            'items' => $this->branch->scope(FnbItem::with('category'))->latest()->paginate(15),
+            'groups' => $items->groupBy(fn (FnbItem $item) => $item->category?->name ?? 'Tanpa kategori'),
+            'itemCount' => $items->count(),
         ]);
     }
 

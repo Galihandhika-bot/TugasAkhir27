@@ -57,7 +57,12 @@ class CheckInController extends Controller
             ->limit(5)
             ->get();
 
-        return view('admin.check-in.index', compact('runningBookings', 'readyBookings'));
+        return view('admin.check-in.index', [
+            'runningBookings' => $runningBookings,
+            'readyBookings' => $readyBookings,
+            // Super admin mode "semua cabang" hanya memantau; scan wajib pilih cabang.
+            'canScan' => ! $this->branch->isAllBranches(),
+        ]);
     }
 
     private function autoCheckOutExpired(): void
@@ -68,6 +73,10 @@ class CheckInController extends Controller
     public function lookup(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', Booking::class);
+
+        if ($this->branch->isAllBranches()) {
+            return $this->allBranchesScanResponse();
+        }
 
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:100'],
@@ -101,6 +110,10 @@ class CheckInController extends Controller
 
     public function checkIn(Request $request, Booking $booking): JsonResponse
     {
+        if ($this->branch->isAllBranches()) {
+            return $this->allBranchesScanResponse();
+        }
+
         if (! $this->branch->allows($booking->branch_id)) {
             return response()->json([
                 'success' => false,
@@ -242,6 +255,10 @@ class CheckInController extends Controller
     {
         Gate::authorize('update', $booking);
 
+        if ($this->branch->isAllBranches()) {
+            return $this->allBranchesScanResponse();
+        }
+
         if (! $this->branch->allows($booking->branch_id)) {
             return $this->scanPermissionResponse($booking, false, $this->otherBranchMessage($booking), 422);
         }
@@ -267,6 +284,10 @@ class CheckInController extends Controller
     {
         Gate::authorize('update', $booking);
 
+        if ($this->branch->isAllBranches()) {
+            return $this->allBranchesScanResponse();
+        }
+
         if (! $this->branch->allows($booking->branch_id)) {
             return $this->scanPermissionResponse($booking, false, $this->otherBranchMessage($booking), 422);
         }
@@ -279,6 +300,14 @@ class CheckInController extends Controller
         ActivityLogger::log('scan.revoke', "Izin scan dicabut untuk {$booking->booking_code}.", $booking);
 
         return $this->scanPermissionResponse($booking, true, 'Izin scan dicabut. Tiket kembali menunggu pembayaran.', 200);
+    }
+
+    private function allBranchesScanResponse(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'Pilih salah satu cabang di menu atas sebelum melakukan check-in.',
+        ], 422);
     }
 
     private function scanPermissionResponse(Booking $booking, bool $ok, string $message, int $status): JsonResponse|\Illuminate\Http\RedirectResponse

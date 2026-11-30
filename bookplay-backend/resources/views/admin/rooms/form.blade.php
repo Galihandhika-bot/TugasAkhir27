@@ -64,7 +64,7 @@
                     <x-field name="price_per_hour" label="Harga per jam" required hint="Masukkan angka tanpa titik. Contoh: 35000.">
                         <div class="relative">
                             <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-text-muted">Rp</span>
-                            <input id="price_per_hour" name="price_per_hour" type="number" min="0" step="500" value="{{ old('price_per_hour', $room->price_per_hour) }}" required
+                            <input id="price_per_hour" name="price_per_hour" type="number" min="0" step="1" value="{{ old('price_per_hour', $room->price_per_hour) }}" required
                                    class="{{ $inputClass }} tnum pl-9 {{ $errors->has('price_per_hour') ? 'border-error' : 'border-border-strong focus:border-primary' }}">
                         </div>
                     </x-field>
@@ -126,14 +126,12 @@
                     <p class="text-sm text-text-secondary">
                         Room dengan riwayat booking tidak dihapus, hanya dinonaktifkan agar data transaksi tetap utuh.
                     </p>
-                    <form method="post" action="{{ route('admin.rooms.destroy', $room) }}" class="mt-3" onsubmit="return confirm('Hapus room {{ $room->name }}?')">
-                        @csrf
-                        @method('DELETE')
-                        <x-app-button type="submit" variant="danger" size="sm">
-                            <x-icon name="trash" class="size-4" />
-                            Hapus room
-                        </x-app-button>
-                    </form>
+                    {{-- Tombol hapus di luar form edit (lihat form tersembunyi di bawah)
+                         agar tidak membuat <form> bersarang. --}}
+                    <x-app-button type="button" variant="danger" size="sm" class="mt-3" data-room-delete>
+                        <x-icon name="trash" class="size-4" />
+                        Hapus room
+                    </x-app-button>
                 </x-card>
             @endif
         </div>
@@ -152,4 +150,20 @@
         </div>
     </div>
 </form>
+
+@if ($room->exists)
+    <form id="room-delete-form" method="post" action="{{ route('admin.rooms.destroy', $room) }}" class="hidden">
+        @csrf
+        @method('DELETE')
+    </form>
+    @push('scripts')
+        <script>
+            document.querySelector('[data-room-delete]')?.addEventListener('click', function () {
+                if (window.confirm('Hapus room {{ $room->name }}?')) {
+                    document.getElementById('room-delete-form').submit();
+                }
+            });
+        </script>
+    @endpush
+@endif
 @endsection
