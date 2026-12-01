@@ -5,7 +5,7 @@
 @section('content')
     <x-page-header
         title="Cabang"
-        subtitle="Dua cabang aktif: Gedangan dan Buduran. Data room, F&B, jadwal, dan laporan dipisah per cabang."
+        subtitle="Dua cabang aktif: Gedangan dan Sedati. Data room, F&B, jadwal, dan laporan dipisah per cabang."
         :breadcrumb="['Cabang' => null]"
     >
         <x-slot:actions>

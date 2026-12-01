@@ -60,9 +60,9 @@ class AdminUsersListTest extends TestCase
         $user = User::query()->where('email', 'tanpa.cabang@example.test')->firstOrFail();
         $this->assertNull($user->branch_id);
 
-        $buduran = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
+        $sedati = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
         $admin = User::factory()->create([
-            'role' => 'admin', 'status' => 'active', 'branch_id' => $buduran->id,
+            'role' => 'admin', 'status' => 'active', 'branch_id' => $sedati->id,
         ]);
 
         $this->actingAs($admin)
@@ -71,10 +71,10 @@ class AdminUsersListTest extends TestCase
             ->assertSee('tanpa.cabang@example.test');
     }
 
-    public function test_customer_with_gedangan_booking_is_visible_to_buduran_admin(): void
+    public function test_customer_with_gedangan_booking_is_visible_to_sedati_admin(): void
     {
         $gedangan = Branch::query()->where('code', 'PSB-GDG')->firstOrFail();
-        $buduran = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
+        $sedati = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
 
         $customer = User::factory()->create([
             'role' => 'user', 'status' => 'active', 'branch_id' => $gedangan->id,
@@ -92,7 +92,7 @@ class AdminUsersListTest extends TestCase
         ]);
 
         $admin = User::factory()->create([
-            'role' => 'admin', 'status' => 'active', 'branch_id' => $buduran->id,
+            'role' => 'admin', 'status' => 'active', 'branch_id' => $sedati->id,
         ]);
 
         $this->actingAs($admin)
@@ -111,17 +111,17 @@ class AdminUsersListTest extends TestCase
         Mail::fake();
 
         $gedangan = Branch::query()->where('code', 'PSB-GDG')->firstOrFail();
-        $buduran = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
+        $sedati = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
 
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Dua Cabang',
             'email' => 'dua.cabang@example.test',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-            'branch_id' => $buduran->id,
+            'branch_id' => $sedati->id,
         ])->assertCreated();
 
-        foreach ([$gedangan, $buduran] as $branch) {
+        foreach ([$gedangan, $sedati] as $branch) {
             $admin = User::factory()->create([
                 'role' => 'admin', 'status' => 'active', 'branch_id' => $branch->id,
             ]);

@@ -1,4 +1,4 @@
-# Prompt: Fitur Multi-Cabang PlayBook (Gedangan & Buduran)
+# Prompt: Fitur Multi-Cabang PlayBook (Gedangan & Sedati)
 
 Status: **Selesai (Tahap 1–6)**: migrasi + backfill + akun, middleware `branch.scope`, scoping admin,
 CRUD Cabang, halaman Staf, pemilih cabang, lock check-in, API `branches` + `branch_id`,
@@ -7,7 +7,7 @@ invoice email/PDF menyebut cabang, dan aplikasi mobile dengan layar Pilih Cabang
 ---
 
 ```markdown
-# PROMPT UNTUK AI AGENT — Fitur Multi-Cabang PlayBook (Gedangan & Buduran)
+# PROMPT UNTUK AI AGENT — Fitur Multi-Cabang PlayBook (Gedangan & Sedati)
 
 Kamu bekerja di repo ini:
 - `bookplay-backend/` — Laravel (Blade admin, REST API `/api/v1`, MySQL `bookplay`, Midtrans).
@@ -21,7 +21,7 @@ Semua halaman baru harus terlihat seperti halaman yang sudah ada
 (page-header + card + tabel/empty-state yang sama).
 
 ## 1. Tujuan
-1. Dua cabang: **PlayBook Gedangan** (`PSB-GDG`, data lama) dan **PlayBook Buduran** (`PSB-BDR`, baru).
+1. Dua cabang: **PlayBook Gedangan** (`PSB-GDG`, data lama) dan **PlayBook Sedati** (`PSB-BDR`, baru).
 2. Tiga jenis akun: `super_admin`, `admin` (per cabang), `user` (customer).
 3. Customer memilih cabang di app; katalog, jadwal, harga, stok, booking, tiket, invoice mengikuti cabang.
 4. Tampilan admin & mobile konsisten dengan yang sudah ada (tidak ada gaya baru).
@@ -43,7 +43,7 @@ Semua halaman baru harus terlihat seperti halaman yang sudah ada
 | code | name | address/phone |
 |---|---|---|
 | `PSB-GDG` | `PlayBook Gedangan` | kosong, diisi admin |
-| `PSB-BDR` | `PlayBook Buduran` | kosong, diisi admin |
+| `PSB-BDR` | `PlayBook Sedati` | kosong, diisi admin |
 
 ### 3.2 Kolom `branch_id` (SUDAH ADA, nullable, FK `branches`)
 `rooms`, `bundles`, `fnb_items`, `operating_hours`, `bookings`, `users`.
@@ -52,7 +52,7 @@ Semua halaman baru harus terlihat seperti halaman yang sudah ada
 - Master global: `room_categories`, `room_facilities`, `fnb_categories`.
 
 ### 3.3 Backfill (SUDAH ADA, idempotent)
-Data lama → `PSB-GDG`; admin lama → admin Gedangan; katalog Gedangan disalin ke Buduran
+Data lama → `PSB-GDG`; admin lama → admin Gedangan; katalog Gedangan disalin ke Sedati
 (room, bundle + pivot F&B, item F&B, jam buka), tanpa menyalin booking/transaksi/tiket.
 
 ### 3.4 Akun (SUDAH ADA di `MultiBranchSeeder`, dev saja)
@@ -118,7 +118,7 @@ Komponen: `x-page-header`, `x-card`, `x-stat`, `x-badge`, `x-field`, `x-app-butt
 `x-icon`. Tanpa hex baru, tanpa gradient.
 
 - Topbar: super_admin melihat `select` cabang aktif (label `Cabang`); admin cabang melihat
-  `Cabang: PlayBook Buduran` statis.
+  `Cabang: PlayBook Sedati` statis.
 - Sidebar: grup `CABANG` (super_admin) → `Cabang`, `Staf`.
 - Page header operasional: chip netral `Cabang · <nama>`.
 - `admin/branches/index` tabel: Nama, Kode, Kota, Room aktif, Status (`Buka`/`Nonaktif`), Aksi.
@@ -166,7 +166,7 @@ Backend:
 1. `BranchScopingTest` — admin Gedangan hanya Gedangan (404 lintas cabang), super_admin semua.
 2. `BranchApiTest` — `/branches` aktif saja; filter `branch_id`; payload `branch`.
 3. `BookingBranchTest` — room/bundle beda cabang → 422; `branch_id` tersimpan; paket pilih room cabang benar.
-4. `CheckInBranchTest` — tiket Buduran ditolak di scanner Gedangan (dan sebaliknya).
+4. `CheckInBranchTest` — tiket Sedati ditolak di scanner Gedangan (dan sebaliknya).
 5. `ReportBranchTest` — CSV/PDF memuat kolom cabang & hanya data cabang aktif.
 6. `SuperAdminAccessTest` — hanya super_admin buka `admin/branches/*` & `admin/staff/*`.
 7. Regresi semua tes lama hijau.
@@ -174,7 +174,7 @@ Backend:
 Android:
 8. `ApiFeatureTest` — `branch_id` & `/branches` ter-parse.
 9. Manual: pilih Gedangan → katalog Gedangan; booking paket → tiket `Cabang · PlayBook Gedangan`;
-   ganti Buduran → katalog berubah, keranjang/room reset, booking Gedangan tidak muncul.
+   ganti Sedati → katalog berubah, keranjang/room reset, booking Gedangan tidak muncul.
 
 ## 10. Urutan
 1. (SUDAH) Migrasi + model + backfill + seeder.
@@ -186,7 +186,7 @@ Android:
 7. Tes + QA manual 3 akun + customer.
 
 ## 11. Acceptance criteria
-- 2 cabang aktif; katalog Buduran identik dengan Gedangan saat dibuat.
+- 2 cabang aktif; katalog Sedati identik dengan Gedangan saat dibuat.
 - Super admin bisa berpindah cabang + rekap gabungan; admin cabang hanya cabangnya (404).
 - Customer memilih cabang; seluruh alur konsisten dengan cabang itu.
 - Tidak ada kebocoran lintas cabang lewat URL/query.

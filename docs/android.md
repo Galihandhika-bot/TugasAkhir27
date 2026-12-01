@@ -163,7 +163,7 @@ Migrasi didefinisikan di `MIGRATION_8_9` (tanpa destructive migration).
 1. **Splash & Bootstrap** — memuat sesi. Belum login → layar masuk; belum pilih cabang → pilih cabang.
 2. **Login / Register** — email + sandi (min. 8), Login Google, OTP 6 digit.
 3. **Lupa / Reset sandi** — email → OTP → sandi baru.
-4. **Pilih Cabang** — Buduran / Gedangan; cabang aktif tampil di Beranda dan Profil.
+4. **Pilih Cabang** — Sedati / Gedangan; cabang aktif tampil di Beranda dan Profil.
 5. **Beranda** — sapaan, kartu **CABANG AKTIF** + tombol **Ganti**, aksi cepat, dan
    **Booking terakhir** (booking paling baru, lengkap dengan nama cabang).
 6. **Booking Room** — tanggal, jam mulai, durasi 1–12 jam, room; ketersediaan divalidasi server.

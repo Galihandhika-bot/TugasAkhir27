@@ -608,7 +608,7 @@
         <x-icon name="info" class="mt-0.5 size-4 shrink-0" />
         <div class="min-w-0 flex-1">
             <p class="font-semibold">Pilih cabang untuk melakukan check-in</p>
-            <p class="mt-0.5 text-xs">Mode <strong>Semua cabang</strong> hanya untuk memantau ruangan yang sedang berjalan. Pilih Gedangan atau Buduran di menu atas agar kamera dan input manual aktif.</p>
+            <p class="mt-0.5 text-xs">Mode <strong>Semua cabang</strong> hanya untuk memantau ruangan yang sedang berjalan. Pilih Gedangan atau Sedati di menu atas agar kamera dan input manual aktif.</p>
         </div>
     </div>
 @endunless

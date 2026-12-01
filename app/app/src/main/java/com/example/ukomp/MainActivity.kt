@@ -138,8 +138,8 @@ data class Booking(
 }
 
 data class UiState(
-    val loggedIn: Boolean = false, val email: String = "", val name: String = "", val selectedRoom: String = "Regular",
-    val selectedRoomId: Int? = null, val selectedDate: String = "", val selectedTime: String = "19:00",
+    val loggedIn: Boolean = false, val email: String = "", val name: String = "", val selectedRoom: String = "",
+    val selectedRoomId: Int? = null, val selectedDate: String = "", val selectedTime: String = "",
     val operatingHours: Map<Int, Pair<String, String>> = emptyMap(), val operatingDays: Map<Int, Boolean> = emptyMap(), val duration: Int = 2, val cart: Map<Int, Int> = emptyMap(),
     val selectedBundle: String = "", val selectedBundleId: Int? = null, val bookings: List<Booking> = emptyList(), val rooms: List<RoomOption> = emptyList(),
     val availableRooms: List<RoomOption> = emptyList(), val availableRoomsLoaded: Boolean = false, val availabilityNote: String = "",
@@ -884,10 +884,10 @@ viewModelScope.launch {
     /** Kembalikan form booking ke kondisi awal setelah booking berhasil dibuat. */
     private fun resetBookingForm() = update {
         it.copy(
-            selectedRoom = "Regular",
+            selectedRoom = "",
             selectedRoomId = null,
             selectedDate = "",
-            selectedTime = "19:00",
+            selectedTime = "",
             duration = 2,
             cart = emptyMap(),
             selectedBundle = "",
@@ -2110,9 +2110,7 @@ private fun maskEmail(email: String): String {
         selectedDayOfWeek?.let { state.operatingDays[it] } == false -> "Tutup pada hari ini."
         else -> "Jam operasional belum diatur untuk hari ini."
     }
-    LaunchedEffect(Unit) {
-        if (state.selectedDate.isBlank()) vm.setDate(SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(Date()))
-    }
+    // Form booking dibuka kosong: pelanggan memilih tanggal, jam, dan ruangan sendiri.
     LaunchedEffect(state.token) {
         if (state.roomCategories.isEmpty()) vm.loadRoomCategories()
     }

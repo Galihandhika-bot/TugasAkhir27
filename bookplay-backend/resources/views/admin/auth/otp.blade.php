@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Verifikasi kode — PlayBook Admin</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <link rel="icon" href="{{ asset('favicon.ico?v=2') }}" sizes="any">
+    <link rel="icon" type="image/png" href="{{ asset('brand/playbook-logo-32.png?v=2') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png?v=2') }}">
 </head>
 <body class="min-h-screen bg-background text-text-primary antialiased">
     <div id="toast-root" class="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6"></div>
@@ -12,7 +15,7 @@
     <main class="flex min-h-screen items-center justify-center px-5 py-10 sm:py-14">
       <div class="w-full max-w-[440px]">
         <header class="flex items-center gap-2.5">
-            <span class="grid size-8 place-items-center rounded-sm bg-primary text-[13px] font-bold text-primary-foreground">P</span>
+            <img src="{{ asset('brand/playbook-logo-32.png?v=2') }}" alt="PlayBook" width="32" height="32" class="size-8 rounded-md">
             <span class="text-sm font-semibold tracking-tight">PlayBook</span>
             <span class="ml-1 rounded-full border border-border-strong px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-text-muted">
                 Console staf

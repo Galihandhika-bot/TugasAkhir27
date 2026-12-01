@@ -17,7 +17,7 @@ class TicketStatusMergeTest {
     @Test
     fun status_tiket_hanya_menempel_ke_booking_dengan_id_yang_sama() {
         val gedangan = booking(10, "PlayBook Gedangan")
-        val buduran = booking(20, "PlayBook Buduran")
+        val sedati = booking(20, "PlayBook Sedati")
 
         // ID tiket (99) sengaja berbeda dari ID booking (10).
         val ticket = TicketResponse(
@@ -45,11 +45,11 @@ class TicketStatusMergeTest {
             )
         )
 
-        val merged = applyTicketStatus(listOf(gedangan, buduran), listOf(ticket))
+        val merged = applyTicketStatus(listOf(gedangan, sedati), listOf(ticket))
 
         assertEquals("2026-12-01T10:00:00+07:00", merged[0].checkedInAt)
         assertEquals("PlayBook Gedangan", merged[0].branch)
         assertNull(merged[1].checkedInAt)
-        assertEquals("PlayBook Buduran", merged[1].branch)
+        assertEquals("PlayBook Sedati", merged[1].branch)
     }
 }

@@ -33,7 +33,7 @@ BookPlay
 BookPlay adalah platform booking ruang PlayStation yang menghubungkan pelanggan (aplikasi Android) dan pengelola (web admin) dalam satu backend Laravel. Pelanggan dapat memilih cabang, melihat room beserta foto, memilih tanggal dan jam, menambah F&B atau memakai paket bundling, membayar (online atau di kasir), lalu menunjukkan tiket QR saat check-in. Admin mengelola katalog, booking, pembayaran, check-in/check-out, laporan, serta cabang dan staf.
 
 ### Latar belakang
-Proses booking manual rawan bentrok jadwal, salah catat pembayaran, dan sulit dipantau ketika usaha punya lebih dari satu lokasi. BookPlay menyatukan katalog, jadwal, transaksi, tiket, dan laporan dalam satu sistem dengan dukungan **dua cabang** (Gedangan dan Buduran) dalam satu database.
+Proses booking manual rawan bentrok jadwal, salah catat pembayaran, dan sulit dipantau ketika usaha punya lebih dari satu lokasi. BookPlay menyatukan katalog, jadwal, transaksi, tiket, dan laporan dalam satu sistem dengan dukungan **dua cabang** (Gedangan dan Sedati) dalam satu database.
 
 ### Permasalahan yang diselesaikan
 - Ketersediaan room dan jam operasional tidak terlihat real-time.
@@ -53,7 +53,7 @@ Proses booking manual rawan bentrok jadwal, salah catat pembayaran, dan sulit di
 - Mobile Android (**Kotlin, Jetpack Compose, MVVM**) terhubung ke API melalui Retrofit/OkHttp, dengan cache Room (versi skema 9) dan antrean sinkronisasi offline.
 - Backend **Laravel 13 + MySQL** dengan API `/api/v1`, Sanctum, OTP email, Midtrans Snap + webhook, invoice email/PDF, dan scheduler auto check-out.
 - Web admin Blade + Tailwind dengan **design system** (token warna, komponen `x-card`, `x-badge`, `x-stat`, `x-page-header`, dll).
-- **Multi-cabang**: 2 cabang aktif (Gedangan `PSB-GDG`, Buduran `PSB-BDR`), role **super admin** dan **admin cabang**, pemisahan data di query + policy.
+- **Multi-cabang**: 2 cabang aktif (Gedangan `PSB-GDG`, Sedati `PSB-BDR`), role **super admin** dan **admin cabang**, pemisahan data di query + policy.
 - **Login admin dua langkah**: kata sandi + OTP email.
 - **Tiket QR**: terbit untuk booking apa pun (termasuk tunai), check-in lewat scan/kode, check-out, auto check-out.
 - **Izin scan untuk tiket belum lunas**: ditolak secara default, admin dapat mengizinkan (tercatat siapa/kapan).
@@ -328,7 +328,7 @@ Role khusus petugas lokasi belum dibuat. Saat ini fungsi operasional (scan, chec
 
 ### Pelanggan
 1. Daftar / login (OTP bila perlu).
-2. Pilih cabang (Gedangan/Buduran).
+2. Pilih cabang (Gedangan/Sedati).
 3. Beranda → pilih room atau paket.
 4. Pilih tanggal, jam mulai, durasi; lihat ketersediaan.
 5. Tambah F&B (opsional).
@@ -504,7 +504,7 @@ Laporan rinci: `docs/qa-full-2026-11-30.md` dan `docs/qa-e2e-2026-11-30.md`.
 - **Midtrans** baru diuji sandbox; webhook uang nyata belum diverifikasi.
 - **Kamera QR** pada halaman check-in belum diuji otomatis (input kode sudah diuji).
 - **Email OTP/Invoice** bergantung konfigurasi SMTP; saat pengujian dibaca dari log.
-- Alamat/telepon cabang Buduran dapat kosong sampai diisi admin.
+- Alamat/telepon cabang Sedati dapat kosong sampai diisi admin.
 - Belum ada refund, pajak, deposit, kebijakan pembatalan berbayar, atau promo.
 - Role **operator** belum ada; fungsi operasional dijalankan admin.
 

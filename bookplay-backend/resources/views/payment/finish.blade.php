@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Status pembayaran · PlayBook</title>
     @vite(['resources/css/app.css'])
+    <link rel="icon" href="{{ asset('favicon.ico?v=2') }}" sizes="any">
+    <link rel="icon" type="image/png" href="{{ asset('brand/playbook-logo-32.png?v=2') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png?v=2') }}">
 </head>
 <body class="min-h-screen bg-background text-text-primary">
 @php
@@ -44,7 +47,7 @@
 
 <main class="mx-auto w-full max-w-[420px] px-5 py-9">
     <div class="flex items-center gap-2">
-        <span class="grid size-7 place-items-center rounded-sm bg-primary text-[11px] font-semibold text-primary-foreground">P</span>
+        <img src="{{ asset('brand/playbook-logo-32.png?v=2') }}" alt="PlayBook" width="28" height="28" class="size-7 rounded-sm">
         <span class="text-sm font-semibold tracking-tight">PlayBook</span>
     </div>
 

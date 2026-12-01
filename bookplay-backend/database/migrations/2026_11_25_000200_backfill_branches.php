@@ -11,7 +11,7 @@ return new class extends Migration
 
     /**
      * Idempotent: aman dijalankan ulang pada database yang sudah terisi.
-     * Data lama menjadi milik cabang Gedangan; katalognya disalin ke Buduran
+     * Data lama menjadi milik cabang Gedangan; katalognya disalin ke Sedati
      * supaya kedua cabang tampil dengan isi yang sama.
      */
     public function up(): void
@@ -22,9 +22,9 @@ return new class extends Migration
                 'PlayBook Gedangan',
             );
 
-            $buduranId = $this->ensureBranch(
+            $sedatiId = $this->ensureBranch(
                 self::BUDURAN,
-                'PlayBook Buduran',
+                'PlayBook Sedati',
             );
 
             // Semua data operasional lama -> Gedangan.
@@ -38,7 +38,7 @@ return new class extends Migration
                 ->whereNull('branch_id')
                 ->update(['branch_id' => $gedanganId]);
 
-            $this->cloneCatalog($gedanganId, $buduranId);
+            $this->cloneCatalog($gedanganId, $sedatiId);
         });
     }
 

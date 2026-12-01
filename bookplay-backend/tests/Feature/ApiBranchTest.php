@@ -27,7 +27,7 @@ class ApiBranchTest extends TestCase
         return Branch::query()->where('code', Branch::GEDANGAN)->firstOrFail();
     }
 
-    private function buduran(): Branch
+    private function sedati(): Branch
     {
         return Branch::query()->where('code', Branch::BUDURAN)->firstOrFail();
     }
@@ -56,27 +56,27 @@ class ApiBranchTest extends TestCase
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonFragment(['name' => 'PlayBook Gedangan'])
-            ->assertJsonFragment(['name' => 'PlayBook Buduran'])
+            ->assertJsonFragment(['name' => 'PlayBook Sedati'])
             ->assertJsonMissing(['name' => 'PlayBook Tutup']);
     }
 
     public function test_catalog_endpoints_are_filtered_by_branch_id(): void
     {
-        $branch = $this->buduran();
+        $branch = $this->sedati();
         $this->openHours($branch);
 
         Room::factory()->create(['branch_id' => $this->gedangan()->id, 'name' => 'Gedangan Room']);
-        Room::factory()->create(['branch_id' => $branch->id, 'name' => 'Buduran Room']);
+        Room::factory()->create(['branch_id' => $branch->id, 'name' => 'Sedati Room']);
 
         Bundle::factory()->create(['branch_id' => $this->gedangan()->id, 'name' => 'Paket Gedangan']);
-        Bundle::factory()->create(['branch_id' => $branch->id, 'name' => 'Paket Buduran']);
+        Bundle::factory()->create(['branch_id' => $branch->id, 'name' => 'Paket Sedati']);
 
         $category = FnbCategory::factory()->create(['name' => 'Minuman']);
         FnbItem::factory()->for($category, 'category')->create([
             'branch_id' => $this->gedangan()->id, 'name' => 'Teh Gedangan', 'quantity' => 5,
         ]);
         FnbItem::factory()->for($category, 'category')->create([
-            'branch_id' => $branch->id, 'name' => 'Teh Buduran', 'quantity' => 5,
+            'branch_id' => $branch->id, 'name' => 'Teh Sedati', 'quantity' => 5,
         ]);
 
         $user = $this->user();
@@ -84,19 +84,19 @@ class ApiBranchTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/rooms?branch_id='.$branch->id)
             ->assertOk()
-            ->assertSee('Buduran Room')
+            ->assertSee('Sedati Room')
             ->assertDontSee('Gedangan Room');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/bundles?branch_id='.$branch->id)
             ->assertOk()
-            ->assertSee('Paket Buduran')
+            ->assertSee('Paket Sedati')
             ->assertDontSee('Paket Gedangan');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/fnb/categories?branch_id='.$branch->id)
             ->assertOk()
-            ->assertSee('Teh Buduran')
+            ->assertSee('Teh Sedati')
             ->assertDontSee('Teh Gedangan');
 
         $this->actingAs($user, 'sanctum')
@@ -118,11 +118,11 @@ class ApiBranchTest extends TestCase
 
     public function test_booking_stores_branch_and_payload_includes_it(): void
     {
-        $branch = $this->buduran();
+        $branch = $this->sedati();
         $this->openHours($branch);
         $room = Room::factory()->create([
             'branch_id' => $branch->id,
-            'name' => 'Buduran VIP',
+            'name' => 'Sedati VIP',
             'price_per_hour' => 50000,
             'quantity' => 1,
         ]);
@@ -139,7 +139,7 @@ class ApiBranchTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('data.branch.id', $branch->id)
-            ->assertJsonPath('data.branch.name', 'PlayBook Buduran');
+            ->assertJsonPath('data.branch.name', 'PlayBook Sedati');
 
         $this->assertDatabaseHas('bookings', [
             'id' => $response->json('data.id'),
@@ -149,11 +149,11 @@ class ApiBranchTest extends TestCase
 
     public function test_room_from_another_branch_cannot_be_booked(): void
     {
-        $this->openHours($this->buduran());
+        $this->openHours($this->sedati());
         $room = Room::factory()->create(['branch_id' => $this->gedangan()->id, 'quantity' => 1]);
 
         $this->actingAs($this->user(), 'sanctum')->postJson('/api/v1/bookings', [
-            'branch_id' => $this->buduran()->id,
+            'branch_id' => $this->sedati()->id,
             'room_id' => $room->id,
             'booking_date' => now()->addDay()->toDateString(),
             'start_time' => '10:00',
@@ -166,7 +166,7 @@ class ApiBranchTest extends TestCase
 
     public function test_ticket_and_transaction_payloads_include_branch(): void
     {
-        $branch = $this->buduran();
+        $branch = $this->sedati();
         $this->openHours($branch);
         $room = Room::factory()->create(['branch_id' => $branch->id, 'quantity' => 1]);
 
@@ -187,12 +187,12 @@ class ApiBranchTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/tickets')
             ->assertOk()
-            ->assertJsonPath('data.data.0.booking.branch.name', 'PlayBook Buduran');
+            ->assertJsonPath('data.data.0.booking.branch.name', 'PlayBook Sedati');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/transactions')
             ->assertOk()
-            ->assertJsonPath('data.data.0.booking.branch.name', 'PlayBook Buduran');
+            ->assertJsonPath('data.data.0.booking.branch.name', 'PlayBook Sedati');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/v1/bookings/'.$booking->id.'/ticket')
@@ -203,19 +203,19 @@ class ApiBranchTest extends TestCase
     public function test_package_booking_picks_a_room_from_the_requested_branch(): void
     {
         $gedangan = $this->gedangan();
-        $buduran = $this->buduran();
+        $sedati = $this->sedati();
         $this->openHours($gedangan);
-        $this->openHours($buduran);
+        $this->openHours($sedati);
 
         Room::factory()->create([
             'branch_id' => $gedangan->id, 'type' => 'VVIP', 'quantity' => 1,
         ]);
-        $buduranRoom = Room::factory()->create([
-            'branch_id' => $buduran->id, 'type' => 'VVIP', 'quantity' => 1,
+        $sedatiRoom = Room::factory()->create([
+            'branch_id' => $sedati->id, 'type' => 'VVIP', 'quantity' => 1,
         ]);
 
         $bundle = Bundle::factory()->create([
-            'branch_id' => $buduran->id,
+            'branch_id' => $sedati->id,
             'room_type' => 'VVIP',
             'price' => 150000,
             'duration_hours' => 2,
@@ -223,7 +223,7 @@ class ApiBranchTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->user(), 'sanctum')->postJson('/api/v1/bookings', [
-            'branch_id' => $buduran->id,
+            'branch_id' => $sedati->id,
             'bundle_id' => $bundle->id,
             'booking_date' => now()->addDay()->toDateString(),
             'start_time' => '13:00',
@@ -231,7 +231,7 @@ class ApiBranchTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.branch.id', $buduran->id)
-            ->assertJsonPath('data.room.id', $buduranRoom->id);
+            ->assertJsonPath('data.branch.id', $sedati->id)
+            ->assertJsonPath('data.room.id', $sedatiRoom->id);
     }
 }

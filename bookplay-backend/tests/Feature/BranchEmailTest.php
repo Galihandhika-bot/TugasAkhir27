@@ -23,7 +23,7 @@ class BranchEmailTest extends TestCase
         parent::setUp();
 
         $this->branch = Branch::create([
-            'code' => 'PSB-MAIL', 'name' => 'PlayBook Buduran', 'city' => 'Sidoarjo', 'is_active' => true,
+            'code' => 'PSB-MAIL', 'name' => 'PlayBook Sedati', 'city' => 'Sidoarjo', 'is_active' => true,
         ]);
     }
 

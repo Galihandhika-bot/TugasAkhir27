@@ -19,7 +19,7 @@ class SuperAdminBranchTest extends TestCase
         return Branch::query()->where('code', Branch::GEDANGAN)->firstOrFail();
     }
 
-    private function buduran(): Branch
+    private function sedati(): Branch
     {
         return Branch::query()->where('code', Branch::BUDURAN)->firstOrFail();
     }
@@ -37,12 +37,12 @@ class SuperAdminBranchTest extends TestCase
     {
         $super = $this->superAdmin();
         Room::factory()->create(['branch_id' => $this->gedangan()->id, 'name' => 'Gedangan Room']);
-        Room::factory()->create(['branch_id' => $this->buduran()->id, 'name' => 'Buduran Room']);
+        Room::factory()->create(['branch_id' => $this->sedati()->id, 'name' => 'Sedati Room']);
 
         $this->actingAs($super)->get(route('admin.rooms.index'))
             ->assertOk()
             ->assertSee('Gedangan Room')
-            ->assertSee('Buduran Room')
+            ->assertSee('Sedati Room')
             ->assertSee('Semua cabang');
     }
 
@@ -50,7 +50,7 @@ class SuperAdminBranchTest extends TestCase
     {
         $super = $this->superAdmin();
         Room::factory()->create(['branch_id' => $this->gedangan()->id, 'name' => 'Gedangan Room']);
-        Room::factory()->create(['branch_id' => $this->buduran()->id, 'name' => 'Buduran Room']);
+        Room::factory()->create(['branch_id' => $this->sedati()->id, 'name' => 'Sedati Room']);
 
         $this->actingAs($super)
             ->post(route('admin.branch.switch'), ['branch_id' => 0])
@@ -60,7 +60,7 @@ class SuperAdminBranchTest extends TestCase
         $this->actingAs($super)->get(route('admin.rooms.index'))
             ->assertOk()
             ->assertSee('Gedangan Room')
-            ->assertSee('Buduran Room')
+            ->assertSee('Sedati Room')
             ->assertSee('Semua cabang');
     }
 
@@ -102,7 +102,7 @@ class SuperAdminBranchTest extends TestCase
     public function test_branch_with_upcoming_booking_cannot_be_deactivated(): void
     {
         $super = $this->superAdmin();
-        $branch = $this->buduran();
+        $branch = $this->sedati();
 
         $room = Room::factory()->create(['branch_id' => $branch->id]);
         Booking::factory()->for(User::factory()->create(['role' => 'user']))->for($room)->create([
@@ -131,7 +131,7 @@ class SuperAdminBranchTest extends TestCase
             ->assertOk()
             ->assertSee('Ringkasan per cabang')
             ->assertSee('PlayBook Gedangan')
-            ->assertSee('PlayBook Buduran');
+            ->assertSee('PlayBook Sedati');
 
         $this->actingAs($branchAdmin)->get(route('admin.dashboard'))
             ->assertOk()
@@ -143,7 +143,7 @@ class SuperAdminBranchTest extends TestCase
     {
         $super = $this->superAdmin();
 
-        foreach ([[$this->gedangan(), 'BK-GDG-ID'], [$this->buduran(), 'BK-BDR-ID']] as [$branch, $code]) {
+        foreach ([[$this->gedangan(), 'BK-GDG-ID'], [$this->sedati(), 'BK-BDR-ID']] as [$branch, $code]) {
             $room = Room::factory()->create(['branch_id' => $branch->id]);
             $booking = Booking::factory()->for(User::factory()->create(['role' => 'user']))->for($room)->create([
                 'branch_id' => $branch->id,
@@ -158,13 +158,13 @@ class SuperAdminBranchTest extends TestCase
             ->assertOk()
             ->assertSee('Cabang')
             ->assertSee('PlayBook Gedangan')
-            ->assertSee('PlayBook Buduran');
+            ->assertSee('PlayBook Sedati');
 
         $this->actingAs($super)->get(route('admin.tickets.index'))
             ->assertOk()
             ->assertSee('Cabang')
             ->assertSee('PlayBook Gedangan')
-            ->assertSee('PlayBook Buduran');
+            ->assertSee('PlayBook Sedati');
     }
 
 
@@ -172,7 +172,7 @@ class SuperAdminBranchTest extends TestCase
     {
         $super = $this->superAdmin();
 
-        foreach ([[$this->gedangan(), 'BK-GDG-FIN', 150000, 'paid'], [$this->buduran(), 'BK-BDR-FIN', 90000, 'paid']] as [$branch, $code, $amount, $status]) {
+        foreach ([[$this->gedangan(), 'BK-GDG-FIN', 150000, 'paid'], [$this->sedati(), 'BK-BDR-FIN', 90000, 'paid']] as [$branch, $code, $amount, $status]) {
             $room = Room::factory()->create(['branch_id' => $branch->id]);
             $booking = Booking::factory()->for(User::factory()->create(['role' => 'user']))->for($room)->create([
                 'branch_id' => $branch->id,
@@ -195,7 +195,7 @@ class SuperAdminBranchTest extends TestCase
     {
         $super = $this->superAdmin();
 
-        foreach ([[$this->gedangan(), 'BK-GDG-REV', 50000], [$this->buduran(), 'BK-BDR-REV', 70000]] as [$branch, $code, $amount]) {
+        foreach ([[$this->gedangan(), 'BK-GDG-REV', 50000], [$this->sedati(), 'BK-BDR-REV', 70000]] as [$branch, $code, $amount]) {
             $room = Room::factory()->create(['branch_id' => $branch->id]);
             $booking = Booking::factory()->for(User::factory()->create(['role' => 'user']))->for($room)->create([
                 'branch_id' => $branch->id,
@@ -212,7 +212,7 @@ class SuperAdminBranchTest extends TestCase
             ->assertOk()
             ->assertSee('Laporan keuangan per cabang')
             ->assertSee('PlayBook Gedangan')
-            ->assertSee('PlayBook Buduran')
+            ->assertSee('PlayBook Sedati')
             ->assertSee('Total keseluruhan')
             ->assertSee('Rp50.000')
             ->assertSee('Rp70.000')
@@ -239,7 +239,7 @@ class SuperAdminBranchTest extends TestCase
     {
         $super = $this->superAdmin();
 
-        foreach ([[$this->gedangan(), 'BK-GDG-SUPER'], [$this->buduran(), 'BK-BDR-SUPER']] as [$branch, $code]) {
+        foreach ([[$this->gedangan(), 'BK-GDG-SUPER'], [$this->sedati(), 'BK-BDR-SUPER']] as [$branch, $code]) {
             $room = Room::factory()->create(['branch_id' => $branch->id]);
             $booking = Booking::factory()->for(User::factory()->create(['role' => 'user']))->for($room)->create([
                 'branch_id' => $branch->id,
@@ -264,6 +264,6 @@ class SuperAdminBranchTest extends TestCase
         $this->assertStringContainsString('BK-GDG-SUPER', $csv);
         $this->assertStringContainsString('BK-BDR-SUPER', $csv);
         $this->assertStringContainsString('PlayBook Gedangan', $csv);
-        $this->assertStringContainsString('PlayBook Buduran', $csv);
+        $this->assertStringContainsString('PlayBook Sedati', $csv);
     }
 }

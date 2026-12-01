@@ -78,7 +78,7 @@ Seeder hanya mengisi room yang belum punya foto, jadi aman dijalankan berulang.
 
 ## 4. Multi-cabang
 
-Dua cabang: **PlayBook Gedangan** (`PSB-GDG`, data lama) dan **PlayBook Buduran** (`PSB-BDR`).
+Dua cabang: **PlayBook Gedangan** (`PSB-GDG`, data lama) dan **PlayBook Sedati** (`PSB-BDR`).
 Database tetap satu; pemisahan data memakai kolom `branch_id`.
 
 Akun admin (kata sandi diatur oleh `MultiBranchSeeder`, hanya untuk lingkungan lokal):
@@ -86,12 +86,12 @@ Akun admin (kata sandi diatur oleh `MultiBranchSeeder`, hanya untuk lingkungan l
 | Email | Peran | Cabang |
 |---|---|---|
 | `galihsugeng03@gmail.com` | `super_admin` | semua cabang |
-| `galihbudi202@gmail.com` | `admin` | PlayBook Buduran |
+| `galihbudi202@gmail.com` | `admin` | PlayBook Sedati |
 | admin lama (mis. `galihbebas48@gmail.com`) | `admin` | PlayBook Gedangan |
 
 Jalankan seeder akun: `php artisan db:seed --class=MultiBranchSeeder`.
 Isi alamat, kota, dan telepon tiap cabang dari menu **Cabang** di admin (tidak diisi otomatis).
-Katalog Buduran disalin dari Gedangan saat migrasi backfill; penyesuaian harga/stok lewat admin cabang masing-masing.
+Katalog Sedati disalin dari Gedangan saat migrasi backfill; penyesuaian harga/stok lewat admin cabang masing-masing.
 
 API pelanggan: `GET /api/v1/branches` untuk daftar cabang aktif, lalu kirim `?branch_id=<id>`
 ke `rooms`, `rooms/available`, `bundles`, `fnb/categories`, `operating-hours`, dan `POST /bookings`.
@@ -104,7 +104,7 @@ ke email admin (berlaku 10 menit, maksimal 3 percobaan, kirim ulang setelah 60 d
 
 ### Email notifikasi cabang
 
-- Isi **Admin → Cabang → Email notifikasi cabang** (contoh Buduran: `galihbudi202@gmail.com`).
+- Isi **Admin → Cabang → Email notifikasi cabang** (contoh Sedati: `galihbudi202@gmail.com`).
 - Tombol **Tes email** di daftar cabang mengirim pesan percobaan ke alamat itu, sehingga
   kegagalan SMTP terlihat langsung di halaman.
 - Saat pembayaran booking ditandai **paid**, sistem mengirim ringkasan booking

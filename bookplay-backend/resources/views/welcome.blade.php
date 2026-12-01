@@ -5,12 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ config('app.name', 'PlayBook') }}</title>
     @vite(['resources/css/app.css'])
+    <link rel="icon" href="{{ asset('favicon.ico?v=2') }}" sizes="any">
+    <link rel="icon" type="image/png" href="{{ asset('brand/playbook-logo-32.png?v=2') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png?v=2') }}">
 </head>
 <body class="flex min-h-screen flex-col bg-background text-text-primary antialiased">
     <header class="border-b border-border-subtle bg-surface">
         <div class="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-6">
             <div class="flex items-center gap-2.5">
-                <span class="grid size-8 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">P</span>
+                <img src="{{ asset('brand/playbook-logo-32.png?v=2') }}" alt="PlayBook" width="32" height="32" class="size-8 rounded-md">
                 <span class="text-sm font-semibold">PlayBook</span>
             </div>
             <a href="{{ route('admin.login') }}" class="text-sm font-medium text-text-secondary hover:text-text-primary">Masuk admin</a>

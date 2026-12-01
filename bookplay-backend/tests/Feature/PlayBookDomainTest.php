@@ -76,12 +76,12 @@ class PlayBookDomainTest extends TestCase
     public function test_operating_day_is_unique_per_branch(): void
     {
         $gedangan = Branch::query()->create(['code' => 'PSB-T1', 'name' => 'Cabang Uji 1']);
-        $buduran = Branch::query()->create(['code' => 'PSB-T2', 'name' => 'Cabang Uji 2']);
+        $sedati = Branch::query()->create(['code' => 'PSB-T2', 'name' => 'Cabang Uji 2']);
 
         OperatingHour::factory()->create(['branch_id' => $gedangan->id, 'day_of_week' => 1]);
 
         // Hari yang sama di cabang lain tetap boleh.
-        OperatingHour::factory()->create(['branch_id' => $buduran->id, 'day_of_week' => 1]);
+        OperatingHour::factory()->create(['branch_id' => $sedati->id, 'day_of_week' => 1]);
 
         $this->expectException(QueryException::class);
         OperatingHour::factory()->create(['branch_id' => $gedangan->id, 'day_of_week' => 1]);

@@ -16,14 +16,14 @@ class AdminCheckInBranchGateTest extends TestCase
 
     private Branch $gedangan;
 
-    private Branch $buduran;
+    private Branch $sedati;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->gedangan = Branch::query()->where('code', 'PSB-GDG')->firstOrFail();
-        $this->buduran = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
+        $this->sedati = Branch::query()->where('code', 'PSB-BDR')->firstOrFail();
     }
 
     private function superAdmin(): User
@@ -57,7 +57,7 @@ class AdminCheckInBranchGateTest extends TestCase
 
     public function test_super_admin_in_all_branches_mode_cannot_scan(): void
     {
-        $booking = $this->paidBooking($this->buduran, 'BK-GATE-1');
+        $booking = $this->paidBooking($this->sedati, 'BK-GATE-1');
 
         $page = $this->actingAs($this->superAdmin())
             ->withSession(['admin_active_branch_id' => 0])
@@ -76,10 +76,10 @@ class AdminCheckInBranchGateTest extends TestCase
 
     public function test_super_admin_can_scan_after_choosing_a_branch(): void
     {
-        $booking = $this->paidBooking($this->buduran, 'BK-GATE-2');
+        $booking = $this->paidBooking($this->sedati, 'BK-GATE-2');
 
         $page = $this->actingAs($this->superAdmin())
-            ->withSession(['admin_active_branch_id' => $this->buduran->id])
+            ->withSession(['admin_active_branch_id' => $this->sedati->id])
             ->get(route('admin.check-in.index'))
             ->assertOk();
 
@@ -87,7 +87,7 @@ class AdminCheckInBranchGateTest extends TestCase
             ->assertSee('id="scan-area" class="grid gap-5 lg:grid-cols-2"', false);
 
         $this->actingAs($this->superAdmin())
-            ->withSession(['admin_active_branch_id' => $this->buduran->id])
+            ->withSession(['admin_active_branch_id' => $this->sedati->id])
             ->postJson(route('admin.check-in.lookup'), ['code' => $booking->booking_code])
             ->assertOk()
             ->assertJsonPath('success', true);

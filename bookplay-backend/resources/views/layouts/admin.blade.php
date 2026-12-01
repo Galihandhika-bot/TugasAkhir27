@@ -13,6 +13,9 @@
     @if (session('sanctum_token'))
         <meta name="sanctum-token" content="{{ session('sanctum_token') }}">
     @endif
+    <link rel="icon" href="{{ asset('favicon.ico?v=2') }}" sizes="any">
+    <link rel="icon" type="image/png" href="{{ asset('brand/playbook-logo-32.png?v=2') }}">
+    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png?v=2') }}">
 </head>
 <body class="min-h-screen bg-background text-text-primary antialiased">
     @php
@@ -58,7 +61,7 @@
                class="fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full transform flex-col border-r border-border-subtle bg-surface transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
             <div class="flex h-16 items-center justify-between gap-2 border-b border-border-subtle px-4">
                 <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.5">
-                    <span class="grid size-8 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">P</span>
+                    <img src="{{ asset('brand/playbook-logo-32.png?v=2') }}" alt="PlayBook" width="32" height="32" class="size-8 rounded-md">
                     <span class="leading-tight">
                         <span class="block text-sm font-semibold text-text-primary">PlayBook</span>
                         <span class="block text-[11px] text-text-muted">Admin console</span>

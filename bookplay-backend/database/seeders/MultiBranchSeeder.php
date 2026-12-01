@@ -26,9 +26,9 @@ class MultiBranchSeeder extends Seeder
             ['name' => 'PlayBook Gedangan', 'is_active' => true, 'timezone' => 'Asia/Jakarta'],
         );
 
-        $buduran = Branch::query()->firstOrCreate(
+        $sedati = Branch::query()->firstOrCreate(
             ['code' => Branch::BUDURAN],
-            ['name' => 'PlayBook Buduran', 'is_active' => true, 'timezone' => 'Asia/Jakarta'],
+            ['name' => 'PlayBook Sedati', 'is_active' => true, 'timezone' => 'Asia/Jakarta'],
         );
 
         $superAdmin = User::query()->updateOrCreate(
@@ -43,14 +43,14 @@ class MultiBranchSeeder extends Seeder
             ],
         );
 
-        $buduranAdmin = User::query()->updateOrCreate(
+        $sedatiAdmin = User::query()->updateOrCreate(
             ['email' => 'galihbudi202@gmail.com'],
             [
                 'name' => 'Galih Budi',
                 'password' => Hash::make(self::PASSWORD),
                 'role' => 'admin',
                 'status' => 'active',
-                'branch_id' => $buduran->id,
+                'branch_id' => $sedati->id,
                 'email_verified_at' => now(),
             ],
         );
@@ -63,7 +63,7 @@ class MultiBranchSeeder extends Seeder
 
         $this->command?->info('Akun multi-cabang siap (tanpa menampilkan kata sandi):');
         $this->command?->line("  super_admin  {$superAdmin->email} (semua cabang)");
-        $this->command?->line("  admin        {$buduranAdmin->email} ({$buduran->name})");
+        $this->command?->line("  admin        {$sedatiAdmin->email} ({$sedati->name})");
 
         if ($gedanganAdmin !== null) {
             $this->command?->line("  admin        {$gedanganAdmin->email} ({$gedangan->name})");
