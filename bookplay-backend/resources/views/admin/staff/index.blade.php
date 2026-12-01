@@ -17,6 +17,7 @@
                         <th class="px-5 py-2.5 font-medium">Akun</th>
                         <th class="px-3 py-2.5 font-medium">Peran &amp; cabang</th>
                         <th class="px-3 py-2.5 font-medium">Status</th>
+                        <th class="px-3 py-2.5 font-medium">2FA</th>
                         <th class="px-5 py-2.5 text-right font-medium">Simpan</th>
                     </tr>
                 </thead>
@@ -52,6 +53,22 @@
                                     {{ $user->status === 'active' ? 'Aktif' : 'Nonaktif' }}
                                 </x-badge>
                             </td>
+                            <td class="px-3 py-3">
+                                @if ($user->hasTwoFactorEnabled())
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <x-badge variant="success">Aktif</x-badge>
+                                        @if (auth()->user()?->isSuperAdmin() && ! $isSelf)
+                                            <form method="post" action="{{ route('admin.staff.reset-two-factor', $user) }}"
+                                                  onsubmit="return confirm('Reset 2FA {{ $user->email }}? Akun wajib memindai QR Google Authenticator baru saat login berikutnya.')">
+                                                @csrf
+                                                <x-app-button type="submit" size="sm" variant="secondary">Reset</x-app-button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                @else
+                                    <x-badge variant="warning">Belum aktif</x-badge>
+                                @endif
+                            </td>
                             <td class="px-5 py-3 text-right">
                                 <x-app-button type="submit" form="staff-{{ $user->id }}" size="sm" :disabled="$isSelf">
                                     <x-icon name="save" class="size-3.5" />
@@ -61,7 +78,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-5 py-10">
+                            <td colspan="5" class="px-5 py-10">
                                 <x-empty-state
                                     title="Belum ada staf"
                                     description="Jalankan seeder akun atau tambahkan admin cabang."

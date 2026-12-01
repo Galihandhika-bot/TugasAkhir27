@@ -25,7 +25,14 @@
         </header>
 
         <h1 class="mt-8 text-[22px] font-semibold leading-8 tracking-tight">Masuk ke dasbor</h1>
-        <p class="mt-1.5 text-sm text-text-secondary">Gunakan akun staf yang sudah terdaftar.</p>
+        <p class="mt-1.5 text-sm text-text-secondary">Masuk dengan email dan kata sandi akun admin, lalu masukkan kode 6 digit dari <span class="font-medium text-text-primary">Google Authenticator</span>.</p>
+
+        @if (session('success'))
+            <div role="status" class="mt-6 flex items-start gap-2.5 rounded-sm border border-success/25 bg-success-light px-3.5 py-3">
+                <x-icon name="check" class="mt-0.5 size-4 shrink-0 text-success" />
+                <p class="text-[13px] leading-5 text-text-primary">{{ session('success') }}</p>
+            </div>
+        @endif
 
         @if ($errors->any())
             <div role="alert" class="mt-6 flex items-start gap-2.5 rounded-sm border border-error/25 bg-error-light px-3.5 py-3">
@@ -38,13 +45,13 @@
             @csrf
 
             <div>
-                <label for="email" class="mb-1.5 block text-xs font-medium text-text-secondary">Email</label>
-                <input id="email" name="email" type="email" value="{{ old('email') }}"
+                <label for="email" class="mb-1.5 block text-xs font-medium text-text-secondary">Email akun</label>
+                <input id="email" name="email" type="email" value="{{ old('email', session('registered_email')) }}"
                        autocomplete="username" inputmode="email" required autofocus
                        aria-describedby="email-error"
                        @error('email') aria-invalid="true" @enderror
                        class="h-10 w-full rounded-sm border bg-surface px-3 text-sm text-text-primary placeholder:text-text-tertiary transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10 {{ $errors->has('email') ? 'border-error' : 'border-border-strong' }}"
-                       placeholder="nama@playbook.id">
+                       placeholder="email yang terdaftar">
                 @error('email')
                     <p id="email-error" class="mt-1.5 flex items-start gap-1 text-xs text-error">
                         <x-icon name="alert" class="mt-0.5 size-3.5 shrink-0" />
@@ -91,8 +98,9 @@
         </form>
 
         <p class="mt-4 text-xs leading-relaxed text-text-muted">
-            Hanya akun admin aktif yang bisa masuk. Kalau kamu lupa akses, hubungi admin utama
-            untuk mengatur ulang kata sandi.
+            Belum punya akun? <a href="{{ route('admin.register') }}" class="font-medium text-secondary hover:underline">Daftar akun admin</a>
+            lebih dulu, lalu masuk dengan email tersebut dan aktifkan Google Authenticator pada langkah berikutnya.
+            Lupa kata sandi? Gunakan tautan “Lupa sandi?” di atas — verifikasi 2FA tetap diminta setelahnya.
         </p>
 
         <footer class="mt-8 border-t border-border-subtle pt-4 text-xs text-text-muted">

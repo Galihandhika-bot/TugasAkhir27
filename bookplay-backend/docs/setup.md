@@ -97,10 +97,56 @@ API pelanggan: `GET /api/v1/branches` untuk daftar cabang aktif, lalu kirim `?br
 ke `rooms`, `rooms/available`, `bundles`, `fnb/categories`, `operating-hours`, dan `POST /bookings`.
 Tanpa `branch_id`, server memakai cabang aktif pertama (kompatibilitas aplikasi lama).
 
-## 5. Verifikasi OTP login admin
+## 5. Login admin: kata sandi + Google Authenticator (2FA)
 
-Setiap login admin memakai dua langkah: email + kata sandi, lalu kode OTP 6 digit yang dikirim
-ke email admin (berlaku 10 menit, maksimal 3 percobaan, kirim ulang setelah 60 detik).
+Setiap login administrator (super admin maupun admin cabang) memakai dua langkah:
+
+1. **Email + kata sandi.** Akses (super admin atau cabang) ditentukan otomatis dari akun.
+2. **Kode 6 digit dari Google Authenticator (TOTP).** Tidak ada sesi dasbor sebelum kode ini benar.
+
+OTP lewat email **tidak lagi dipakai** untuk login admin (email tetap dipakai untuk reset kata sandi,
+notifikasi cabang, dan OTP pelanggan di aplikasi Android).
+
+### Aktivasi (wajib sekali per akun)
+
+- Halaman `GET /admin/two-factor/setup` menampilkan QR (URI `otpauth://`) dan kunci manual;
+  admin memindai QR di Google Authenticator lalu memasukkan kode pertama untuk konfirmasi.
+- Secret disimpan **terenkripsi** (cast `encrypted` di kolom `users.two_factor_secret`) dan tidak
+  pernah ditampilkan lagi setelah aktivasi.
+- Setelah konfirmasi, 8 **kode pemulihan** ditampilkan sekali; di database hanya hash-nya
+  (`two_factor_recovery_codes`) dan setiap kode hanya bisa dipakai satu kali.
+- Administrator lama yang belum punya TOTP otomatis diarahkan ke halaman aktivasi saat login
+  (dan middleware `admin.2fa` memaksa enrollment untuk sesi yang masih berjalan).
+
+### Keamanan
+
+- Rate limit: `throttle:admin-login` (8/menit per email+IP) dan `throttle:admin-2fa` (10/menit).
+- Kode salah maksimal 5 kali per sesi, lalu sesi verifikasi dibatalkan.
+- Anti-replay: kolom `users.two_factor_last_used_at` menyimpan time-slice terakhir yang dipakai,
+  jadi kode yang sama tidak bisa dipakai dua kali.
+- Akun admin tidak bisa login lewat endpoint Google pelanggan (`/api/v1/auth/google` menolak
+  dengan `admin_requires_console`) sehingga tidak ada jalur yang melewati 2FA.
+
+### Reset 2FA (prosedur terotorisasi)
+
+- Super admin: menu **Staf → kolom 2FA → Reset** (akun tanpa 2FA wajib aktivasi ulang).
+- Jika super admin juga kehilangan akses, reset lewat server (prosedur operator terotorisasi):
+
+  ```bash
+  php artisan tinker --execute="App\Models\User::where('email','admin@domain')->update(['two_factor_secret'=>null,'two_factor_confirmed_at'=>null,'two_factor_last_used_at'=>null]);"
+  ```
+
+  Akun tersebut wajib memindai QR baru pada login berikutnya.
+
+Akun admin dibuat lewat **Daftar akun admin** (`/admin/register`): isi nama, email, kata sandi,
+lalu pilih akses **Admin cabang** (beserta cabangnya) atau **Super admin**. Setelah terdaftar,
+masuk lewat halaman login lalu aktivasi Google Authenticator. Satu email boleh didaftarkan ke
+beberapa cabang (gunakan kata sandi akun yang sama); login otomatis memakai cabang tempat email
+itu didaftarkan. Super admin otomatis masuk dengan mode semua cabang.
+
+Seeder demo tidak menyimpan kata sandi di kode. Isi `DEMO_ADMIN_PASSWORD` (dan opsional
+`DEMO_SUPER_ADMIN_EMAIL`, `DEMO_SEDATI_ADMIN_EMAIL`, `DEMO_GEDANGAN_ADMIN_EMAIL`)
+sebelum menjalankan `php artisan db:seed --class=MultiBranchSeeder`.
 
 ### Email notifikasi cabang
 
@@ -109,9 +155,11 @@ ke email admin (berlaku 10 menit, maksimal 3 percobaan, kirim ulang setelah 60 d
   kegagalan SMTP terlihat langsung di halaman.
 - Saat pembayaran booking ditandai **paid**, sistem mengirim ringkasan booking
   (kode, pelanggan, ruangan, jadwal, metode bayar, total) ke email cabang tersebut.
-- OTP login dan tautan reset kata sandi tetap dikirim ke email akun admin yang bersangkutan.
+- OTP pelanggan (aplikasi Android) dan tautan reset kata sandi tetap memakai email;
+  login admin memakai Google Authenticator dan tidak mengirim email.
 
-- Produksi: pastikan `MAIL_*` valid, jika tidak admin tidak bisa masuk.
+- Produksi: pastikan `MAIL_*` valid untuk email reset kata sandi, notifikasi cabang, dan OTP pelanggan.
+  Login admin tidak bergantung pada email karena memakai Google Authenticator.
 - Sesi yang jam mainnya habis **otomatis check-out** tanpa admin menekan tombol:
   middleware `RunAutoCheckOut` berjalan pada request web/API (maksimal sekali per 10 detik),
   halaman Check-in/Tiket juga memanggil service yang sama, dan scheduler
@@ -119,7 +167,9 @@ ke email admin (berlaku 10 menit, maksimal 3 percobaan, kirim ulang setelah 60 d
 
 - Lokal tanpa SMTP: set `MAIL_MAILER=log`, lalu ambil kode terakhir dari
   `storage/logs/laravel.log` (`php artisan config:clear` setelah mengubah `.env`).
-- Halaman verifikasi: `/admin/otp`. Kode hanya bisa dipakai sekali.
+  Ini berlaku untuk OTP pelanggan, bukan login admin.
+- Halaman verifikasi admin: `/admin/two-factor` (kode Google Authenticator) dan
+  `/admin/two-factor/setup` (aktivasi QR).
 
 ## 6. Aplikasi Android
 
@@ -136,6 +186,34 @@ lihat [`../../docs/verifikasi-fitur-mobile.md`](../../docs/verifikasi-fitur-mobi
   Sesuaikan dengan IP mesin backend, dan pastikan HP berada di jaringan yang sama.
 - URL gambar dari API memakai `APP_URL` di `.env`; kalau IP berubah, ubah `APP_URL` lalu
   `php artisan config:clear`.
+
+### Captcha Turnstile saat login
+
+Login pelanggan di aplikasi memakai **captcha Cloudflare Turnstile + OTP email**; pendaftaran tetap memakai OTP email.
+
+Alur login: kata sandi dikirim bersama token captcha → server kirim kode OTP → aplikasi menampilkan layar “Verifikasi email” → token Sanctum terbit setelah kode benar.
+
+1. Isi kredensial di `.env` lalu `php artisan config:clear`:
+
+   ```
+   TURNSTILE_SITE_KEY=0x4AAAAAAGakZtRMM-jt9kJq
+   TURNSTILE_SECRET_KEY=0x4AAAAAAGakZgxfF7-IFGayQk1uJ1fPVO8
+   TURNSTILE_HOSTNAMES=subrictal-shiftable-colette.ngrok-free.dev
+   ```
+
+   `TURNSTILE_SECRET_KEY` kosong = captcha nonaktif (dipakai untuk uji lokal/E2E).
+2. Di dashboard Cloudflare → Turnstile → widget tersebut, tambahkan **domain halaman widget**.
+   Widget dimuat dari `GET /api/v1/auth/turnstile-widget` di host backend, jadi host itulah yang
+   harus terdaftar (mis. `subrictal-shiftable-colette.ngrok-free.dev`; hostname ngrok gratis
+   berubah setiap sesi baru, jadi perbarui daftar domain saat URL berganti).
+3. Alur: app menampilkan kotak **“Saya bukan robot”** → pengguna mengetuknya sekali →
+   WebView memuat halaman widget dan menjalankan tantangan **sekali** (`execution: execute`,
+   `retry: never`, dijaga flag `executed`) → token langsung diteruskan ke form, tombol Masuk aktif →
+   `POST /api/v1/auth/login` dengan `cf-turnstile-response` → backend memverifikasi ke `siteverify`.
+   Karena tantangan tidak pernah berjalan sendiri dan tidak pernah diulang tanpa aksi, tidak ada
+   verifikasi berulang. Token sekali pakai, jadi widget dimuat ulang setiap percobaan login.
+4. `TURNSTILE_HOSTNAMES` (opsional, pisah koma) membatasi hostname yang diterima dari respons
+   siteverify; kosong berarti semua hostname diterima.
 
 ## 7. Setelah deploy
 

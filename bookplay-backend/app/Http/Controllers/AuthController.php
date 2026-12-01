@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\OtpCodeMail;
 use App\Models\EmailVerificationCode;
 use App\Models\User;
+use App\Services\TurnstileService;
 use Google_Client;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,13 +15,18 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class AuthController extends Controller
 {
     public function register(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [
+                'required', 'string', 'min:2', 'max:255',
+                // Nama hanya huruf dan spasi: tanpa angka, tanda baca, atau simbol.
+                'regex:/^[\p{L} ]+$/u',
+            ],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
@@ -78,6 +84,15 @@ class AuthController extends Controller
             return $this->otpError('otp_not_found', 'Kode OTP tidak ditemukan. Silakan kirim ulang kode.', 422);
         }
 
+        // Akun admin tidak boleh mendapat token Sanctum dari alur pelanggan.
+        if ($user->requiresTwoFactor()) {
+            return $this->otpError(
+                'admin_requires_console',
+                'Akun administrator harus masuk lewat konsol admin dengan kode Google Authenticator.',
+                422
+            );
+        }
+
         if ($user->status === 'active' && $this->latestPendingCode($email) === null) {
             return $this->otpError('already_verified', 'Email sudah terverifikasi. Silakan masuk.', 422);
         }
@@ -116,8 +131,8 @@ class AuthController extends Controller
         DB::transaction(function () use ($record, $user): void {
             $record->update(['consumed_at' => now()]);
 
-            // Kode registrasi mengaktifkan akun; kode login Google hanya memverifikasi sesi.
-            if ($record->purpose === 'register' && $user->status !== 'active') {
+            // Kode registrasi/login mengaktifkan akun; kode Google hanya memverifikasi sesi.
+            if (in_array($record->purpose, ['register', 'login'], true) && $user->status !== 'active') {
                 $user->update([
                     'status' => 'active',
                     'email_verified_at' => now(),
@@ -141,14 +156,14 @@ class AuthController extends Controller
         $email = Str::lower($validated['email']);
         $user = User::where('email', $email)->first();
 
-        // Menentukan jenis kode berdasarkan kode terakhir: registrasi atau login Google.
+        // Menentukan jenis kode berdasarkan kode terakhir: registrasi, login, atau login Google.
         $latestAny = EmailVerificationCode::query()
             ->where('email', $email)
             ->latest('id')
             ->first();
         $purpose = $latestAny?->purpose ?? 'register';
 
-        $canSend = $user !== null && ($purpose === 'google_login'
+        $canSend = $user !== null && (in_array($purpose, ['login', 'google_login'], true)
             ? $user->status === 'active'
             : $user->status === 'pending');
 
@@ -311,8 +326,27 @@ class AuthController extends Controller
         ]);
     }
 
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, TurnstileService $turnstile): JsonResponse
     {
+        // Captcha diperiksa lebih dulu supaya tebakan email/kata sandi tetap dibatasi.
+        $captchaToken = $request->input('cf-turnstile-response', $request->input('turnstile_token'));
+
+        if ($turnstile->enabled() && blank($captchaToken)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Selesaikan verifikasi keamanan (captcha) terlebih dahulu.',
+                'error' => 'captcha_required',
+            ], 422);
+        }
+
+        if (! $turnstile->verify(is_string($captchaToken) ? $captchaToken : null, $request->ip())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Verifikasi keamanan gagal atau sudah kedaluwarsa. Muat ulang captcha lalu coba lagi.',
+                'error' => 'captcha_failed',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
@@ -325,24 +359,50 @@ class AuthController extends Controller
             ]);
         }
 
-        if ($user->status === 'pending') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Email belum diverifikasi. Silakan verifikasi kode OTP atau kirim ulang kode.',
-                'error' => 'email_not_verified',
-                'data' => $this->otpPayload($user->email),
-            ], 422);
-        }
-
-        if ($user->status !== 'active') {
+        if (! in_array($user->status, ['pending', 'active'], true)) {
             throw ValidationException::withMessages([
                 'email' => ['Email atau kata sandi salah.'],
             ]);
         }
 
+        // Akun administrator wajib lewat konsol admin + Google Authenticator.
+        // Endpoint pelanggan tidak boleh menerbitkan token untuk akun admin (itu jalur pintas 2FA).
+        if ($user->requiresTwoFactor()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun administrator harus masuk lewat konsol admin dengan kode Google Authenticator.',
+                'error' => 'admin_requires_console',
+            ], 422);
+        }
+
+        // Login selalu dua langkah: kata sandi + captcha, lalu kode OTP ke email.
+        try {
+            $code = $this->issueOtp($user->email, $request->ip(), 'login');
+            $this->sendOtpMail($user, $code, 'login');
+        } catch (\Throwable $exception) {
+            Log::error('Gagal mengirim OTP login.', ['email' => $user->email, 'error' => $exception->getMessage()]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Kode verifikasi gagal dikirim. Periksa konfigurasi email lalu coba lagi.',
+                'error' => 'otp_send_failed',
+            ], 502);
+        }
+
         return response()->json([
-            'data' => $this->authenticatedData($user),
+            'success' => true,
+            'message' => 'Kode verifikasi dikirim ke email Anda.',
+            'data' => $this->otpPayload($user->email),
         ]);
+    }
+
+    /**
+     * Halaman widget Turnstile untuk WebView di aplikasi Android.
+     * Token hasil tantangan dikirim balik lewat jembatan JavaScript "AndroidTurnstile".
+     */
+    public function turnstileWidget(TurnstileService $turnstile): View
+    {
+        return view('turnstile.widget', ['siteKey' => $turnstile->siteKey()]);
     }
 
     public function googleLogin(Request $request): JsonResponse
@@ -398,6 +458,21 @@ class AuthController extends Controller
             return response()->json([
                 'message' => 'Email is not verified by Google.',
                 'error' => 'email_not_verified',
+            ], 422);
+        }
+
+        // Akun administrator wajib lewat konsol admin + Google Authenticator.
+        // Tanpa penjagaan ini, login Google di aplikasi bisa melewati 2FA admin.
+        $adminAccount = User::query()
+            ->where('email', mb_strtolower((string) $email))
+            ->whereIn('role', ['admin', 'super_admin'])
+            ->exists();
+
+        if ($adminAccount) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun administrator harus masuk lewat konsol admin dengan kode Google Authenticator.',
+                'error' => 'admin_requires_console',
             ], 422);
         }
 

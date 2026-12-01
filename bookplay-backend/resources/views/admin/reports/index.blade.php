@@ -11,7 +11,7 @@
 
     <x-page-header
         title="Laporan"
-        subtitle="Pendapatan, okupansi, dan performa F&B pada rentang tanggal yang dipilih."
+        subtitle="Angka dihitung dari transaksi lunas dan sesi yang sudah check-in pada rentang tanggal. Ganti cabang di menu atas untuk laporan per cabang."
         :breadcrumb="['Pengaturan' => null, 'Laporan' => null]"
     >
         <x-slot:actions>
@@ -28,17 +28,17 @@
 
     <form method="get" class="mb-5 flex flex-wrap items-end gap-2">
         <div class="w-40">
-            <label for="filter-start" class="mb-1.5 block text-xs font-medium text-text-secondary">Dari tanggal</label>
+            <label for="filter-start" class="mb-1.5 block text-xs font-medium text-text-secondary">Tanggal mulai</label>
             <input id="filter-start" type="date" name="start_date" value="{{ $startDate->format('Y-m-d') }}"
                    class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
         </div>
         <div class="w-40">
-            <label for="filter-end" class="mb-1.5 block text-xs font-medium text-text-secondary">Sampai</label>
+            <label for="filter-end" class="mb-1.5 block text-xs font-medium text-text-secondary">Tanggal akhir</label>
             <input id="filter-end" type="date" name="end_date" value="{{ $endDate->format('Y-m-d') }}"
                    class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
         </div>
         <div class="w-44">
-            <label for="filter-room" class="mb-1.5 block text-xs font-medium text-text-secondary">Room</label>
+            <label for="filter-room" class="mb-1.5 block text-xs font-medium text-text-secondary">Ruangan</label>
             <select id="filter-room" name="room_id" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
                 <option value="">Semua room</option>
                 @foreach ($rooms as $room)
@@ -135,7 +135,7 @@
             @if ($hasOccupancy)
                 <div class="h-[280px]"><canvas id="occupancyChart"></canvas></div>
             @else
-                <x-empty-state icon="monitor" title="Room belum terpakai"
+                <x-empty-state icon="monitor" title="Ruangan belum terpakai"
                     description="Belum ada sesi bermain yang tercatat pada rentang ini." />
             @endif
         </x-card>
@@ -158,7 +158,7 @@
                         <th class="px-5 py-2.5 font-medium">Tanggal</th>
                         <th class="px-3 py-2.5 font-medium">Kode booking</th>
                         <th class="px-3 py-2.5 font-medium">Pelanggan</th>
-                        <th class="px-3 py-2.5 font-medium">Room</th>
+                        <th class="px-3 py-2.5 font-medium">Ruangan</th>
                         <th class="px-3 py-2.5 text-right font-medium">Jumlah</th>
                         <th class="px-5 py-2.5 text-right font-medium">Status</th>
                     </tr>

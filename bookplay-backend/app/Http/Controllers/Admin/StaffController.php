@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
-use App\Support\ActivityLogger;
 use Illuminate\View\View;
 
 class StaffController extends Controller
@@ -80,5 +82,43 @@ class StaffController extends Controller
         }
 
         return 'admin '.($user->branch?->name ?? 'tanpa cabang');
+    }
+
+    /**
+     * Reset 2FA akun staf (hanya super admin). Secret TOTP dan kode pemulihan dihapus
+     * sehingga pemilik akun wajib memindai QR baru saat login berikutnya.
+     */
+    public function resetTwoFactor(Request $request, User $user): RedirectResponse
+    {
+        Gate::authorize('viewAny', Branch::class);
+
+        if (! $request->user()->isSuperAdmin()) {
+            abort(403, 'Hanya super admin yang boleh mereset 2FA.');
+        }
+
+        if ($user->is($request->user())) {
+            return back()->withErrors(['staff' => 'Tidak bisa mereset 2FA akun sendiri dari halaman ini.']);
+        }
+
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_confirmed_at' => null,
+            'two_factor_last_used_at' => null,
+        ])->save();
+
+        $user->twoFactorRecoveryCodes()->delete();
+
+        // Putuskan sesi login aktif akun tersebut (kalau tabel session dipakai).
+        if (config('session.driver') === 'database' && Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
+
+        ActivityLogger::log(
+            'staff.reset_2fa',
+            "2FA {$user->email} direset super admin. Akun wajib aktivasi ulang Google Authenticator.",
+            $user
+        );
+
+        return back()->with('success', "2FA {$user->email} direset. Akun akan diminta memindai QR Google Authenticator saat login berikutnya.");
     }
 }

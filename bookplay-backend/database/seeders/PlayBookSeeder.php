@@ -157,7 +157,7 @@ class PlayBookSeeder extends Seeder
             ['email' => 'demo.user@example.test'],
             [
                 'name' => 'Demo User',
-                'password' => Hash::make('demo-password-local-only'),
+                'password' => Hash::make(env('DEMO_CUSTOMER_PASSWORD') ?: \Illuminate\Support\Str::random(24)),
                 'role' => 'user',
                 'status' => 'active',
             ],

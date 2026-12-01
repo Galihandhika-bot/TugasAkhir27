@@ -18,9 +18,10 @@ Format dasar:
 | Metode | Endpoint | Body | Keterangan |
 |--------|----------|------|------------|
 | POST | `/auth/register` | `name`, `email`, `password`, `password_confirmation` | Daftar akun, status `pending`, kirim OTP 6 digit. Throttle `otp-send`. |
-| POST | `/auth/verify-otp` | `email`, `code` | Verifikasi OTP, aktivasi akun, kembalikan token. Throttle `otp-verify`. |
+| POST | `/auth/verify-otp` | `email`, `code` | Langkah 2 login (dan aktivasi akun baru): verifikasi OTP, aktifkan akun bila masih `pending`, kembalikan token Sanctum. Throttle `otp-verify`. |
 | POST | `/auth/resend-otp` | `email` | Kirim ulang OTP (cooldown 60 detik). Throttle `otp-send`. |
-| POST | `/auth/login` | `email`, `password` | Login, kembalikan token Sanctum. Akun `pending` ditolak (`email_not_verified`). |
+| POST | `/auth/login` | `email`, `password`, `cf-turnstile-response` | Langkah 1 login: cek captcha + kredensial, lalu kirim OTP ke email. Respons `data` berisi `email`/`resend_cooldown` (belum ada token). Captcha wajib bila `TURNSTILE_SECRET_KEY` diisi: `captcha_required` / `captcha_failed`. Throttle `otp-send`. |
+| GET | `/auth/turnstile-widget` | — | Halaman HTML widget Turnstile untuk WebView aplikasi Android (tanpa autentikasi). |
 | POST | `/auth/google` | `credential` (Google ID token) | Login via Google Sign-In. |
 | POST | `/auth/logout` | — | Mencabut token saat ini. Butuh autentikasi. |
 | POST | `/auth/forgot-password` | `email` | Kirim kode reset 6 digit ke akun aktif. Respons netral untuk email tak dikenal. |

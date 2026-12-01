@@ -44,9 +44,9 @@
         </div>
 
         @foreach ([
-            ['booking_date', 'Tanggal', 'date'],
+            ['booking_date', 'Tanggal bermain', 'date'],
             ['status', 'Status booking', 'select-booking'],
-            ['payment_status', 'Pembayaran', 'select-payment'],
+            ['payment_status', 'Status pembayaran', 'select-payment'],
         ] as [$name, $label, $type])
             <div class="w-40">
                 <label for="filter-{{ $name }}" class="mb-1.5 block text-xs font-medium text-text-secondary">{{ $label }}</label>
@@ -56,7 +56,7 @@
                 @elseif ($type === 'select-booking')
                     <select id="filter-{{ $name }}" name="{{ $name }}"
                             class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
-                        <option value="">Semua</option>
+                        <option value="">Semua status</option>
                         @foreach ($statusLabels as $value => $text)
                             <option value="{{ $value }}" @selected(request($name) === $value)>{{ $text }}</option>
                         @endforeach
@@ -64,7 +64,7 @@
                 @else
                     <select id="filter-{{ $name }}" name="{{ $name }}"
                             class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
-                        <option value="">Semua</option>
+                        <option value="">Semua pembayaran</option>
                         @foreach ($paymentLabels as $value => $text)
                             <option value="{{ $value }}" @selected(request($name) === $value)>{{ $text }}</option>
                         @endforeach
@@ -75,7 +75,7 @@
 
         <x-app-button type="submit" variant="secondary">
             <x-icon name="filter" class="size-4" />
-            Terapkan
+            Terapkan filter
         </x-app-button>
 
         @if ($hasFilter)
@@ -88,15 +88,15 @@
             <table class="w-full min-w-[900px] text-left text-sm">
                 <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                     <tr>
-                        <th class="px-5 py-2.5 font-medium">Kode</th>
+                        <th class="px-5 py-2.5 font-medium">Kode booking</th>
                         @if ($isSuperAdmin ?? false)
                             <th class="px-3 py-2.5 font-medium">Cabang</th>
                         @endif
                         <th class="px-3 py-2.5 font-medium">Pelanggan</th>
-                        <th class="px-3 py-2.5 font-medium">Room</th>
+                        <th class="px-3 py-2.5 font-medium">Ruangan</th>
                         <th class="px-3 py-2.5 font-medium">Jadwal</th>
-                        <th class="px-3 py-2.5 text-right font-medium">Total</th>
-                        <th class="px-3 py-2.5 font-medium">Status</th>
+                        <th class="px-3 py-2.5 text-right font-medium">Total bayar</th>
+                        <th class="px-3 py-2.5 font-medium">Status booking</th>
                         <th class="px-3 py-2.5 font-medium">Pembayaran</th>
                         <th class="px-5 py-2.5 text-right font-medium">Aksi</th>
                     </tr>

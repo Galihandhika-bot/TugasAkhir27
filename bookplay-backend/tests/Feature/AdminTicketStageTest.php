@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\RunAutoCheckOut;
 use App\Models\Booking;
 use App\Models\Bundle;
 use App\Models\Room;
@@ -14,6 +15,15 @@ use Tests\TestCase;
 class AdminTicketStageTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Booking uji memakai jam tetap 10:00–12:00; auto check-out tidak boleh mendahului
+        // aksi manual yang sedang diuji (dulu gagal saat jam nyata melewati 12:00).
+        $this->withoutMiddleware(RunAutoCheckOut::class);
+    }
 
     private function admin(): User
     {
@@ -111,7 +121,7 @@ class AdminTicketStageTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.tickets.index'))
             ->assertOk()
-            ->assertSee('Room / Paket')
+            ->assertSee('Ruangan / Paket')
             ->assertSee('Squad Feast');
 
         $this->actingAs($admin)

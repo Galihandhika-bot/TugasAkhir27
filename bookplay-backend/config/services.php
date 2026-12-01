@@ -18,6 +18,19 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
     ],
 
+    // Cloudflare Turnstile dipakai untuk captcha login pelanggan di aplikasi Android.
+    // Bila secret kosong, verifikasi captcha dimatikan (mis. di lingkungan pengujian).
+    'turnstile' => [
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+        'verify_url' => env('TURNSTILE_VERIFY_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'),
+        // Hostname halaman widget yang diterima (opsional). Kosong = terima semua hostname.
+        'expected_hostnames' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('TURNSTILE_HOSTNAMES', ''))
+        ))),
+    ],
+
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),

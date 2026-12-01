@@ -226,7 +226,8 @@ class BookPlayRepository(private val context: Context) {
 
     fun resetPassword(email: String, code: String, password: String): ApiResponse<ResetPasswordResponse> = response(apiService.resetPassword(email, code, password), "Gagal mengubah kata sandi.")
 
-    fun login(email: String, password: String): ApiResponse<AuthResponse> = response(apiService.login(email, password), "Login gagal.")
+    fun login(email: String, password: String, captchaToken: String = ""): ApiResponse<RegisterPendingResponse> =
+        response(apiService.login(email, password, captchaToken), "Login gagal.")
 
     fun googleLogin(idToken: String): ApiResponse<GoogleLoginResponse> = response(apiService.googleLogin(idToken), "Login Google gagal.")
 

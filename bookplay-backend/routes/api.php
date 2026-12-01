@@ -23,7 +23,8 @@ Route::post('/auth/verify-otp', [AuthController::class, 'verifyOtp'])->middlewar
 Route::post('/auth/resend-otp', [AuthController::class, 'resendOtp'])->middleware('throttle:otp-send');
 Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:otp-send');
 Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:otp-verify');
-Route::post('/auth/login', [AuthController::class, 'login']);
+Route::get('/auth/turnstile-widget', [AuthController::class, 'turnstileWidget']);
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:otp-send');
 Route::post('/auth/google', [AuthController::class, 'googleLogin']);
 Route::match(['get', 'post'], '/payments/midtrans/webhook', [MidtransPaymentController::class, 'webhook']);
 

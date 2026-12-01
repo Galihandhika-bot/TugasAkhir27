@@ -5,7 +5,7 @@
 @section('content')
     <x-page-header
         title="Pengguna"
-        subtitle="Kelola akun, peran, dan status akses pelanggan maupun staf."
+        subtitle="Pelanggan tampil untuk semua cabang; status Akun menentukan bisa masuk atau tidak. Peran hanya untuk akun staf."
         :breadcrumb="['Pengaturan' => null, 'Pengguna' => null]"
     />
 

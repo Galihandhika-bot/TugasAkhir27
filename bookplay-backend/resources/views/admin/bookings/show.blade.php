@@ -54,7 +54,7 @@
                     <dd class="text-xs text-text-muted">{{ $booking->branch?->city ?? '—' }}</dd>
                 </div>
                 <div>
-                    <dt class="text-xs uppercase tracking-wide text-text-muted">Room</dt>
+                    <dt class="text-xs uppercase tracking-wide text-text-muted">Ruangan</dt>
                     <dd class="mt-1 font-medium text-text-primary">{{ $booking->room?->name ?? '—' }}</dd>
                     <dd class="text-xs text-text-muted">{{ $booking->room?->type ?? '—' }}</dd>
                 </div>

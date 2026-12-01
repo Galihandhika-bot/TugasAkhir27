@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ config('app.name', 'PlayBook') }}</title>
+    <title>PlayBook — Booking ruang PlayStation</title>
     @vite(['resources/css/app.css'])
     <link rel="icon" href="{{ asset('favicon.ico?v=2') }}" sizes="any">
     <link rel="icon" type="image/png" href="{{ asset('brand/playbook-logo-32.png?v=2') }}">

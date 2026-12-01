@@ -49,7 +49,7 @@
         </div>
 
         <div class="w-40">
-            <label for="filter-payment-status" class="mb-1.5 block text-xs font-medium text-text-secondary">Status</label>
+            <label for="filter-payment-status" class="mb-1.5 block text-xs font-medium text-text-secondary">Status pembayaran</label>
             <select id="filter-payment-status" name="payment_status" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
                 <option value="">Semua</option>
                 @foreach ($labels as $value => $label)
@@ -59,7 +59,7 @@
         </div>
 
         <div class="w-40">
-            <label for="filter-payment-method" class="mb-1.5 block text-xs font-medium text-text-secondary">Metode</label>
+            <label for="filter-payment-method" class="mb-1.5 block text-xs font-medium text-text-secondary">Metode bayar</label>
             <select id="filter-payment-method" name="payment_method" class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
                 <option value="">Semua</option>
                 <option value="cash_at_counter" @selected(request('payment_method') === 'cash_at_counter')>Tunai di tempat</option>
@@ -81,7 +81,7 @@
 
         <x-app-button type="submit" variant="secondary">
             <x-icon name="filter" class="size-4" />
-            Terapkan
+            Terapkan filter
         </x-app-button>
 
         @if ($hasFilter)
@@ -140,7 +140,7 @@
                             <th class="px-3 py-2.5 font-medium">Cabang</th>
                         @endif
                         <th class="px-3 py-2.5 font-medium">Pelanggan</th>
-                        <th class="px-3 py-2.5 font-medium">Room</th>
+                        <th class="px-3 py-2.5 font-medium">Ruangan</th>
                         <th class="px-3 py-2.5 text-right font-medium">Nilai booking</th>
                         <th class="px-3 py-2.5 text-right font-medium">Dibayar</th>
                         <th class="px-3 py-2.5 font-medium">Metode</th>

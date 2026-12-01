@@ -25,6 +25,7 @@ class OtpCodeMail extends Mailable
             subject: match ($this->purpose) {
                 'reset_password' => 'Kode atur ulang kata sandi PlayBook: ' . $this->code,
                 'admin_login' => 'Kode masuk admin PlayBook: ' . $this->code,
+                'login' => 'Kode verifikasi masuk PlayBook: ' . $this->code,
                 default => 'Kode verifikasi PlayBook: ' . $this->code,
             },
         );

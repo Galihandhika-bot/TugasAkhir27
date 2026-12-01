@@ -195,6 +195,6 @@ class ApiPasswordResetTest extends TestCase
         $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password-baru-123',
-        ])->assertOk()->assertJsonPath('data.user.email', $user->email);
+        ])->assertOk()->assertJsonPath('data.email', $user->email);
     }
 }

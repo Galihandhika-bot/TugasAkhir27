@@ -24,7 +24,7 @@
                         <th class="px-5 py-2.5 font-medium">Cabang</th>
                         <th class="px-3 py-2.5 font-medium">Kode</th>
                         <th class="px-3 py-2.5 font-medium">Kota</th>
-                        <th class="px-3 py-2.5 text-right font-medium">Room</th>
+                        <th class="px-3 py-2.5 text-right font-medium">Ruangan</th>
                         <th class="px-3 py-2.5 text-right font-medium">Booking</th>
                         <th class="px-3 py-2.5 text-right font-medium">Staf</th>
                         <th class="px-3 py-2.5 font-medium">Status</th>

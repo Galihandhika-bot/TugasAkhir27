@@ -40,7 +40,7 @@
         <div class="space-y-5">
             <x-card title="Informasi dasar" subtitle="Nama dan kategori menentukan cara room tampil di aplikasi.">
                 <div class="grid gap-4 sm:grid-cols-2">
-                    <x-field name="name" label="Nama room" required hint="Contoh: Room 1, VIP A, PS5 Corner.">
+                    <x-field name="name" label="Nama ruangan" required hint="Contoh: Ruangan 1, VIP A, PS5 Corner.">
                         <input id="name" name="name" value="{{ old('name', $room->name) }}" placeholder="Nama room" required
                                class="{{ $inputClass }} {{ $errors->has('name') ? 'border-error' : 'border-border-strong focus:border-primary' }}">
                     </x-field>

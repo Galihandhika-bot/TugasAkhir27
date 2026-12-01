@@ -147,14 +147,19 @@ class OtpRegistrationTest extends TestCase
         $this->assertSame(2, EmailVerificationCode::where('email', 'otp@example.test')->count());
     }
 
-    public function test_pending_user_cannot_login_before_verification(): void
+    public function test_pending_user_login_starts_email_verification_instead_of_failing(): void
     {
         $this->registerUser();
 
+        // Login orang yang belum verifikasi tetap mengirim kode OTP, bukan ditolak.
         $this->postJson('/api/v1/auth/login', [
             'email' => 'otp@example.test',
             'password' => 'password123',
-        ])->assertStatus(422)->assertJsonPath('error', 'email_not_verified');
+        ])->assertOk()
+            ->assertJsonPath('data.email', 'otp@example.test')
+            ->assertJsonMissingPath('data.token');
+
+        Mail::assertSent(OtpCodeMail::class);
     }
 
     public function test_resend_does_not_reveal_unknown_email(): void

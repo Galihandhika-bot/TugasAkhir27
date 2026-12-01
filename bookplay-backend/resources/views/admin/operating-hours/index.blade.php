@@ -11,7 +11,7 @@
 
     <x-page-header
         title="Jam operasional"
-        subtitle="Jadwal buka mingguan yang dipakai aplikasi untuk menentukan slot booking."
+        subtitle="Atur jam buka dan tutup tiap hari. Booking hanya bisa dibuat di dalam jam ini. Jam tutup harus lebih besar dari jam buka (sesi lewat tengah malam dipecah per hari)."
         :breadcrumb="['Pengaturan' => null, 'Jam operasional' => null]"
     >
         <x-slot:actions>

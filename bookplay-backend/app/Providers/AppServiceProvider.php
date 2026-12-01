@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Booking;
+use App\Models\Branch;
 use App\Models\Bundle;
 use App\Models\FnbCategory;
 use App\Models\FnbItem;
@@ -12,7 +13,6 @@ use App\Models\Room;
 use App\Models\Ticket;
 use App\Models\Transaction;
 use App\Models\User;
-use App\Models\Branch;
 use App\Policies\BookingPolicy;
 use App\Policies\BranchPolicy;
 use App\Policies\BundlePolicy;
@@ -24,6 +24,7 @@ use App\Policies\RoomPolicy;
 use App\Policies\TicketPolicy;
 use App\Policies\TransactionPolicy;
 use App\Policies\UserPolicy;
+use App\Support\BranchContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -37,7 +38,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(\App\Support\BranchContext::class);
+        $this->app->singleton(BranchContext::class);
     }
 
     /**
@@ -67,6 +68,20 @@ class AppServiceProvider extends ServiceProvider
             $email = mb_strtolower((string) $request->input('email'));
 
             return Limit::perMinute(10)->by($email.'|'.$request->ip());
+        });
+
+        // Login admin dan verifikasi Google Authenticator dibatasi per email + IP.
+        RateLimiter::for('admin-login', function (Request $request) {
+            $email = mb_strtolower((string) $request->input('email'));
+
+            return Limit::perMinute(8)->by($email.'|'.$request->ip());
+        });
+
+        RateLimiter::for('admin-2fa', function (Request $request) {
+            $email = mb_strtolower((string) $request->input('email'));
+            $key = $email !== '' ? $email : (string) $request->session()->getId();
+
+            return Limit::perMinute(10)->by($key.'|'.$request->ip());
         });
     }
 }

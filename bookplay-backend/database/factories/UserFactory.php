@@ -30,7 +30,31 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            // Administrator wajib 2FA; data uji disiapkan aktif agar halaman admin bisa diuji.
+            // Pakai ->withoutTwoFactor() untuk mensimulasikan admin lama yang belum aktivasi.
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+            'two_factor_confirmed_at' => now(),
         ];
+    }
+
+    /** Secret TOTP tetap supaya kode bisa dihitung di test. */
+    public function twoFactor(string $secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_used_at' => null,
+        ]);
+    }
+
+    /** Admin lama yang belum mengaktifkan Google Authenticator. */
+    public function withoutTwoFactor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'two_factor_secret' => null,
+            'two_factor_confirmed_at' => null,
+            'two_factor_last_used_at' => null,
+        ]);
     }
 
     /**

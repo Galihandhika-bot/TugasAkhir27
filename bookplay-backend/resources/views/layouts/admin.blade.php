@@ -4,7 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Admin') - {{ config('app.name') }}</title>
+    @php
+        // Tab browser menunjukkan cabang yang sedang dibuka agar staf tidak tertukar
+        // saat membuka dua admin cabang di jendela berbeda.
+        $tabBranch = app(\App\Support\BranchContext::class)->name();
+        $tabScope = $tabBranch ?: (auth()->user()?->isSuperAdmin() ? 'Semua cabang' : null);
+    @endphp
+    <title>@yield('title', 'Admin') · PlayBook{{ $tabScope ? ' — '.$tabScope : '' }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <meta name="reverb-key" content="{{ config('broadcasting.connections.reverb.key') }}">
     <meta name="reverb-host" content="{{ config('broadcasting.connections.reverb.options.host') }}">
@@ -31,8 +37,8 @@
                 ['label' => 'Transaksi', 'url' => route('admin.transactions.index'), 'icon' => 'credit-card', 'active' => 'admin.transactions.*'],
             ],
             'Katalog' => [
-                ['label' => 'Room', 'url' => route('admin.rooms.index'), 'icon' => 'monitor', 'active' => 'admin.rooms.*'],
-                ['label' => 'Kategori Room', 'url' => route('admin.room-categories.index'), 'icon' => 'layers', 'active' => 'admin.room-categories.*'],
+                ['label' => 'Ruangan', 'url' => route('admin.rooms.index'), 'icon' => 'monitor', 'active' => 'admin.rooms.*'],
+                ['label' => 'Kategori Ruangan', 'url' => route('admin.room-categories.index'), 'icon' => 'layers', 'active' => 'admin.room-categories.*'],
                 ['label' => 'Kategori F&B', 'url' => route('admin.fnb.categories.index'), 'icon' => 'tags', 'active' => 'admin.fnb.categories.*'],
                 ['label' => 'Item F&B', 'url' => route('admin.fnb.items.index'), 'icon' => 'utensils', 'active' => 'admin.fnb.items.*'],
                 ['label' => 'Bundling', 'url' => route('admin.bundles.index'), 'icon' => 'package', 'active' => 'admin.bundles.*'],

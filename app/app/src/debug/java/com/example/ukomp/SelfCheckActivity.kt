@@ -55,8 +55,8 @@ class SelfCheckActivity : androidx.activity.ComponentActivity() {
             if (ok) { pass++; log("PASS $label") } else { fail++; log("FAIL $label $detail") }
         }
 
-        // 1. Login
-        vm.authenticate("hp-test@playbook.local", "password123", "", false) { ok, error ->
+        // 1. Login (captcha dikosongkan: SelfCheck butuh backend tanpa Turnstile)
+        vm.authenticate("hp-test@playbook.local", "password123", "", false, "") { ok, error ->
             if (!ok) log("login callback error=$error")
         }
         check(await(label = "login") { vm.state.value.loggedIn }, "login")

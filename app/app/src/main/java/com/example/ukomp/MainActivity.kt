@@ -61,8 +61,11 @@ import com.example.ukomp.ui.theme.ErrorRed
 import com.example.ukomp.ui.theme.Navy
 import com.example.ukomp.ui.theme.SuccessGreen
 import com.example.ukomp.ui.theme.WarningAmber
+import com.example.ukomp.ui.components.RoomImageCache
 import com.example.ukomp.ui.components.RoomPhotoGallery
 import com.example.ukomp.ui.components.RoomThumbnail
+import com.example.ukomp.ui.components.CaptchaTapBox
+import com.example.ukomp.ui.components.TurnstileCaptcha
 import com.example.ukomp.ui.screens.RoomDetailScreen
 import com.example.ukomp.ui.screens.RoomDetailView
 import com.example.ukomp.ui.theme.UkompTheme
@@ -360,12 +363,13 @@ viewModelScope.launch {
         }.start()
     }
 
-    fun authenticate(email: String, password: String, nickname: String, register: Boolean, done: (Boolean, String) -> Unit) {
+    fun authenticate(email: String, password: String, nickname: String, register: Boolean, captchaToken: String, done: (Boolean, String) -> Unit) {
         val normalized = email.trim().lowercase(Locale.ROOT)
         val cleanName = nickname.trim().replace(Regex("\\s+"), " ")
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalized).matches()) { done(false, "Masukkan alamat email yang valid."); return }
         if (password.length < 8) { done(false, "Kata sandi minimal 8 karakter."); return }
-        if (register && (cleanName.length < 2 || cleanName.length > 30)) { done(false, "Nama panggilan harus 2-30 karakter."); return }
+        if (register && !isValidPersonName(cleanName)) { done(false, "Nama hanya boleh berisi huruf dan spasi (2-30 karakter)."); return }
+        // Token captcha kosong tetap dikirim: server yang memutuskan perlu/tidaknya (captcha bisa dimatikan).
         update { it.copy(loading = true, message = "") }
         apiCall({
             if (register) {
@@ -379,22 +383,16 @@ viewModelScope.launch {
                 }
                 return@apiCall
             }
-            val result = repository.login(normalized, password)
-            if (result.error == "email_not_verified") {
-                mainHandler.post {
-                    update { it.copy(loading = false, pendingOtpEmail = normalized, otpResendAvailableAt = 0L, message = "") }
-                    done(false, "")
-                }
-                return@apiCall
-            }
-            val auth = result.data as? AuthResponse ?: throw IllegalStateException(result.message ?: "Autentikasi gagal.")
-            val user = auth.user ?: throw IllegalStateException("Respons autentikasi tidak valid. Pastikan aplikasi sudah versi terbaru.")
-            val token = auth.token ?: throw IllegalStateException("Respons autentikasi tidak valid. Pastikan aplikasi sudah versi terbaru.")
-            preferences.edit().putString("apiToken", token).putString("email", user.email).putString("name", user.name).putInt("userId", user.id).apply()
-            kotlinx.coroutines.runBlocking { repository.cacheProfile(user) }
+            // Login sekarang dua langkah: kata sandi + captcha, lalu kode OTP ke email.
+            // Respons sukses berisi data OTP (bukan token), jadi lanjut ke layar verifikasi kode.
+            val loginResult = repository.login(normalized, password, captchaToken)
+            val loginPending = loginResult.data as? RegisterPendingResponse
+                ?: throw IllegalStateException(loginResult.message ?: "Login gagal.")
+            val pendingEmail = loginPending.email?.takeIf { it.isNotBlank() } ?: normalized
+            val resendCooldown = (loginPending.resend_cooldown ?: 60).toLong().coerceAtLeast(0L)
             mainHandler.post {
-                update { it.copy(loggedIn = true, email = user.email, name = user.name, token = token, userId = user.id, loading = false, message = "", pendingOtpEmail = null) }
-                refreshServerData(); done(true, "")
+                update { it.copy(loading = false, pendingOtpEmail = pendingEmail, otpResendAvailableAt = System.currentTimeMillis() + resendCooldown * 1000L, message = "") }
+                done(false, "")
             }
         }, { error -> mainHandler.post { update { it.copy(loading = false) }; done(false, error) } })
     }
@@ -856,8 +854,8 @@ viewModelScope.launch {
     fun saveProfile(name: String) {
         val s = _state.value
         val clean = name.trim().replace(Regex("\\s+"), " ")
-        if (clean.length < 2 || clean.length > 30) {
-            update { it.copy(message = "Nama panggilan harus 2-30 karakter.") }
+        if (!isValidPersonName(clean)) {
+            update { it.copy(message = "Nama hanya boleh berisi huruf dan spasi (2-30 karakter).") }
             return
         }
         if (!networkMonitor.isOnline()) {
@@ -1144,6 +1142,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Cache foto di memori + disk agar galeri konsisten, termasuk saat offline.
+        RoomImageCache.install(applicationContext)
         midtransLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
             val status = result?.data?.getStringExtra(UiKitConstants.KEY_TRANSACTION_RESULT)
                 ?: result?.data?.getStringExtra("status")
@@ -1225,7 +1225,7 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
             }
         }
         NavHost(nav, if (state.loggedIn) "beranda" else "akun") {
-            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, done -> vm.authenticate(email, password, nickname, register) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }, { address, done -> vm.requestPasswordReset(address, done) }, { address, code, secret, done -> vm.submitPasswordReset(address, code, secret, done) }) }
+            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, captchaToken, done -> vm.authenticate(email, password, nickname, register, captchaToken) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }, { address, done -> vm.requestPasswordReset(address, done) }, { address, code, secret, done -> vm.submitPasswordReset(address, code, secret, done) }) }
             composable("beranda") { Shell(nav, "beranda", state) { HomeScreen(nav, state) } }
             composable("cabang") { Shell(nav, "cabang", state) { BranchScreen(nav, vm, state) } }
             composable("booking") { Shell(nav, "booking", state) { BookingScreen(nav, vm, state) } }
@@ -1293,9 +1293,18 @@ private fun Splash() = Box(Modifier.fillMaxSize().background(MaterialTheme.color
     }
 }
 
+/** Label pendek untuk kode error captcha Cloudflare. */
+private fun captchaErrorLabel(code: String): String = when {
+    code == "captcha_unreachable" -> "tidak dapat menghubungi Cloudflare"
+    code == "captcha_timeout" -> "waktu verifikasi habis"
+    code == "captcha_expired" -> "verifikasi kedaluwarsa"
+    code.startsWith("captcha_error_") -> "ditolak Cloudflare"
+    else -> "coba lagi"
+}
+
 @Composable private fun AuthScreen(
     state: UiState,
-    onAuth: (String, String, String, Boolean, (String) -> Unit) -> Unit,
+    onAuth: (String, String, String, Boolean, String, (String) -> Unit) -> Unit,
     onGoogleAuth: () -> Unit,
     onVerifyOtp: (String, (String) -> Unit) -> Unit,
     onResendOtp: ((String) -> Unit) -> Unit,
@@ -1313,9 +1322,19 @@ private fun Splash() = Box(Modifier.fillMaxSize().background(MaterialTheme.color
     var error by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    // Captcha hanya untuk masuk; pendaftaran tetap memakai OTP di email.
+    var captchaToken by remember { mutableStateOf("") }
+    var captchaSession by remember { mutableIntStateOf(0) }
+    var captchaLoading by remember { mutableStateOf(false) }
+    // Verifikasi baru dimulai setelah pengguna mengetuk kotak "Saya bukan robot".
+    var captchaStarted by remember { mutableStateOf(false) }
+    // Backend bisa mematikan captcha (secret key kosong); widget akan mengabarinya.
+    var captchaDisabled by remember { mutableStateOf(false) }
+    var captchaError by remember { mutableStateOf("") }
     val emailInvalid = error.isNotEmpty() && email.isBlank()
     val passwordInvalid = error.isNotEmpty() && password.length < 8
-    val canSubmit = email.contains("@") && password.length >= 8 && (!register || nickname.trim().length >= 2)
+    val canSubmit = email.contains("@") && password.length >= 8 && (!register || nickname.trim().length >= 2) &&
+        (register || captchaToken.isNotBlank() || captchaDisabled)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
@@ -1356,7 +1375,14 @@ private fun Splash() = Box(Modifier.fillMaxSize().background(MaterialTheme.color
                     color = if (active) MaterialTheme.colorScheme.surface else Color.Transparent,
                     shape = MaterialTheme.shapes.small,
                     shadowElevation = if (active) 1.dp else 0.dp,
-                    modifier = Modifier.weight(1f).clickable { register = value; error = "" }
+                    modifier = Modifier.weight(1f).clickable {
+                        register = value
+                        error = ""
+                        captchaToken = ""
+                        captchaStarted = false
+                        captchaLoading = !value
+                        captchaSession++
+                    }
                 ) {
                     Text(
                         label,
@@ -1420,6 +1446,80 @@ private fun Splash() = Box(Modifier.fillMaxSize().background(MaterialTheme.color
             Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
 
+        if (!register && !captchaDisabled) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Verifikasi keamanan",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                // Spinner hanya tampil saat tantangan benar-benar sedang berjalan.
+                if (captchaLoading && captchaToken.isBlank() && captchaStarted) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                }
+                if (captchaToken.isNotBlank() && captchaError.isEmpty()) {
+                    Text("Terverifikasi", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                } else {
+                    TextButton(
+                        onClick = {
+                            // Muat ulang = kembali ke kotak "Saya bukan robot" yang harus diketuk lagi.
+                            captchaToken = ""
+                            captchaError = ""
+                            captchaStarted = false
+                            captchaLoading = false
+                            captchaSession++
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text("Muat ulang", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+            }
+
+            // Satu area tetap: kotak ketuk → tantangan Cloudflare → centang selesai.
+            when {
+                captchaToken.isNotBlank() -> CaptchaTapBox(verified = true, loading = false, onClick = {})
+                captchaStarted -> TurnstileCaptcha(
+                    sessionKey = captchaSession,
+                    onToken = { token -> captchaToken = token; captchaLoading = false; captchaError = ""; error = "" },
+                    onError = { message ->
+                        captchaToken = ""
+                        captchaLoading = false
+                        captchaError = message
+                        captchaStarted = false
+                        if (message != "captcha_expired") error = ""
+                    },
+                    onLoading = { loading -> captchaLoading = loading },
+                    onDisabled = { captchaDisabled = true; captchaLoading = false }
+                )
+                else -> CaptchaTapBox(
+                    verified = false,
+                    loading = false,
+                    onClick = {
+                        captchaError = ""
+                        captchaLoading = true
+                        captchaStarted = true
+                    }
+                )
+            }
+
+            if (captchaToken.isBlank()) {
+                Text(
+                    if (captchaError.isNotEmpty()) "Verifikasi gagal (${captchaErrorLabel(captchaError)}). Ketuk kotak di atas untuk mencoba lagi."
+                    else "Ketuk kotak di atas untuk verifikasi sekali saja.",
+                    fontSize = 11.sp,
+                    color = if (captchaError.isNotEmpty()) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
+
         if (!register) {
             TextButton(
                 onClick = { showResetDialog = true },
@@ -1435,7 +1535,16 @@ private fun Splash() = Box(Modifier.fillMaxSize().background(MaterialTheme.color
         }
 
         Button(
-            { onAuth(email, password, nickname, register) { error = it } },
+            {
+                // Token captcha sekali pakai: setelah dikirim, widget dimuat ulang.
+                onAuth(email, password, nickname, register, if (register) "" else captchaToken) { message ->
+                    error = message
+                    captchaToken = ""
+                    captchaStarted = false
+                    captchaLoading = false
+                    captchaSession++
+                }
+            },
             Modifier.fillMaxWidth().padding(top = 18.dp).height(48.dp),
             enabled = canSubmit && !state.loading,
             shape = MaterialTheme.shapes.small,
@@ -4219,6 +4328,13 @@ private fun tanggalId(iso: String): String {
 }
 
 private fun rupiah(value: Int) = "Rp%,d".format(Locale("id", "ID"), value).replace(',', '.')
+
+/** Nama orang: hanya huruf dan spasi, 2-30 karakter, diawali/diakhiri huruf. */
+internal fun isValidPersonName(value: String): Boolean {
+    if (value.length !in 2..30) return false
+    if (!value.all { it.isLetter() || it == ' ' }) return false
+    return value.first().isLetter() && value.last().isLetter()
+}
 
 /**
  * Menyatukan status tiket ke booking yang benar.

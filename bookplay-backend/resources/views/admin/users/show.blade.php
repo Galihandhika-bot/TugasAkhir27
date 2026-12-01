@@ -59,7 +59,7 @@
                     <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                         <tr>
                             <th class="px-5 py-2.5 font-medium">Kode</th>
-                            <th class="px-3 py-2.5 font-medium">Room</th>
+                            <th class="px-3 py-2.5 font-medium">Ruangan</th>
                             <th class="px-3 py-2.5 font-medium">Jadwal</th>
                             <th class="px-3 py-2.5 text-right font-medium">Total</th>
                             <th class="px-5 py-2.5 text-right font-medium">Status</th>

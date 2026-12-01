@@ -12,6 +12,7 @@ import com.example.ukomp.data.model.FnbCategoriesResponse
 import com.example.ukomp.data.model.OperatingHoursResponse
 import com.example.ukomp.data.model.RoomCategoriesDetailResponse
 import com.example.ukomp.data.model.RoomCategoryDetail
+import com.example.ukomp.data.model.RegisterPendingResponse
 import com.example.ukomp.data.model.RoomsResponse
 import com.example.ukomp.data.model.TicketsResponse
 import com.example.ukomp.data.model.TransactionsResponse
@@ -88,10 +89,33 @@ class ApiFeatureTest {
 
     @Test
     fun step01_login() {
-        val parsed: AuthResponse = unwrap(api.login(EMAIL, PASSWORD).execute(), "login")
+        // Login pelanggan kini dua langkah: kata sandi (+captcha bila aktif) lalu OTP email.
+        // Kode OTP dibaca dari log backend, jadi jalankan backend dengan MAIL_MAILER=log dan
+        // TURNSTILE_SECRET_KEY kosong saat menjalankan uji E2E ini.
+        val loginResponse = api.login(EMAIL, PASSWORD, "").execute()
+        if (loginResponse.code() == 422 && loginResponse.body()?.error == "captcha_required") {
+            throw AssertionError("Backend memakai captcha Turnstile. Kosongkan TURNSTILE_SECRET_KEY untuk menjalankan uji E2E ini.")
+        }
+        val pending: RegisterPendingResponse = unwrap(loginResponse, "login")
+        assertEquals(EMAIL, pending.email ?: EMAIL)
+
+        val parsed: AuthResponse = unwrap(api.verifyOtp(EMAIL, otpCodeFromBackendLog()).execute(), "verify-otp")
         token = parsed.token ?: ""
         assertTrue("login: token kosong", token.isNotBlank())
         assertEquals(EMAIL, parsed.user?.email)
+    }
+
+    /** Kode OTP terakhir untuk EMAIL, dibaca dari log backend (MAIL_MAILER=log). */
+    private fun otpCodeFromBackendLog(): String {
+        val log = listOf(
+            java.io.File("../bookplay-backend/storage/logs/laravel.log"),
+            java.io.File("../../bookplay-backend/storage/logs/laravel.log")
+        ).firstOrNull { it.exists() }
+            ?: throw AssertionError("Log backend tidak ditemukan. Jalankan backend dengan MAIL_MAILER=log.")
+
+        return log.readLines().asReversed().firstNotNullOfOrNull { line ->
+            Regex("Kode verifikasi masuk PlayBook: (\\d{6})").find(line)?.groupValues?.get(1)
+        } ?: throw AssertionError("Kode OTP tidak ditemukan di log backend. Pastikan MAIL_MAILER=log.")
     }
 
     @Test

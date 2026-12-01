@@ -5,7 +5,7 @@
 @section('content')
     <x-page-header
         title="Room"
-        subtitle="Kelola unit room, harga per jam, ketersediaan, dan foto yang tampil di aplikasi."
+        subtitle="Kelola unit ruangan, harga per jam, ketersediaan, dan foto. Status Tersedia tampil di aplikasi; Perbaikan dan Tidak tersedia disembunyikan dari pencarian."
         :breadcrumb="['Katalog' => null, 'Room' => null]"
     >
         <x-slot:actions>
@@ -56,7 +56,7 @@
             <table class="w-full min-w-[860px] text-left text-sm">
                 <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                     <tr>
-                        <th class="px-5 py-2.5 font-medium">Room</th>
+                        <th class="px-5 py-2.5 font-medium">Ruangan</th>
                         <th class="px-3 py-2.5 font-medium">Kategori</th>
                         <th class="px-3 py-2.5 text-right font-medium">Harga / jam</th>
                         <th class="px-3 py-2.5 text-right font-medium">Unit</th>

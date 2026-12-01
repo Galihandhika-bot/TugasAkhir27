@@ -123,7 +123,7 @@
                     <th>Cabang</th>
                     <th>Kode booking</th>
                     <th>Pelanggan</th>
-                    <th>Room</th>
+                    <th>Ruangan</th>
                     <th class="right">Jumlah</th>
                     <th>Status</th>
                 </tr>

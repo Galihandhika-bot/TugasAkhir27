@@ -52,11 +52,11 @@
         <x-stat
             label="Menunggu pembayaran"
             :value="number_format($pendingBookings)"
-            hint="Perlu ditindaklanjuti"
+            hint="Belum lunas, perlu ditindaklanjuti"
             icon="clock"
         />
         <x-stat
-            label="Room terpakai"
+            label="Ruangan terpakai"
             :value="$occupiedRooms.' / '.$roomsCount"
             :hint="$occupancy.'% okupansi saat ini'"
             icon="monitor"
@@ -70,7 +70,7 @@
                     <thead class="bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted">
                         <tr>
                             <th class="px-5 py-2.5 font-medium">Cabang</th>
-                            <th class="px-3 py-2.5 text-right font-medium">Room</th>
+                            <th class="px-3 py-2.5 text-right font-medium">Ruangan</th>
                             <th class="px-3 py-2.5 text-right font-medium">Booking hari ini</th>
                             <th class="px-3 py-2.5 text-right font-medium">Booking aktif</th>
                             <th class="px-5 py-2.5 text-right font-medium">Pendapatan hari ini</th>
@@ -121,7 +121,7 @@
                         <tr>
                             <th class="px-5 py-2.5 font-medium">Kode</th>
                             <th class="px-3 py-2.5 font-medium">Pelanggan</th>
-                            <th class="px-3 py-2.5 font-medium">Room</th>
+                            <th class="px-3 py-2.5 font-medium">Ruangan</th>
                             <th class="px-3 py-2.5 font-medium">Jadwal</th>
                             <th class="px-3 py-2.5 text-right font-medium">Total</th>
                             <th class="px-5 py-2.5 text-right font-medium">Status</th>

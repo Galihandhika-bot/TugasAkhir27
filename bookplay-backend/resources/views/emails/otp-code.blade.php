@@ -2,6 +2,7 @@
     'mailTitle' => match ($purpose ?? 'register') {
         'reset_password' => 'Kode atur ulang kata sandi',
         'admin_login' => 'Kode verifikasi masuk admin',
+        'login' => 'Kode verifikasi masuk',
         default => 'Kode verifikasi',
     },
     'eyebrow' => 'Keamanan akun',
@@ -14,6 +15,7 @@
         {{ match ($purpose ?? 'register') {
             'reset_password' => 'Atur ulang kata sandi',
             'admin_login' => 'Masuk ke konsol admin',
+            'login' => 'Masuk ke akun kamu',
             default => 'Verifikasi email kamu',
         } }}
     </p>
@@ -24,6 +26,8 @@
             kami menerima permintaan untuk mengatur ulang kata sandi akun PlayBook kamu. Masukkan kode berikut di aplikasi.
         @elseif (($purpose ?? 'register') === 'admin_login')
             kami menerima percobaan masuk ke konsol admin PlayBook. Masukkan kode berikut di halaman verifikasi untuk melanjutkan.
+        @elseif (($purpose ?? 'register') === 'login')
+            kami menerima percobaan masuk ke akun PlayBook kamu. Masukkan kode berikut di aplikasi untuk melanjutkan.
         @else
             terima kasih sudah mendaftar di PlayBook. Masukkan kode berikut di aplikasi untuk menyelesaikan verifikasi.
         @endif
@@ -52,6 +56,8 @@
                     <strong style="color:#7A3B30;">Jangan bagikan kode ini</strong> kepada siapa pun, termasuk orang yang mengaku sebagai petugas PlayBook.
                     @if (($purpose ?? 'register') === 'reset_password')
                         Kalau kamu tidak meminta atur ulang kata sandi, abaikan email ini — kata sandi lama tetap berlaku.
+                    @elseif (($purpose ?? 'register') === 'login')
+                        Kalau kamu tidak mencoba masuk, segera ganti kata sandi akunmu.
                     @else
                         Kalau kamu tidak merasa mendaftar, abaikan email ini.
                     @endif

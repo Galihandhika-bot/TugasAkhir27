@@ -13,12 +13,14 @@ use Illuminate\Support\Facades\Hash;
  * - Super admin  : semua cabang, bisa berpindah cabang.
  * - Admin cabang : terikat ke satu cabang saja.
  *
- * Kredensial di sini hanya untuk lingkungan lokal. Jangan dipakai di produksi.
+ * Kata sandi TIDAK ditulis di kode. Isi lewat environment:
+ *   DEMO_ADMIN_PASSWORD=...
+ *   DEMO_SUPER_ADMIN_EMAIL=... (opsional)
+ *   DEMO_SEDATI_ADMIN_EMAIL=... (opsional)
+ *   DEMO_GEDANGAN_ADMIN_EMAIL=... (opsional)
  */
 class MultiBranchSeeder extends Seeder
 {
-    private const PASSWORD = 'GalihBook2026!';
-
     public function run(): void
     {
         $gedangan = Branch::query()->firstOrCreate(
@@ -31,11 +33,23 @@ class MultiBranchSeeder extends Seeder
             ['name' => 'PlayBook Sedati', 'is_active' => true, 'timezone' => 'Asia/Jakarta'],
         );
 
+        $password = (string) env('DEMO_ADMIN_PASSWORD', '');
+
+        if ($password === '') {
+            $this->command?->warn('DEMO_ADMIN_PASSWORD kosong: akun demo admin dilewati (tidak ada kata sandi hardcoded).');
+
+            return;
+        }
+
+        $superAdminEmail = (string) env('DEMO_SUPER_ADMIN_EMAIL', 'galihsugeng03@gmail.com');
+        $sedatiEmail = (string) env('DEMO_SEDATI_ADMIN_EMAIL', 'galihbudi202@gmail.com');
+        $gedanganEmail = (string) env('DEMO_GEDANGAN_ADMIN_EMAIL', 'galihbebas48@gmail.com');
+
         $superAdmin = User::query()->updateOrCreate(
-            ['email' => 'galihsugeng03@gmail.com'],
+            ['email' => $superAdminEmail],
             [
                 'name' => 'Galih Sugeng',
-                'password' => Hash::make(self::PASSWORD),
+                'password' => Hash::make($password),
                 'role' => 'super_admin',
                 'status' => 'active',
                 'branch_id' => null,
@@ -44,10 +58,10 @@ class MultiBranchSeeder extends Seeder
         );
 
         $sedatiAdmin = User::query()->updateOrCreate(
-            ['email' => 'galihbudi202@gmail.com'],
+            ['email' => $sedatiEmail],
             [
                 'name' => 'Galih Budi',
-                'password' => Hash::make(self::PASSWORD),
+                'password' => Hash::make($password),
                 'role' => 'admin',
                 'status' => 'active',
                 'branch_id' => $sedati->id,
@@ -55,7 +69,7 @@ class MultiBranchSeeder extends Seeder
             ],
         );
 
-        $gedanganAdmin = User::query()->where('email', 'galihbebas48@gmail.com')->first();
+        $gedanganAdmin = User::query()->where('email', $gedanganEmail)->first();
 
         if ($gedanganAdmin !== null) {
             $gedanganAdmin->update(['role' => 'admin', 'branch_id' => $gedangan->id, 'status' => 'active']);

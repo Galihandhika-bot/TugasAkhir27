@@ -2,15 +2,16 @@
 
 namespace Tests\Feature;
 
-use App\Mail\OtpCodeMail;
+use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
+use Tests\Support\AdminTwoFactorLogin;
 use Tests\TestCase;
 
 class AdminAuthorizationTest extends TestCase
 {
+    use AdminTwoFactorLogin;
     use RefreshDatabase;
 
     public function test_guest_is_redirected_and_regular_user_is_forbidden(): void
@@ -25,32 +26,31 @@ class AdminAuthorizationTest extends TestCase
 
     public function test_active_admin_can_login_and_inactive_admin_cannot(): void
     {
-        User::factory()->create([
+        $admin = User::factory()->create([
             'name' => 'Admin',
             'email' => 'admin@example.test',
             'password' => Hash::make('password123'),
             'role' => 'admin',
             'status' => 'active',
+            'branch_id' => Branch::query()->where('code', 'PSB-GDG')->value('id'),
         ]);
         User::factory()->create([
             'email' => 'inactive-admin@example.test',
+            'branch_id' => Branch::query()->where('code', 'PSB-GDG')->value('id'),
             'password' => Hash::make('password123'),
             'role' => 'admin',
             'status' => 'inactive',
         ]);
 
-        Mail::fake();
-
         $this->post(route('admin.login.store'), [
             'email' => 'admin@example.test',
             'password' => 'password123',
-        ])->assertRedirect(route('admin.otp.show'));
+        ])->assertRedirect(route('admin.two-factor.show'));
 
+        // Belum ada sesi login penuh sebelum kode Google Authenticator diverifikasi.
         $this->assertGuest();
-        Mail::assertSent(OtpCodeMail::class);
-        $code = Mail::sent(OtpCodeMail::class)->first()->code;
 
-        $this->post(route('admin.otp.verify'), ['code' => $code])
+        $this->post(route('admin.two-factor.verify'), ['code' => $this->totpCodeFor($admin)])
             ->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticated();
 

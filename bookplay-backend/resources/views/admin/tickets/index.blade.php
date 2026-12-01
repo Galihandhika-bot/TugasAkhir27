@@ -82,7 +82,7 @@
                             <th class="px-3 py-2.5 font-medium">Cabang</th>
                         @endif
                         <th class="px-3 py-2.5 font-medium">Pelanggan</th>
-                        <th class="px-3 py-2.5 font-medium">Room / Paket</th>
+                        <th class="px-3 py-2.5 font-medium">Ruangan / Paket</th>
                         <th class="px-3 py-2.5 font-medium">Jadwal</th>
                         <th class="px-3 py-2.5 font-medium">Status</th>
                         <th class="px-3 py-2.5 font-medium">Sesi</th>
@@ -110,7 +110,7 @@
                             <td class="px-3 py-3">
                                 @if ($booking->bundle)
                                     <p class="text-text-primary">{{ $booking->bundle->name }}</p>
-                                    <p class="text-xs text-text-muted">Room {{ $booking->room?->name ?? '—' }}</p>
+                                    <p class="text-xs text-text-muted">Ruangan {{ $booking->room?->name ?? '—' }}</p>
                                 @else
                                     <p class="text-text-secondary">{{ $booking->room?->name ?? '—' }}</p>
                                 @endif

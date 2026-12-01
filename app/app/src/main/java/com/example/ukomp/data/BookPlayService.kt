@@ -82,8 +82,9 @@ interface BookPlayService {
     @FormUrlEncoded
     fun login(
         @Field("email") email: String,
-        @Field("password") password: String
-    ): Call<ApiResponse<AuthResponse>>
+        @Field("password") password: String,
+        @Field("cf-turnstile-response") captchaToken: String
+    ): Call<ApiResponse<RegisterPendingResponse>>
 
     @POST("auth/google")
     @FormUrlEncoded

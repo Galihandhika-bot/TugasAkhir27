@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\OtpCodeMail;
 use App\Models\Bundle;
 use App\Models\FnbCategory;
 use App\Models\OperatingHour;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class EndToEndIntegrationTest extends TestCase
@@ -62,9 +64,24 @@ class EndToEndIntegrationTest extends TestCase
         ]);
 
         $user = User::factory()->create(['email' => 'mobile-e2e@example.test']);
-        $token = $this->postJson('/api/v1/auth/login', [
+
+        // Login dua langkah: kata sandi lalu kode OTP dari email.
+        Mail::fake();
+        $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',
+        ])->assertOk()->assertJsonMissingPath('data.token');
+
+        $code = '';
+        Mail::assertSent(OtpCodeMail::class, function (OtpCodeMail $mail) use (&$code): bool {
+            $code = $mail->code;
+
+            return true;
+        });
+
+        $token = $this->postJson('/api/v1/auth/verify-otp', [
+            'email' => $user->email,
+            'code' => $code,
         ])->assertOk()->json('data.token');
 
         $this->withToken($token)->getJson('/api/v1/rooms')

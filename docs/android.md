@@ -161,7 +161,10 @@ Migrasi didefinisikan di `MIGRATION_8_9` (tanpa destructive migration).
 ## 6. Alur fitur
 
 1. **Splash & Bootstrap** — memuat sesi. Belum login → layar masuk; belum pilih cabang → pilih cabang.
-2. **Login / Register** — email + sandi (min. 8), Login Google, OTP 6 digit.
+2. **Login / Register** — email + sandi (min. 8), Login Google.
+   Login dua langkah: captcha **Cloudflare Turnstile** yang harus **diketuk** lebih dulu
+   (`ui/components/TurnstileCaptcha.kt`), lalu kode OTP 6 digit dari email.
+   Pendaftaran tetap memakai OTP email tanpa captcha.
 3. **Lupa / Reset sandi** — email → OTP → sandi baru.
 4. **Pilih Cabang** — Sedati / Gedangan; cabang aktif tampil di Beranda dan Profil.
 5. **Beranda** — sapaan, kartu **CABANG AKTIF** + tombol **Ganti**, aksi cepat, dan
