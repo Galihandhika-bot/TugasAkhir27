@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 class AutoCheckOut
 {
-    public function run(BranchContext $branch): void
+    public function run(BranchContext $branch): int
     {
         $running = $branch->scope(Booking::query())
             ->with(['ticket'])
@@ -24,6 +24,7 @@ class AutoCheckOut
             ->get();
 
         $now = now();
+        $checkedOut = 0;
 
         foreach ($running as $booking) {
             $ticket = $booking->ticket;
@@ -51,7 +52,11 @@ class AutoCheckOut
                 } catch (\Throwable $e) {
                     \Log::warning('Auto check-out broadcast skipped: '.$e->getMessage());
                 }
+
+                $checkedOut++;
             }
         }
+
+        return $checkedOut;
     }
 }

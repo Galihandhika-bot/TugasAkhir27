@@ -22,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         // Pesan validasi API selalu Bahasa Indonesia.
         $middleware->appendToGroup('api', \App\Http\Middleware\SetApiLocale::class);
+
+        // Sesi yang jam mainnya habis langsung ditutup pada request berikutnya.
+        $middleware->appendToGroup('web', \App\Http\Middleware\RunAutoCheckOut::class);
+        $middleware->appendToGroup('api', \App\Http\Middleware\RunAutoCheckOut::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

@@ -127,7 +127,7 @@ Role khusus petugas lokasi belum dibuat. Saat ini fungsi operasional (scan, chec
 | Pembayaran | Midtrans Snap + webhook SHA-512 | Diterapkan |
 | Email | Invoice (queue) + OTP (langsung) | Diterapkan |
 | Scheduler | `bookings:auto-checkout` tiap menit | Diterapkan |
-| Testing | PHPUnit feature tests (234 tes) | Diterapkan |
+| Testing | PHPUnit feature tests (235 tes) | Diterapkan |
 
 ## Mobile Application Requirements
 
@@ -441,7 +441,7 @@ Role khusus petugas lokasi belum dibuat. Saat ini fungsi operasional (scan, chec
 
 | Jenis | Hasil |
 |---|---|
-| PHPUnit backend | **234 tes lulus** (1282 assertions) |
+| PHPUnit backend | **235 tes lulus** (1285 assertions) |
 | Unit test Android | **12 tes lulus** |
 | Uji alur API + web admin | **38/38 pemeriksaan lulus** |
 | Uji UI perangkat | Beranda, Transaksi, Tiket, Profil sesuai |

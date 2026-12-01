@@ -2200,13 +2200,13 @@ private fun maskEmail(email: String): String {
                 Text("${state.duration} jam", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
             }
         }
-        SectionTitle("Tambah snack", MaterialTheme.colorScheme.onSurface)
+        SectionTitle("Tambah F&B", MaterialTheme.colorScheme.onSurface)
         OutlinedButton({ nav.navigate("makanan") }, Modifier.padding(horizontal = 20.dp).fillMaxWidth()) {
-            Icon(Icons.Default.Fastfood, null, tint = MaterialTheme.colorScheme.onSurface)
+            Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("Tambahkan snack", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Text(if (snackCount == 0) "Belum ada item" else "$snackCount item dipilih", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Text("Tambah F&B", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Medium)
+                Text(if (snackCount == 0) "Belum ada item" else "$snackCount item dipilih", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
         if (!canContinue) {
@@ -2603,9 +2603,9 @@ private fun maskEmail(email: String): String {
                         { showFnbPicker = true },
                         Modifier.padding(horizontal = 20.dp).fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Tambah F&B", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                        Text("Tambah F&B", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Medium)
                     }
                 } else {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
@@ -2618,7 +2618,7 @@ private fun maskEmail(email: String): String {
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton({ showFnbPicker = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                                Text("Ubah pilihan F&B", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text("Ubah pilihan F&B", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.secondary)
                             }
                         }
                     }
@@ -2823,7 +2823,7 @@ private fun maskEmail(email: String): String {
                                     Icon(
                                         Icons.Default.Add,
                                         "Tambah ${item.name}",
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = MaterialTheme.colorScheme.secondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }

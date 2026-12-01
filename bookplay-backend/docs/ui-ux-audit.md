@@ -100,6 +100,10 @@ Status: `done` = sudah diperbaiki di commit ini · `next` = teridentifikasi, bel
 | 97 | Form booking sudah terisi default | Saat pertama membuka Booking, tanggal otomatis hari ini, jam 19:00, dan room "Regular" sudah terpilih | Form dibuka kosong: tanggal, jam, dan ruangan menampilkan "Belum dipilih"/"Pilih jenis ruangan"; auto-isi tanggal dihapus dan reset setelah booking juga mengosongkan jam | done |
 | 98 | Ikon aplikasi hanya huruf P & web tanpa logo | Launcher Android memakai monogram lama yang terbaca "P" saja; web memakai kotak huruf P tanpa favicon | Logo **BP** (putih + coral di bidang navy) dibuat sekali lewat `docs/brand/make-brand-assets.py` dan dipakai untuk ikon Android (adaptive + legacy + monochrome), sidebar admin, login/OTP, halaman pembayaran, landing page, serta favicon/apple-touch-icon | done |
 | 99 | Logo resmi belum dipakai | Ikon Android & web memakai monogram buatan generator, bukan artwork resmi "Letter BP" | Artwork resmi dipakai apa adanya untuk ikon Android (adaptive/legacy/round/monochrome), logo sidebar admin, login/OTP, pembayaran, landing page, favicon, dan apple-touch-icon lewat satu skrip `make-brand-assets.py` | done |
+| 100 | Sesi habis tidak langsung tertutup | Auto check-out hanya jalan saat halaman Check-in/Tiket dibuka atau scheduler aktif, sehingga "Ruangan sedang berjalan" bisa basi | Middleware `RunAutoCheckOut` menutup sesi kedaluwarsa pada request web/API berikutnya (maks. sekali per 10 detik); command scheduler memakai service yang sama | done |
+| 101 | Gaya tombol F&B booking biasa berbeda dari paket | Booking biasa memakai tombol "Tambahkan snack" abu-abu dengan ikon makanan; paket bundling memakai aksen coral | Booking biasa kini memakai tombol **Tambah F&B** dengan ikon `+` dan warna coral yang sama seperti detail paket; dialog F&B paket juga memakai ikon tambah coral dan tautan "Ubah pilihan F&B" coral | done |
+
+
 
 
 
