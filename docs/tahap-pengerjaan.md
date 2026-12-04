@@ -731,7 +731,7 @@ php artisan test tests/Feature/Api/AdminCheckInApiTest.php
 
 **Data dev dipulihkan**: akun uji #44 dihapus, cabang `PSB-TST` dihapus, kedua cabang asli aktif.
 
-Gerbang: `php artisan test` **469 hijau / 2.306 asersi**, `./gradlew assembleDebug` sukses.
+Gerbang: `php artisan test` **470 hijau / 2.312 asersi**, `./gradlew assembleDebug` sukses.
 
 ---
 
@@ -882,7 +882,7 @@ endpoint khusus staf. Data uji #45 sudah terhapus.
 - `./gradlew :app:assembleDebug` sukses. Uji perangkat belum bisa dijalankan karena kabel
   USB terlepas (adb tanpa perangkat) — jalankan ulang saat HP tersambung.
 
-Gerbang: `php artisan test` **469 hijau / 2.306 asersi**, `./gradlew assembleDebug` sukses.
+Gerbang: `php artisan test` **470 hijau / 2.312 asersi**, `./gradlew assembleDebug` sukses.
 
 ---
 
@@ -987,7 +987,7 @@ Route admin API bertambah menjadi **80**. Uji perangkat form tambah staf belum b
 berikut token, recovery code, dan pivot-nya. Sisa akun admin: **3** (asli). Aplikasi
 ditinggal di layar masuk admin.
 
-Gerbang: `php artisan test` **469 hijau / 2.306 asersi**, `./gradlew assembleDebug` sukses,
+Gerbang: `php artisan test` **470 hijau / 2.312 asersi**, `./gradlew assembleDebug` sukses,
 uji perangkat E6 + E8 lulus.
 
 ---

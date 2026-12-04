@@ -61,7 +61,7 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 |---|---|---|
 | E1 | ~~**Commit pekerjaan G1–G5**~~ **SELESAI 2026-12-04** | `f284bc1` (G1–G5), `76f75b4` (fix okupansi + bukti G6), `eb6be06` (BackHandler). Idealnya tetap dipecah per menu sesudah ini |
 | E2 | ~~Masukkan artefak uji ke `.gitignore`~~ **SELESAI** | `.ui.xml` diabaikan; `tap.sh` sudah di-commit |
-| E3 | ~~Perbarui angka tes di dokumentasi~~ **SELESAI** | `docs/README.md:44`, `docs/rencana-admin-mobile.md:270`, `docs/bukti-uji-negatif.md`, `docs/draf-bab-4-5.md` sekarang **469 tes / 2.306 asersi** backend + 21 `@Test` Android; route admin API **80** |
+| E3 | ~~Perbarui angka tes di dokumentasi~~ **SELESAI** | `docs/README.md:44`, `docs/rencana-admin-mobile.md:270`, `docs/bukti-uji-negatif.md`, `docs/draf-bab-4-5.md` sekarang **470 tes / 2.312 asersi** backend + 21 `@Test` Android; route admin API **80** |
 | E4 | ~~Perbarui tabel status `rencana-admin-mobile.md` §13~~ **SELESAI** | Baris 10/11 → Selesai; baris 12 → Sebagian (device matrix & QR fisik belum) |
 | E5 | Pertimbangkan **nilai absolut/`cover_url`** saat host berubah | Batasan (`docs/android.md:305`): URL foto relatif, mengikuti base URL — bukan bug, tapi perlu dicatat di laporan |
 | E6 | ~~Uji perangkat **BackHandler** (Tahap 8.11)~~ **SELESAI 2026-12-04** | Lulus di M2102J20SG: Laporan → back sistem → menu Lainnya, app tetap fokus (`mCurrentActivity`). Bukti di `docs/tahap-pengerjaan.md` Tahap 8.13 |
