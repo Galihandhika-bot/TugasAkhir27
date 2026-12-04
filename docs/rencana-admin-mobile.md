@@ -267,7 +267,7 @@ scope/otorisasi di `Api\AdminController`. Branch switcher tetap di G5.
 - [ ] Tabel 15 menu → layar → endpoint.
 - [ ] Tangkapan layar tiap layar (minimal 15).
 - [ ] Bukti 8 uji negatif (output test / status code).
-- [ ] Bukti regresi web admin (213 tes hijau).
+- [ ] Bukti regresi web admin (459 tes hijau).
 - [ ] Skrip + video demo 60 detik.
 - [ ] Daftar batasan (Bagian 2.2) dengan alasan.
 
@@ -287,6 +287,6 @@ scope/otorisasi di `Api\AdminController`. Branch switcher tetap di G5.
 | 8 | Dashboard, Booking, Tiket, Transaksi | Selesai (API + 4 layar + tes; teruji di HP M2103K19PG) |
 | 9 | Katalog (5 menu) | Selesai — Ruangan + foto, Kategori ruangan + fasilitas, F&B (kategori + item, stok), Bundling (API + layar + tes + uji HP) |
 | 10 | Jam Operasional, Pengguna, Log | Sebagian — Jam operasional, Pengguna, Log aktivitas, Laporan + export CSV/PDF selesai (API + layar + tes + uji HP); Cabang & staf + reset 2FA selesai (API + layar Android); branch switcher super admin selesai (baris di tab Lainnya) |
-| 11 | Laporan, Cabang, Staf | Belum |
-| 12 | Pengujian & regresi | Belum |
+| 11 | Laporan, Cabang, Staf | Selesai — API + layar Android + tes; uji perangkat 2026-12-04 (`docs/verifikasi-fitur-mobile.md` 4m/4n) |
+| 12 | Pengujian & regresi | Sebagian — 8 uji negatif + regresi otomatis + 21 tes Android hijau (`docs/bukti-uji-negatif.md`); device matrix & kamera QR fisik belum |
 | 13 | Demo & APK final | Belum |

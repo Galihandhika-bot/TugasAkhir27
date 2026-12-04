@@ -7,6 +7,7 @@ use App\Models\BookingItem;
 use App\Models\Branch;
 use App\Models\Bundle;
 use App\Models\FnbItem;
+use App\Models\OperatingHour;
 use App\Models\Room;
 use App\Models\Transaction;
 use App\Models\User;
@@ -118,6 +119,39 @@ class AdminReportApiTest extends TestCase
         $top = collect($response->json('data.fnb_top'));
         $this->assertSame('Es Teh', $top->first()['item_name']);
         $this->assertSame(1, $top->first()['total_qty']);
+    }
+
+    public function test_occupancy_capacity_is_positive_and_rate_is_sane(): void
+    {
+        // Regresi: `Carbon::diffInMinutes` bertanda membuat kapasitas negatif
+        // (mis. -1.284 jam untuk 7 hari × 00:00–23:00), sehingga layar laporan
+        // menampilkan "0/-1284 jam" dan okupansi 0%.
+        foreach (range(0, 6) as $day) {
+            OperatingHour::factory()->create([
+                'branch_id' => $this->gedangan->id,
+                'day_of_week' => $day,
+                'open_time' => '00:00',
+                'close_time' => '23:00',
+                'is_open' => true,
+            ]);
+        }
+
+        $this->paidBooking($this->gedangan, 60_000);
+        $token = $this->token($this->admin(), $this->gedangan->id);
+
+        $response = $this->asAdmin($token)
+            ->getJson('/api/v1/admin/reports?start_date='.today()->toDateString().'&end_date='.today()->toDateString())
+            ->assertOk();
+
+        $occupancy = collect($response->json('data.occupancy'));
+        $this->assertTrue($occupancy->isNotEmpty());
+
+        foreach ($occupancy as $row) {
+            // 7 hari × 23 jam = 161 jam kapasitas untuk rentang satu hari.
+            $this->assertSame(161, $row['capacity_hours']);
+            $this->assertGreaterThanOrEqual(0, $row['occupancy_rate']);
+            $this->assertLessThanOrEqual(100, $row['occupancy_rate']);
+        }
     }
 
     public function test_summary_includes_revenue_by_date_and_branch_summary(): void

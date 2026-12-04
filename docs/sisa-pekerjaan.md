@@ -14,13 +14,13 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 
 | # | Task | Kondisi sekarang | Bukti yang harus dikumpulkan |
 |---|---|---|---|
-| A1 | Jalankan & rekam **8 uji negatif** wajib | Sudah ada sebagai feature test (`AdminAuthApiTest`, `AdminScopeApiTest`, `AdminCheckInApiTest`, `ApiIntegrationTest`), tetapi belum pernah dirangkum per poin | Output `php artisan test --filter=...` per poin + status code |
-| A2 | Regresi **web admin** manual 5 alur (dashboard, booking, check-in, transaksi, laporan) | Belum dicatat | Catatan klik + screenshot tiap alur |
+| A1 | ~~Jalankan & rekam **8 uji negatif** wajib~~ **SELESAI 2026-12-04** | 8 lulus / 27 asersi, terangkum di `docs/bukti-uji-negatif.md` (pemetaan per poin + status code) | — |
+| A2 | ~~Regresi **web admin** 5 alur~~ **SELESAI (otomatis)** | 30 lulus / 185 asersi (`AdminDashboardTest`, `AdminBookingManagementTest`, `AdminCheckInTest`, `AdminTransactionStatusTest`, `AdminPagesSmokeTest`, `AdminReportApiTest`). Klik manual browser belum | Tambah screenshot browser sebelum sidang |
 | A3 | **Device matrix**: 2 HP fisik (Android lama + baru) + 1 emulator | Baru 1 perangkat (M2103K19PG) | Screenshot + versi Android tiap perangkat |
 | A4 | Uji kamera QR **dengan tiket QR tercetak** | Hanya input manual yang terbukti; decode kamera belum (`verifikasi-fitur-mobile.md:201`) | Rekaman/screenshot hasil scan |
 | A5 | Uji kamera kondisi **cahaya redup** | Belum | Catatan hasil (lolos/gagal + fallback input manual) |
-| A6 | Simpan **tangkapan layar 15 layar** untuk lampiran | Folder screenshot belum ada di repo | `docs/screenshots/` (atau lampiran laporan) |
-| A7 | Catat hasil `./gradlew :app:testDebugUnitTest` | 21 `@Test` (termasuk 8 di `ApiFeatureTest` yang butuh backend menyala); hasil run belum masuk gerbang | Output gradle + jumlah lulus/gagal |
+| A6 | Simpan **tangkapan layar 15 layar** untuk lampiran | **Sebagian** — `docs/screenshots/admin/` berisi 15 PNG (01-dashboard … 15-transaksi), `11-laporan.png` diverifikasi setelah fix okupansi; sisanya belum diperiksa mata | Pemeriksaan visual + masukkan ke lampiran |
+| A7 | ~~Catat hasil `./gradlew :app:testDebugUnitTest`~~ **SELESAI** | **21 tes lulus / 0 gagal**, termasuk 8 langkah `ApiFeatureTest`; cara jalan (captcha nonaktif, `MAIL_MAILER=log`) dicatat di `docs/bukti-uji-negatif.md` | — |
 | A8 | Latihan **skrip demo 60 detik** end-to-end (HP A customer + HP B admin + laptop web) | Belum pernah dijalankan penuh | Catatan waktu tiap langkah |
 
 ## B. G7 — rilis, APK, demo
@@ -61,7 +61,7 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 | E1 | **Commit pekerjaan G1–G5** | `git status`: 25 file modified + 23 untracked, belum di-commit sejak `693e33b` (2026-12-01). Satu menu = satu commit (aturan §11) belum dipenuhi |
 | E2 | Masukkan artefak uji ke `.gitignore` | `.ui.xml` (dump uiautomator) belum diabaikan; `tap.sh` sebaiknya ikut di-commit sebagai alat uji |
 | E3 | Perbarui angka tes di dokumentasi | `docs/README.md:44` masih "PHPUnit 213 tes / Android unit test 12 tes" (sekarang **458 tes / 2.233 asersi** backend, 21 `@Test` Android); `docs/rencana-admin-mobile.md:270` masih "213 tes hijau" |
-| E4 | Perbarui tabel status `rencana-admin-mobile.md` §13 | Baris 10 masih "Sebagian", baris 11 "Belum", padahal Cabang/Staf/branch switcher sudah selesai |
+| E4 | ~~Perbarui tabel status `rencana-admin-mobile.md` §13~~ **SELESAI** | Baris 10/11 → Selesai; baris 12 → Sebagian (device matrix & QR fisik belum) |
 | E5 | Pertimbangkan **nilai absolut/`cover_url`** saat host berubah | Batasan (`docs/android.md:305`): URL foto relatif, mengikuti base URL — bukan bug, tapi perlu dicatat di laporan |
 
 ## F. Di luar lingkup MVP (belum, keputusan: tidak dikerjakan)
@@ -83,8 +83,8 @@ dikerjakan** tanpa Change Control:
 
 ## Ringkasan urutan kerja yang disarankan
 
-1. **E1** commit dulu (agar G6 tidak mencampur perubahan besar).
-2. **A1, A2, A7** (bukti otomatis + regresi web) — cepat, tidak butuh perangkat baru.
+1. ~~**E1** commit dulu~~ **selesai** (`f284bc1`).
+2. ~~**A1, A2, A7** bukti otomatis~~ **selesai** (`docs/bukti-uji-negatif.md`).
 3. **A4, A5, A6, A3** (kamera QR fisik, cahaya redup, screenshot, device kedua).
 4. **D1, D2** jika waktu masih ada (celah "CRUD staf" yang disebut lingkup).
 5. **A8, B1–B5, C1–C8** (demo, APK final, BAB 4–5).

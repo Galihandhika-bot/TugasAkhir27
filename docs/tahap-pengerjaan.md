@@ -731,4 +731,52 @@ php artisan test tests/Feature/Api/AdminCheckInApiTest.php
 
 **Data dev dipulihkan**: akun uji #44 dihapus, cabang `PSB-TST` dihapus, kedua cabang asli aktif.
 
-Gerbang: `php artisan test` **458 hijau / 2.233 asersi**, `./gradlew assembleDebug` sukses.
+Gerbang: `php artisan test` **459 hijau / 2.240 asersi**, `./gradlew assembleDebug` sukses.
+
+---
+
+## Tahap 8.10 — G6 bagian 1: bukti uji, regresi, dan bug okupansi (2026-12-04)
+
+| | |
+|---|---|
+| Tujuan | Mengumpulkan bukti gerbang G6 yang bisa diulang, bukan hanya "pernah lulus" |
+| Status | Sebagian — bukti otomatis selesai; device matrix & kamera QR fisik menyusul |
+
+**Yang dikerjakan**
+
+1. `docs/bukti-uji-negatif.md` — 8 uji negatif wajib dipetakan satu per satu ke nama tes,
+   dengan perintah persis, hasil 8 lulus / 27 asersi, dan status code yang diharapkan.
+2. Regresi web admin (otomatis): 30 lulus / 185 asersi dari `AdminDashboardTest`,
+   `AdminBookingManagementTest`, `AdminCheckInTest`, `AdminTransactionStatusTest`,
+   `AdminPagesSmokeTest`, `AdminReportApiTest`.
+3. Uji lapisan data Android (`ApiFeatureTest`) dijalankan ulang: **21 tes lulus / 0 gagal**.
+   Prasyaratnya dicatat (captcha nonaktif + `MAIL_MAILER=log` + `QUEUE_CONNECTION=sync`
+   pada server uji terpisah di port 8010) karena `local.properties` menang atas `-P`.
+4. Tangkapan layar 15 layar admin disimpan di `docs/screenshots/admin/`
+   (01-dashboard … 15-transaksi). Perlu pemeriksaan mata sekali sebelum masuk lampiran.
+
+**Bug ditemukan & diperbaiki: kapasitas okupansi negatif**
+
+- Layar Laporan menampilkan `0/-1284 jam` untuk setiap room. Penyebab:
+  `ReportSummary::occupancy()` memakai `$close->diffInMinutes($open)`; di Carbon 3
+  selisihnya **bertanda**, jadi 00:00–23:00 menghasilkan -1.380 menit/hari dan kapasitas
+  total negatif. Efek samping: `occupancy_rate` selalu 0%.
+- Perbaikan: hitung `$open->diffInMinutes($close)`, tambahkan 24 jam bila sesi melewati
+  tengah malam (mis. 18:00–02:00).
+- Tes regresi: `AdminReportApiTest::test_occupancy_capacity_is_positive_and_rate_is_sane`
+  (7 hari × 00:00–23:00 → kapasitas **161 jam**, rate 0–100).
+- **Bukti perangkat:** layar Laporan kini menampilkan `27 booking · 53/1284 jam`
+  (sebelumnya `0/-1284 jam`); tangkapan layar `docs/screenshots/admin/11-laporan.png`.
+- Dampak: web `Admin\ReportController` ikut benar karena memakai service yang sama (A1/A6).
+
+**Catatan lingkungan**
+
+- `local.properties` semula menunjuk domain ngrok yang sudah mati → aplikasi menampilkan
+  "Sinkronisasi gagal". Dikembalikan ke alur resmi `http://127.0.0.1:8000/api/v1/`
+  + `adb reverse tcp:8000 tcp:8000`, lalu APK di-build & dipasang ulang.
+- Jebakan otomasi: koordinat bottom-nav yang benar pada perangkat ini adalah
+  `y ≈ 2130` (bukan 2280); label nav ber-`bounds [0,0][0,0]`. `KEYCODE_BACK` pada layar
+  sub-menu menutup aplikasi ke launcher.
+
+Gerbang: `php artisan test` **459 hijau / 2.240 asersi**, `./gradlew assembleDebug` sukses,
+`testDebugUnitTest` 21/21 lulus.

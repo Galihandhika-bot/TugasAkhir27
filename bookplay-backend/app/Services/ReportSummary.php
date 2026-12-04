@@ -208,7 +208,16 @@ class ReportSummary
         foreach ($operatingHours as $oh) {
             $open = Carbon::parse($oh->open_time);
             $close = Carbon::parse($oh->close_time);
-            $totalOperatingMinutes += (int) $close->diffInMinutes($open);
+
+            // Carbon 3 mengembalikan selisih bertanda: open 00:00, close 23:00
+            // menghasilkan -1.380 menit. Hitung dari jam buka ke jam tutup, dan
+            // tambahkan sehari bila sesi melewati tengah malam (mis. 18:00–02:00).
+            $minutes = (int) $open->diffInMinutes($close);
+            if ($minutes < 0) {
+                $minutes += 24 * 60;
+            }
+
+            $totalOperatingMinutes += $minutes;
         }
 
         $daysInRange = (int) $startDate->copy()->startOfDay()->diffInDays($endDate->copy()->endOfDay()) + 1;
