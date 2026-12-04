@@ -133,6 +133,7 @@ Route::middleware(['auth:sanctum', 'admin', 'admin.2fa', 'api.branch.scope'])->p
     Route::post('/branch/switch', [AdminController::class, 'switchBranch'])->name('branch.switch');
 
     Route::get('/staff', [AdminController::class, 'staff'])->name('staff');
+    Route::post('/staff', [AdminController::class, 'storeStaff'])->name('staff.store');
     Route::patch('/staff/{user}', [AdminController::class, 'updateStaff'])->name('staff.update');
     Route::post('/staff/{user}/reset-two-factor', [AdminController::class, 'resetStaffTwoFactor'])->name('staff.reset-two-factor');
 

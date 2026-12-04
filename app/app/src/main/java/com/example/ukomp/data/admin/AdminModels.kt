@@ -717,6 +717,21 @@ data class AdminUserStatusRequest(
     val status: String
 )
 
+data class AdminStaffRequest(
+    val name: String,
+    val email: String,
+    val role: String,
+    val branch_id: Int? = null
+)
+
+/** Respons tambah staf: kata sandi sementara hanya dikirim sekali. */
+data class AdminStaffCreatedResponse(
+    val success: Boolean? = null,
+    val message: String? = null,
+    val data: AdminUserDetail? = null,
+    val temporary_password: String? = null
+)
+
 /**
  * Laporan - docs/api-admin.md bagian 12.
  *

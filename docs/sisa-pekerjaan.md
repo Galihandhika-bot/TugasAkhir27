@@ -50,7 +50,7 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 
 | # | Task | Temuan |
 |---|---|---|
-| D1 | **Tambah akun staf admin baru** (web + API + Android) | Lingkup Bagian 2.1 #15 menyebut "CRUD staf", tetapi route hanya `GET /staff`, `PATCH /staff/{id}`, `POST /staff/{id}/reset-two-factor` (`routes/web.php:110-113`, `routes/api.php:135-137`). Tidak ada create. Hapus staf bisa lewat `DELETE /admin/users/{id}` (super admin), jadi yang hilang hanya pembuatan akun |
+| D1 | ~~**Tambah akun staf admin baru** (web + API + Android)~~ **SELESAI 2026-12-04** | `POST /staff` (web) + `POST /api/v1/admin/staff` (API) lewat `StoreStaffRequest` + `StaffActions`; form "+ Staf" di layar Pengguna; kata sandi sementara 12 karakter hanya tampil sekali; tes `AdminStaffCreateTest` (5) + `AdminStaffApiTest` (5 create). Detail di `docs/tahap-pengerjaan.md` Tahap 8.12 |
 | D2 | ~~Verifikasi **hapus staf admin** lewat layar Pengguna~~ **SELESAI** | `DELETE /admin/users/45` **200**, "User deleted."; bukti di `docs/tahap-pengerjaan.md` Tahap 8.11. Hapus staf memakai endpoint users yang sama (policy super admin) — tidak perlu endpoint baru |
 | D3 | **Pagination katalog di Android** | Katalog dimuat penuh (`docs/android.md:304`); aman untuk 2 cabang, belum untuk data besar |
 
@@ -60,10 +60,11 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 |---|---|---|
 | E1 | ~~**Commit pekerjaan G1–G5**~~ **SELESAI 2026-12-04** | `f284bc1` (G1–G5), `76f75b4` (fix okupansi + bukti G6), `eb6be06` (BackHandler). Idealnya tetap dipecah per menu sesudah ini |
 | E2 | ~~Masukkan artefak uji ke `.gitignore`~~ **SELESAI** | `.ui.xml` diabaikan; `tap.sh` sudah di-commit |
-| E3 | Perbarui angka tes di dokumentasi | `docs/README.md:44` masih "PHPUnit 213 tes / Android unit test 12 tes" (sekarang **458 tes / 2.233 asersi** backend, 21 `@Test` Android); `docs/rencana-admin-mobile.md:270` masih "213 tes hijau" |
+| E3 | ~~Perbarui angka tes di dokumentasi~~ **SELESAI** | `docs/README.md:44`, `docs/rencana-admin-mobile.md:270`, `docs/bukti-uji-negatif.md`, `docs/draf-bab-4-5.md` sekarang **469 tes / 2.306 asersi** backend + 21 `@Test` Android; route admin API **80** |
 | E4 | ~~Perbarui tabel status `rencana-admin-mobile.md` §13~~ **SELESAI** | Baris 10/11 → Selesai; baris 12 → Sebagian (device matrix & QR fisik belum) |
 | E5 | Pertimbangkan **nilai absolut/`cover_url`** saat host berubah | Batasan (`docs/android.md:305`): URL foto relatif, mengikuti base URL — bukan bug, tapi perlu dicatat di laporan |
 | E6 | Uji perangkat **BackHandler** (Tahap 8.11) | Build sukses, tetapi HP terputus saat akan uji. Harapan: back di Laporan/Log/Pengguna menutup layar → menu, bukan ke launcher |
+| E8 | Uji perangkat **form tambah staf** (Tahap 8.12) | Build sukses; uji perangkat tertunda karena kabel USB terlepas. Harapan: "+ Staf" → isi nama/email/peran/cabang → Simpan → `POST /admin/staff` **201** + dialog kata sandi sementara; login akun baru berhenti di enrollment QR |
 | E7 | Tombol "← Kembali ke menu" masih di dalam area gulir | Di layar panjang tombol tergulung; sekarang back sistem menutup layar, tapi tombolnya sebaiknya dipindah ke header tetap |
 
 ## F. Di luar lingkup MVP (belum, keputusan: tidak dikerjakan)
@@ -88,5 +89,5 @@ dikerjakan** tanpa Change Control:
 1. ~~**E1** commit dulu~~ **selesai** (`f284bc1`).
 2. ~~**A1, A2, A7** bukti otomatis~~ **selesai** (`docs/bukti-uji-negatif.md`).
 3. **A4, A5, A6, A3** (kamera QR fisik, cahaya redup, screenshot, device kedua).
-4. **D1, D2** jika waktu masih ada (celah "CRUD staf" yang disebut lingkup).
+4. ~~**D2** hapus staf~~ **selesai**; ~~**D1** tambah staf (web + API + Android)~~ **selesai 2026-12-04** (`docs/tahap-pengerjaan.md` Tahap 8.12).
 5. **A8, B1–B5, C1–C8** (demo, APK final, BAB 4–5).

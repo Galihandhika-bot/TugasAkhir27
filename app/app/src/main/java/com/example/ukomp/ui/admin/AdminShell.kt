@@ -367,6 +367,14 @@ private fun MoreTab(
             onSetStatus = usersViewModel::setStatus,
             onDelete = usersViewModel::delete,
             onResetTwoFactor = usersViewModel::resetTwoFactor,
+            onCreateOpen = usersViewModel::openCreate,
+            onCreateClose = usersViewModel::closeCreate,
+            onCreateName = usersViewModel::setCreateName,
+            onCreateEmail = usersViewModel::setCreateEmail,
+            onCreateRole = usersViewModel::setCreateRole,
+            onCreateBranch = usersViewModel::setCreateBranch,
+            onCreateSave = usersViewModel::saveCreate,
+            onDismissCreatedPassword = usersViewModel::dismissCreatedPassword,
             onDismissMessages = usersViewModel::dismissMessages
         )
         return

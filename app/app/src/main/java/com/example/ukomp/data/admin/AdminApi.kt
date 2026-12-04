@@ -322,6 +322,9 @@ interface AdminApi : AdminAuthApi {
     @POST("admin/branch/switch")
     fun switchBranch(@Body body: AdminBranchSwitchRequest): Call<AdminBranchResponse>
 
+    @POST("admin/staff")
+    fun storeStaff(@Body body: AdminStaffRequest): Call<AdminStaffCreatedResponse>
+
     @POST("admin/staff/{id}/reset-two-factor")
     fun resetStaffTwoFactor(@Path("id") id: Int): Call<AdminMessageResponse>
 

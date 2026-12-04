@@ -19,6 +19,7 @@ use App\Models\RoomPhoto;
 use App\Models\Ticket;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Http\Requests\Admin\StoreStaffRequest;
 use App\Http\Requests\Admin\UpdateBookingPaymentRequest;
 use App\Http\Requests\Admin\UpdateBookingStatusRequest;
 use App\Services\BookingActions;
@@ -45,6 +46,7 @@ use App\Services\BundleActions;
 use App\Services\OperatingHourActions;
 use App\Services\BranchActions;
 use App\Services\ReportSummary;
+use App\Services\StaffActions;
 
 class AdminController extends Controller
 {
@@ -1475,8 +1477,19 @@ class AdminController extends Controller
         return response()->json(['data' => $staff]);
     }
 
-    public function updateStaff(Request $request, User $user): JsonResponse
+    /** Bagian 15: tambah akun staf baru (super admin). */
+    public function storeStaff(StoreStaffRequest $request, StaffActions $actions): JsonResponse
     {
+        $result = $actions->create($request->validated());
+
+        return response()->json([
+            'data' => $result['user'],
+            'temporary_password' => $result['password'],
+            'message' => "Akun {$result['user']->email} dibuat. Kata sandi sementara hanya tampil sekali — minta pemilik akun segera menggantinya dan memindai QR Google Authenticator saat login pertama.",
+        ], 201);
+    }
+
+    public function updateStaff(Request $request, User $user): JsonResponse    {
         Gate::authorize('viewAny', Branch::class);
 
         if ($user->is($request->user())) {

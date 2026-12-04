@@ -639,7 +639,7 @@ Gerbang: `php artisan test` **422 tes hijau / 2.104 asersi**, `assembleDebug` su
 
 | Lapisan | Bukti |
 |---|---|
-| Backend | `php artisan test` → **458 tes hijau / 2.233 asersi**; 79 route `/api/v1/admin/*` |
+| Backend | `php artisan test` → **469 tes hijau / 2.306 asersi**; 80 route `/api/v1/admin/*` |
 | Android | `./gradlew assembleDebug` sukses; `ApiFeatureTest` (uji lapisan data) + `SelfCheckActivity` 29 langkah |
 | Perangkat | Xiaomi M2103K19PG (Android 11): login admin + TOTP, scan (manual), check-in, Dashboard live, Booking (filter/detail/konfirmasi), Tiket (check-out), Transaksi (ubah status), Ruangan (CRUD + foto kamera/galeri + cover/geser/hapus), Kategori ruangan + fasilitas, F&B (kategori + item + stok), Bundling (CRUD + item F&B), Jam operasional (CRUD per hari), Pengguna (cari/detail/peran/status + reset 2FA + hapus), Cabang (tambah/ubah/nonaktifkan/hapus/email tes + branch switcher) |
 | Dokumen | `docs/api-admin.md`, `docs/rencana-admin-mobile.md`, `docs/verifikasi-fitur-mobile.md` (bagian 4f + 4l–4n) |
@@ -731,7 +731,70 @@ php artisan test tests/Feature/Api/AdminCheckInApiTest.php
 
 **Data dev dipulihkan**: akun uji #44 dihapus, cabang `PSB-TST` dihapus, kedua cabang asli aktif.
 
-Gerbang: `php artisan test` **459 hijau / 2.240 asersi**, `./gradlew assembleDebug` sukses.
+Gerbang: `php artisan test` **469 hijau / 2.306 asersi**, `./gradlew assembleDebug` sukses.
+
+---
+
+## Tahap 8.12 — G6 bagian 2: tambah akun staf (2026-12-04)
+
+| | |
+|---|---|
+| Tujuan | Menutup celah D1: lingkup Bagian 2.1 #15 menyebut "CRUD staf", tetapi baru ada list/ubah/reset/hapus |
+| Status | Selesai — web + API + layar Android, tes hijau, build sukses |
+
+**Keputusan**
+
+1. Kata sandi **dibuat server** (12 karakter, tanpa simbol) dan **hanya dikirim sekali**:
+   web menampilkannya di flash `success`, API mengembalikan `temporary_password` di body `201`.
+   Server hanya menyimpan hash, jadi kata sandi tidak bisa dibaca ulang — super admin memakai
+   tombol **Reset 2FA** bila pemilik akun kehilangannya (reset 2FA + minta ganti kata sandi
+   lewat halaman profil).
+2. Akun baru dibuat `status=active` + `email_verified_at` terisi (dibuat oleh super admin,
+   bukan pendaftaran mandiri), tetapi `two_factor_secret` tetap kosong sehingga login pertama
+   berhenti di enrollment QR (`admin.2fa`).
+3. Peran `admin` wajib memilih cabang dan ikut dicatat di pivot `branch_admin`; peran
+   `super_admin` selalu `branch_id = null` (sama dengan aturan `updateStaff`).
+4. Validasi dipakai bersama lewat `App\Http\Requests\Admin\StoreStaffRequest` (A1/A6),
+   logika pembuatan di `App\Services\StaffActions` (dipakai web **dan** API).
+
+**Backend**
+
+- `StoreStaffRequest` — `name`, `email` (unik), `role` (`admin|super_admin`), `branch_id`
+  (wajib untuk admin, `exists:branches,id`); `authorize()` hanya `super_admin`.
+- `StaffActions::create()` — buat user + pivot + `ActivityLogger` (`staff.store`),
+  kembalikan `{ user, password }`.
+- Web: `Admin\StaffController@store` + route `POST /staff` + form "Tambah staf" di
+  `resources/views/admin/staff/index.blade.php` (nama, email, peran, cabang).
+- API: `Api\AdminController@storeStaff` + route `POST /api/v1/admin/staff` → `201`,
+  `data` + `temporary_password` + `message`.
+- Tes: `AdminStaffApiTest` (+5: create admin, create super admin, validasi, admin cabang 403,
+  tamu 401) dan `AdminStaffCreateTest` (5 tes web: sukses, super admin, validasi
+  nama/email/peran/cabang/duplikat, admin cabang 403, tamu redirect login).
+
+**Android**
+
+- `AdminStaffRequest` / `AdminStaffCreatedResponse`, `AdminApi.storeStaff`,
+  `AdminUserRepository.create` (callback membawa `temporary_password`).
+- `AdminUsersViewModel`: state form (`creating`, `createName`, `createEmail`, `createRole`,
+  `createBranchId`, `savingCreate`, `createdPassword`) + `branches` dari
+  `AdminBranchRepository`; validasi klien sebelum kirim (nama/email wajib, cabang wajib untuk
+  admin).
+- `AdminUsersScreen`: tombol **+ Staf**, kartu form (nama, email, chip peran, chip cabang),
+  dialog **"Akun staf dibuat"** yang menampilkan kata sandi sementara sekali + pengingat
+  ganti kata sandi & enrollment QR.
+- `assembleDebug` sukses.
+
+**Bukti otomatis**
+
+```bash
+cd bookplay-backend
+php artisan test tests/Feature/AdminStaffCreateTest.php   # 5 lulus / 36 asersi
+php artisan test tests/Feature/Api/AdminStaffApiTest.php  # 15 lulus / 58 asersi (termasuk 5 create)
+php artisan test                                          # 469 lulus / 2.306 asersi
+```
+
+Route admin API bertambah menjadi **80**. Uji perangkat form tambah staf belum bisa
+(kabel USB terlepas) — tercatat sebagai E8 di `docs/sisa-pekerjaan.md`.
 
 ---
 
@@ -819,4 +882,67 @@ endpoint khusus staf. Data uji #45 sudah terhapus.
 - `./gradlew :app:assembleDebug` sukses. Uji perangkat belum bisa dijalankan karena kabel
   USB terlepas (adb tanpa perangkat) — jalankan ulang saat HP tersambung.
 
-Gerbang: `php artisan test` **459 hijau / 2.240 asersi**, `./gradlew assembleDebug` sukses.
+Gerbang: `php artisan test` **469 hijau / 2.306 asersi**, `./gradlew assembleDebug` sukses.
+
+---
+
+## Tahap 8.12 — G6 bagian 2: tambah akun staf (2026-12-04)
+
+| | |
+|---|---|
+| Tujuan | Menutup celah D1: lingkup Bagian 2.1 #15 menyebut "CRUD staf", tetapi baru ada list/ubah/reset/hapus |
+| Status | Selesai — web + API + layar Android, tes hijau, build sukses |
+
+**Keputusan**
+
+1. Kata sandi **dibuat server** (12 karakter, tanpa simbol) dan **hanya dikirim sekali**:
+   web menampilkannya di flash `success`, API mengembalikan `temporary_password` di body `201`.
+   Server hanya menyimpan hash, jadi kata sandi tidak bisa dibaca ulang — super admin memakai
+   tombol **Reset 2FA** bila pemilik akun kehilangannya (reset 2FA + minta ganti kata sandi
+   lewat halaman profil).
+2. Akun baru dibuat `status=active` + `email_verified_at` terisi (dibuat oleh super admin,
+   bukan pendaftaran mandiri), tetapi `two_factor_secret` tetap kosong sehingga login pertama
+   berhenti di enrollment QR (`admin.2fa`).
+3. Peran `admin` wajib memilih cabang dan ikut dicatat di pivot `branch_admin`; peran
+   `super_admin` selalu `branch_id = null` (sama dengan aturan `updateStaff`).
+4. Validasi dipakai bersama lewat `App\Http\Requests\Admin\StoreStaffRequest` (A1/A6),
+   logika pembuatan di `App\Services\StaffActions` (dipakai web **dan** API).
+
+**Backend**
+
+- `StoreStaffRequest` — `name`, `email` (unik), `role` (`admin|super_admin`), `branch_id`
+  (wajib untuk admin, `exists:branches,id`); `authorize()` hanya `super_admin`.
+- `StaffActions::create()` — buat user + pivot + `ActivityLogger` (`staff.store`),
+  kembalikan `{ user, password }`.
+- Web: `Admin\StaffController@store` + route `POST /staff` + form "Tambah staf" di
+  `resources/views/admin/staff/index.blade.php` (nama, email, peran, cabang).
+- API: `Api\AdminController@storeStaff` + route `POST /api/v1/admin/staff` → `201`,
+  `data` + `temporary_password` + `message`.
+- Tes: `AdminStaffApiTest` (+5: create admin, create super admin, validasi, admin cabang 403,
+  tamu 401) dan `AdminStaffCreateTest` (5 tes web: sukses, super admin, validasi
+  nama/email/peran/cabang/duplikat, admin cabang 403, tamu redirect login).
+
+**Android**
+
+- `AdminStaffRequest` / `AdminStaffCreatedResponse`, `AdminApi.storeStaff`,
+  `AdminUserRepository.create` (callback membawa `temporary_password`).
+- `AdminUsersViewModel`: state form (`creating`, `createName`, `createEmail`, `createRole`,
+  `createBranchId`, `savingCreate`, `createdPassword`) + `branches` dari
+  `AdminBranchRepository`; validasi klien sebelum kirim (nama/email wajib, cabang wajib untuk
+  admin).
+- `AdminUsersScreen`: tombol **+ Staf**, kartu form (nama, email, chip peran, chip cabang),
+  dialog **"Akun staf dibuat"** yang menampilkan kata sandi sementara sekali + pengingat
+  ganti kata sandi & enrollment QR.
+- `assembleDebug` sukses.
+
+**Bukti otomatis**
+
+```bash
+cd bookplay-backend
+php artisan test tests/Feature/AdminStaffCreateTest.php   # 5 lulus / 36 asersi
+php artisan test tests/Feature/Api/AdminStaffApiTest.php  # 15 lulus / 58 asersi (termasuk 5 create)
+php artisan test                                          # 469 lulus / 2.306 asersi
+```
+
+Route admin API bertambah menjadi **80**. Uji perangkat form tambah staf belum bisa
+(kabel USB terlepas) — tercatat sebagai E8 di `docs/sisa-pekerjaan.md`.

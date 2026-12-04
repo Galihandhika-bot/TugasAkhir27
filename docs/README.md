@@ -41,7 +41,7 @@ C:\ukomp\
 | Backend | Laravel 13, PHP, MySQL, REST `/api/v1` | Diterapkan |
 | Auth API | Sanctum | Diterapkan |
 | Pembayaran Backend | Midtrans Snap + webhook SHA-512 | Diterapkan (sandbox) |
-| Pengujian | PHPUnit (459 tes / 2.240 asersi), Android unit test (21 tes) | Diterapkan |
+| Pengujian | PHPUnit (469 tes / 2.306 asersi), Android unit test (21 tes) | Diterapkan |
 
 ## Cara menjalankan
 

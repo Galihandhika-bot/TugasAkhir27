@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -52,9 +53,42 @@ fun AdminUsersScreen(
     onSetStatus: (String) -> Unit,
     onDelete: (Int) -> Unit,
     onResetTwoFactor: () -> Unit,
+    onCreateOpen: () -> Unit,
+    onCreateClose: () -> Unit,
+    onCreateName: (String) -> Unit,
+    onCreateEmail: (String) -> Unit,
+    onCreateRole: (String) -> Unit,
+    onCreateBranch: (Int) -> Unit,
+    onCreateSave: () -> Unit,
+    onDismissCreatedPassword: () -> Unit,
     onDismissMessages: () -> Unit
 ) {
     val editing = state.editing
+
+    val createdPassword = state.createdPassword
+
+    if (createdPassword != null) {
+        AlertDialog(
+            onDismissRequest = onDismissCreatedPassword,
+            title = { Text("Akun staf dibuat") },
+            text = {
+                Column {
+                    Text("Kata sandi sementara (tampil sekali):", fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(createdPassword, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Serahkan ke pemilik akun, minta segera menggantinya, dan pastikan ia memindai QR Google Authenticator saat login pertama.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissCreatedPassword) { Text("Tutup") }
+            }
+        )
+    }
 
     // Back sistem menutup detail/editor dulu, bukan keluar aplikasi.
     BackHandler(enabled = editing != null) { onCloseDetail() }
@@ -83,8 +117,11 @@ fun AdminUsersScreen(
             )
         }
 
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onCreateOpen, enabled = !state.busy) { Text("+ Staf", fontSize = 13.sp) }
+            TextButton(onClick = onRefresh, enabled = !state.loading) {
+                Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
+            }
         }
     }
 
@@ -102,6 +139,19 @@ fun AdminUsersScreen(
             Text(state.error ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (state.creating) {
+        CreateStaffForm(
+            state = state,
+            onNameChange = onCreateName,
+            onEmailChange = onCreateEmail,
+            onRoleChange = onCreateRole,
+            onBranchChange = onCreateBranch,
+            onSave = onCreateSave,
+            onClose = onCreateClose
+        )
+        Spacer(Modifier.height(10.dp))
     }
 
     OutlinedTextField(
@@ -284,6 +334,85 @@ private fun UserDetail(
                 TextButton(onClick = { confirmDelete = false }) { Text("Batal") }
             }
         )
+    }
+}
+
+@Composable
+private fun CreateStaffForm(
+    state: AdminUsersUiState,
+    onNameChange: (String) -> Unit,
+    onEmailChange: (String) -> Unit,
+    onRoleChange: (String) -> Unit,
+    onBranchChange: (Int) -> Unit,
+    onSave: () -> Unit,
+    onClose: () -> Unit
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Text("Staf baru", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                state.createName,
+                onNameChange,
+                label = { Text("Nama") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                state.createEmail,
+                onEmailChange,
+                label = { Text("Email") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(8.dp))
+            Text("Peran", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("admin", "super_admin").forEach { role ->
+                    FilterChip(
+                        selected = state.createRole == role,
+                        onClick = { onRoleChange(role) },
+                        enabled = !state.savingCreate,
+                        label = { Text(roleLabel(role), fontSize = 11.sp) }
+                    )
+                }
+            }
+
+            if (state.createRole == "admin") {
+                Spacer(Modifier.height(8.dp))
+                Text("Cabang", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (state.branches.isEmpty()) {
+                    Text("Memuat cabang…", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        state.branches.forEach { branch ->
+                            FilterChip(
+                                selected = state.createBranchId == branch.id,
+                                onClick = { onBranchChange(branch.id) },
+                                enabled = !state.savingCreate && branch.is_active,
+                                label = { Text(branch.name, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onSave, enabled = !state.savingCreate, modifier = Modifier.height(44.dp)) {
+                    Text(if (state.savingCreate) "Menyimpan…" else "Simpan staf", fontSize = 13.sp)
+                }
+                OutlinedButton(onClick = onClose, modifier = Modifier.height(44.dp)) {
+                    Text("Batal", fontSize = 13.sp)
+                }
+            }
+        }
     }
 }
 

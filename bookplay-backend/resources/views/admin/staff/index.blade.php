@@ -9,6 +9,48 @@
         :breadcrumb="['Cabang' => route('admin.branches.index'), 'Staf' => null]"
     />
 
+    <x-card class="mb-4">
+        <form method="post" action="{{ route('admin.staff.store') }}" class="flex flex-wrap items-end gap-3">
+            @csrf
+            <div class="min-w-[180px] flex-1">
+                <label for="staff-name" class="mb-1.5 block text-xs font-medium text-text-secondary">Nama</label>
+                <input id="staff-name" name="name" value="{{ old('name') }}" required
+                       class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+            </div>
+            <div class="min-w-[220px] flex-1">
+                <label for="staff-email" class="mb-1.5 block text-xs font-medium text-text-secondary">Email</label>
+                <input id="staff-email" name="email" type="email" value="{{ old('email') }}" required
+                       class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+            </div>
+            <div class="w-40">
+                <label for="staff-role" class="mb-1.5 block text-xs font-medium text-text-secondary">Peran</label>
+                <select id="staff-role" name="role"
+                        class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                    <option value="admin" @selected(old('role') === 'admin')>Admin cabang</option>
+                    <option value="super_admin" @selected(old('role') === 'super_admin')>Super admin</option>
+                </select>
+            </div>
+            <div class="w-48">
+                <label for="staff-branch" class="mb-1.5 block text-xs font-medium text-text-secondary">Cabang</label>
+                <select id="staff-branch" name="branch_id"
+                        class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                    <option value="">— Tanpa cabang —</option>
+                    @foreach ($branches as $branch)
+                        <option value="{{ $branch->id }}" @selected((int) old('branch_id') === $branch->id)>{{ $branch->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <x-app-button type="submit">
+                <x-icon name="plus" class="size-4" />
+                Tambah staf
+            </x-app-button>
+        </form>
+        <p class="mt-2 text-xs text-text-muted">
+            Kata sandi sementara dibuat server dan hanya ditampilkan sekali di pesan sukses.
+            Pemilik akun wajib memindai QR Google Authenticator saat login pertama.
+        </p>
+    </x-card>
+
     <x-card :padding="false">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[760px] text-left text-sm">

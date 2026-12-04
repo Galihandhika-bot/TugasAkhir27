@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreStaffRequest;
 use App\Models\Branch;
 use App\Models\User;
+use App\Services\StaffActions;
 use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +30,23 @@ class StaffController extends Controller
                 ->get(),
             'branches' => Branch::query()->orderBy('name')->get(),
         ]);
+    }
+
+    /**
+     * Tambah akun staf baru (super admin). Kata sandi sementara dibuat server dan
+     * hanya ditampilkan sekali di pesan sukses; 2FA wajib dipasang saat login pertama.
+     */
+    public function store(StoreStaffRequest $request, StaffActions $actions): RedirectResponse
+    {
+        $result = $actions->create($request->validated());
+
+        $target = $result['user'];
+
+        return back()->with(
+            'success',
+            "Akun {$target->email} dibuat sebagai {$this->roleLabel($target)}. "
+            ."Kata sandi sementara: {$result['password']} — tampil sekali, minta pemilik akun segera menggantinya."
+        );
     }
 
     public function update(Request $request, User $user): RedirectResponse

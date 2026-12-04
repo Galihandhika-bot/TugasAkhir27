@@ -108,6 +108,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/branches/{branch}', [BranchController::class, 'update'])->name('branches.update');
         Route::delete('/branches/{branch}', [BranchController::class, 'destroy'])->name('branches.destroy');
         Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+        Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
         Route::patch('/staff/{user}', [StaffController::class, 'update'])->name('staff.update');
         Route::post('/staff/{user}/reset-two-factor', [StaffController::class, 'resetTwoFactor'])
             ->name('staff.reset-two-factor');

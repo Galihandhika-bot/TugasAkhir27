@@ -108,7 +108,7 @@ dan tidak ada baris admin yang ditambahkan ke `MainActivity.kt`.
 
 | Pengujian | Hasil |
 |---|---|
-| Suite backend penuh | **459 tes lulus / 2.240 asersi** (25,8 detik) |
+| Suite backend penuh | **469 tes lulus / 2.306 asersi** (34,3 detik) |
 | 8 uji negatif (subset) | **8 lulus / 27 asersi** |
 | Regresi web admin (6 berkas) | **30 lulus / 185 asersi** |
 | Uji lapisan data Android | **21 lulus / 0 gagal** |

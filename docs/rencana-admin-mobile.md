@@ -267,7 +267,7 @@ scope/otorisasi di `Api\AdminController`. Branch switcher tetap di G5.
 - [ ] Tabel 15 menu → layar → endpoint.
 - [ ] Tangkapan layar tiap layar (minimal 15).
 - [ ] Bukti 8 uji negatif (output test / status code).
-- [ ] Bukti regresi web admin (459 tes hijau).
+- [ ] Bukti regresi web admin (469 tes hijau).
 - [ ] Skrip + video demo 60 detik.
 - [ ] Daftar batasan (Bagian 2.2) dengan alasan.
 

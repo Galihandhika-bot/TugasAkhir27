@@ -202,4 +202,124 @@ class AdminStaffApiTest extends TestCase
 
         $this->getJson('/api/v1/admin/staff')->assertStatus(401);
     }
+
+    public function test_super_admin_creates_branch_admin_with_temporary_password(): void
+    {
+        $super = $this->superAdmin();
+
+        $response = $this->asUser($this->token($super, null))
+            ->postJson('/api/v1/admin/staff', [
+                'name' => 'Admin Baru',
+                'email' => 'admin.baru@example.test',
+                'role' => 'admin',
+                'branch_id' => $this->sedati->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.email', 'admin.baru@example.test')
+            ->assertJsonPath('data.role', 'admin')
+            ->assertJsonPath('data.branch_id', $this->sedati->id)
+            ->assertJsonPath('data.status', 'active');
+
+        $password = (string) $response->json('temporary_password');
+        $this->assertSame(12, strlen($password));
+
+        $created = User::query()->where('email', 'admin.baru@example.test')->firstOrFail();
+        $this->assertTrue(Hash::check($password, $created->password));
+        $this->assertNotNull($created->email_verified_at);
+        $this->assertNull($created->two_factor_secret);
+        $this->assertDatabaseHas('branch_admin', [
+            'branch_id' => $this->sedati->id,
+            'user_id' => $created->id,
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'staff.store',
+            'subject_id' => $created->id,
+        ]);
+    }
+
+    public function test_super_admin_creates_super_admin_without_branch(): void
+    {
+        $super = $this->superAdmin();
+
+        $this->asUser($this->token($super, null))
+            ->postJson('/api/v1/admin/staff', [
+                'name' => 'Super Baru',
+                'email' => 'super.baru@example.test',
+                'role' => 'super_admin',
+                'branch_id' => $this->gedangan->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.role', 'super_admin')
+            ->assertJsonPath('data.branch_id', null);
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'super.baru@example.test',
+            'branch_id' => null,
+        ]);
+        $this->assertDatabaseMissing('branch_admin', [
+            'user_id' => User::query()->where('email', 'super.baru@example.test')->value('id'),
+        ]);
+    }
+
+    public function test_create_staff_validates_email_role_and_branch(): void
+    {
+        $super = $this->superAdmin();
+        $token = $this->token($super, null);
+
+        $this->asUser($token)
+            ->postJson('/api/v1/admin/staff', [
+                'name' => '',
+                'email' => 'bukan-email',
+                'role' => 'operator',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['name', 'email', 'role']);
+
+        // Peran admin wajib memilih cabang.
+        $this->asUser($token)
+            ->postJson('/api/v1/admin/staff', [
+                'name' => 'Admin Tanpa Cabang',
+                'email' => 'tanpa.cabang@example.test',
+                'role' => 'admin',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['branch_id']);
+
+        // Email duplikat ditolak.
+        $this->asUser($token)
+            ->postJson('/api/v1/admin/staff', [
+                'name' => 'Duplikat',
+                'email' => $super->email,
+                'role' => 'super_admin',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_branch_admin_cannot_create_staff(): void
+    {
+        $admin = $this->admin();
+
+        $this->asUser($this->token($admin, $this->gedangan->id))
+            ->postJson('/api/v1/admin/staff', [
+                'name' => 'Tidak Boleh',
+                'email' => 'tidak.boleh@example.test',
+                'role' => 'admin',
+                'branch_id' => $this->gedangan->id,
+            ])
+            ->assertStatus(403);
+
+        $this->assertDatabaseMissing('users', ['email' => 'tidak.boleh@example.test']);
+    }
+
+    public function test_guest_cannot_create_staff(): void
+    {
+        $this->app['auth']->forgetGuards();
+
+        $this->postJson('/api/v1/admin/staff', [
+            'name' => 'Tamu',
+            'email' => 'tamu@example.test',
+            'role' => 'super_admin',
+        ])->assertStatus(401);
+    }
 }

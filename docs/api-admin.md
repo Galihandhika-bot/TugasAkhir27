@@ -562,8 +562,32 @@ Perbaikan G5 (paritas web):
 | POST | `/branches/{branch}/test-email` | Baru |
 | POST | `/branch/switch` | Sudah — `AdminBranchApiTest` |
 | GET | `/staff` | Sudah — `AdminStaffApiTest` |
+| POST | `/staff` | Baru — `AdminStaffApiTest`, `AdminStaffCreateTest` |
 | PATCH | `/staff/{user}` | Baru |
 | POST | `/staff/{user}/reset-two-factor` | Baru |
+
+Payload tambah staf (`StoreStaffRequest.php`, dipakai web **dan** API):
+`name` (max 100), `email` (unik, max 150), `role` (`admin|super_admin`),
+`branch_id` (wajib bila `role=admin`, diabaikan/di-null-kan untuk `super_admin`).
+Hanya `super_admin` (Policy `UserPolicy` lewat `StoreStaffRequest@authorize`);
+`admin` cabang → 403, tamu → 401.
+
+Respons `201`:
+
+```json
+{
+  "data": { "id": 46, "name": "Staf Baru", "email": "staf@example.test", "role": "admin", "status": "active", "branch_id": 2 },
+  "temporary_password": "Ab3dEf6hIj9k",
+  "message": "Akun staf@example.test dibuat. Kata sandi sementara hanya tampil sekali — minta pemilik akun segera menggantinya dan memindai QR Google Authenticator saat login pertama."
+}
+```
+
+`temporary_password` **hanya dikirim sekali** di respons ini; server menyimpan hash.
+Akun baru langsung `status=active` + `email_verified_at` terisi, tetapi
+`two_factor_secret` kosong sehingga login admin berhenti di langkah enrollment
+(`admin.2fa` → setup) sampai pemilik memindai QR. Akun `admin` juga dicatat di pivot
+`branch_admin`; web menampilkan kata sandi sementara sekali lewat flash `success`.
+Tes: `AdminStaffApiTest` (5 tes create) + `AdminStaffCreateTest` (5 tes web).
 
 Payload cabang (`BranchController.php:130`):
 `code` (unik, max 20), `name` (max 100), `city`, `address`, `phone`, `email`, `is_active`.
