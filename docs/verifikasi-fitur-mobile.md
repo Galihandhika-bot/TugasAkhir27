@@ -437,3 +437,16 @@ Validasi yang harus ditolak: nama/email kosong, email duplikat, peran admin tanp
 Cek `adb logcat -d | grep -E "admin/staff"` setelah Simpan. Status: **belum dijalankan**
 (kabel USB terlepas); endpoint & tes otomatis sudah hijau (`AdminStaffCreateTest`,
 `AdminStaffApiTest`).
+
+### 4q. Catatan lingkungan perangkat kedua (M2102J20SG, 2026-12-04)
+
+HP kedua untuk device matrix: **M2102J20SG**, Android 12 (SDK 31), MIUI 13 (V130),
+terhubung lewat USB (`adb reverse` 8000/8080 aktif). Login screen tersimpan di
+`docs/screenshots/devices/02-M2102J20SG-login.png` (screencap berfungsi).
+
+**Blocker:** `adb shell input tap`/`keyevent` ditolak
+(`java.lang.SecurityException: Injecting to another application requires INJECT_EVENTS permission`).
+Di MIUI ini berarti opsi developer **"USB debugging (Security settings)"** belum aktif.
+Aktifkan: Setelan → Setelan tambahan → Opsi developer → **"Debugging USB (Keamanan)"**
++ **"Instal via USB"**, lalu cabut-pasang kabel. Setelah itu E6 (BackHandler) dan
+E8 (form tambah staf) bisa dijalankan seperti di M2103K19PG.

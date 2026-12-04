@@ -16,7 +16,7 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 |---|---|---|---|
 | A1 | ~~Jalankan & rekam **8 uji negatif** wajib~~ **SELESAI 2026-12-04** | 8 lulus / 27 asersi, terangkum di `docs/bukti-uji-negatif.md` (pemetaan per poin + status code) | — |
 | A2 | ~~Regresi **web admin** 5 alur~~ **SELESAI (otomatis)** | 30 lulus / 185 asersi (`AdminDashboardTest`, `AdminBookingManagementTest`, `AdminCheckInTest`, `AdminTransactionStatusTest`, `AdminPagesSmokeTest`, `AdminReportApiTest`). Klik manual browser belum | Tambah screenshot browser sebelum sidang |
-| A3 | **Device matrix**: 2 HP fisik (Android lama + baru) + 1 emulator | Baru 1 perangkat (M2103K19PG) | Screenshot + versi Android tiap perangkat |
+| A3 | **Device matrix**: 2 HP fisik (Android lama + baru) + 1 emulator | **Sebagian** — HP kedua tersambung 2026-12-04: **M2102J20SG** (Android 12 / SDK 31, MIUI 13, V130) dengan M2103K19PG (Android 11). Bukti: `docs/screenshots/devices/02-M2102J20SG-login.png`. Emulator belum ada (`emulator -list-avds` kosong) | Screenshot + versi Android tiap perangkat; tambah 1 emulator |
 | A4 | Uji kamera QR **dengan tiket QR tercetak** | Hanya input manual yang terbukti; decode kamera belum (`verifikasi-fitur-mobile.md:201`) | Rekaman/screenshot hasil scan |
 | A5 | Uji kamera kondisi **cahaya redup** | Belum | Catatan hasil (lolos/gagal + fallback input manual) |
 | A6 | Simpan **tangkapan layar 15 layar** untuk lampiran | **Sebagian** — `docs/screenshots/admin/` berisi 15 PNG (01-dashboard … 15-transaksi), `11-laporan.png` diverifikasi setelah fix okupansi; sisanya belum diperiksa mata | Pemeriksaan visual + masukkan ke lampiran |
@@ -63,8 +63,8 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 | E3 | ~~Perbarui angka tes di dokumentasi~~ **SELESAI** | `docs/README.md:44`, `docs/rencana-admin-mobile.md:270`, `docs/bukti-uji-negatif.md`, `docs/draf-bab-4-5.md` sekarang **469 tes / 2.306 asersi** backend + 21 `@Test` Android; route admin API **80** |
 | E4 | ~~Perbarui tabel status `rencana-admin-mobile.md` §13~~ **SELESAI** | Baris 10/11 → Selesai; baris 12 → Sebagian (device matrix & QR fisik belum) |
 | E5 | Pertimbangkan **nilai absolut/`cover_url`** saat host berubah | Batasan (`docs/android.md:305`): URL foto relatif, mengikuti base URL — bukan bug, tapi perlu dicatat di laporan |
-| E6 | Uji perangkat **BackHandler** (Tahap 8.11) | Build sukses, tetapi HP terputus saat akan uji. Harapan: back di Laporan/Log/Pengguna menutup layar → menu, bukan ke launcher |
-| E8 | Uji perangkat **form tambah staf** (Tahap 8.12) | Build sukses; uji perangkat tertunda karena kabel USB terlepas. Harapan: "+ Staf" → isi nama/email/peran/cabang → Simpan → `POST /admin/staff` **201** + dialog kata sandi sementara; login akun baru berhenti di enrollment QR |
+| E6 | Uji perangkat **BackHandler** (Tahap 8.11) | Tertunda: HP kedua (M2102J20SG, MIUI 13) menolak `adb shell input` (`SecurityException: INJECT_EVENTS`) sampai **"USB debugging (Security settings)"** diaktifkan. Harapan: back di Laporan/Log/Pengguna menutup layar → menu, bukan ke launcher |
+| E8 | Uji perangkat **form tambah staf** (Tahap 8.12) | Build sukses; tertunda karena blokir `adb shell input` yang sama (E6). Harapan: "+ Staf" → isi nama/email/peran/cabang → Simpan → `POST /admin/staff` **201** + dialog kata sandi sementara; login akun baru berhenti di enrollment QR |
 | E7 | Tombol "← Kembali ke menu" masih di dalam area gulir | Di layar panjang tombol tergulung; sekarang back sistem menutup layar, tapi tombolnya sebaiknya dipindah ke header tetap |
 
 ## F. Di luar lingkup MVP (belum, keputusan: tidak dikerjakan)
