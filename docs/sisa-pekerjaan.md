@@ -43,7 +43,7 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 | C4 | Lampiran **bukti 8 uji negatif** + regresi web (hasil A1–A2) |
 | C5 | **Skrip + video demo 60 detik** (hasil B3–B4) |
 | C6 | **Daftar batasan** (Bagian 2.2 + `PRD.md` Keterbatasan) dengan alasan |
-| C7 | Tulis **BAB 4 (implementasi)** dan **BAB 5 (pengujian)** |
+| C7 | **Sebagian** — kerangka BAB 4–5 sudah diisi bukti nyata di `docs/draf-bab-4-5.md`; tinggal merapikan kalimat, menempel screenshot, dan verifikasi angka final |
 | C8 | Rapikan catatan historis yang sudah kedaluwarsa: `docs/api-admin.md` §19.1 masih menulis "layar operasional belum dikerjakan" padahal 15 layar sudah ada |
 
 ## D. Celah fitur yang benar-benar belum ada
@@ -58,8 +58,8 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 
 | # | Task | Catatan |
 |---|---|---|
-| E1 | **Commit pekerjaan G1–G5** | `git status`: 25 file modified + 23 untracked, belum di-commit sejak `693e33b` (2026-12-01). Satu menu = satu commit (aturan §11) belum dipenuhi |
-| E2 | Masukkan artefak uji ke `.gitignore` | `.ui.xml` (dump uiautomator) belum diabaikan; `tap.sh` sebaiknya ikut di-commit sebagai alat uji |
+| E1 | ~~**Commit pekerjaan G1–G5**~~ **SELESAI 2026-12-04** | `f284bc1` (G1–G5), `76f75b4` (fix okupansi + bukti G6), `eb6be06` (BackHandler). Idealnya tetap dipecah per menu sesudah ini |
+| E2 | ~~Masukkan artefak uji ke `.gitignore`~~ **SELESAI** | `.ui.xml` diabaikan; `tap.sh` sudah di-commit |
 | E3 | Perbarui angka tes di dokumentasi | `docs/README.md:44` masih "PHPUnit 213 tes / Android unit test 12 tes" (sekarang **458 tes / 2.233 asersi** backend, 21 `@Test` Android); `docs/rencana-admin-mobile.md:270` masih "213 tes hijau" |
 | E4 | ~~Perbarui tabel status `rencana-admin-mobile.md` §13~~ **SELESAI** | Baris 10/11 → Selesai; baris 12 → Sebagian (device matrix & QR fisik belum) |
 | E5 | Pertimbangkan **nilai absolut/`cover_url`** saat host berubah | Batasan (`docs/android.md:305`): URL foto relatif, mengikuti base URL — bukan bug, tapi perlu dicatat di laporan |

@@ -95,6 +95,13 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 | Prompt development | `docs/prompts/development-prompt-library.md` | Prompt siap pakai untuk fitur, bug, database, test, review, dan dokumentasi |
 | Verifikasi fitur mobile | `docs/verifikasi-fitur-mobile.md` | Cara menguji aplikasi Android terhadap backend |
 | Brand & ikon | `docs/brand/README.md` | Logo, ikon peluncur Android, skrip pembuatan ulang |
+| Rencana admin mobile | `docs/rencana-admin-mobile.md` | Lingkup, aturan A1–A8, DoD, milestone, uji negatif |
+| Kontrak admin API | `docs/api-admin.md` | Payload, status code, scope cabang, 79 route admin |
+| Tahap pengerjaan | `docs/tahap-pengerjaan.md` | Riwayat tiap tahap + bukti untuk BAB 4 |
+| Bukti 8 uji negatif | `docs/bukti-uji-negatif.md` | Pemetaan uji, perintah, hasil, regresi web, uji Android |
+| Sisa pekerjaan | `docs/sisa-pekerjaan.md` | Daftar task belum selesai (G6/G7, celah fitur, housekeeping) |
+| Draf BAB 4–5 | `docs/draf-bab-4-5.md` | Kerangka laporan implementasi + pengujian |
+| Tangkapan layar | `docs/screenshots/admin/` | 15 layar admin (01-dashboard … 15-transaksi) |
 | Referensi REST API | `docs/api.md` | Endpoint pelanggan dan admin |
 | Dokumentasi Android | `docs/android.md` | Struktur, build, konfigurasi, cache offline |
 
