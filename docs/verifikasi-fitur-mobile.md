@@ -450,3 +450,20 @@ Di MIUI ini berarti opsi developer **"USB debugging (Security settings)"** belum
 Aktifkan: Setelan → Setelan tambahan → Opsi developer → **"Debugging USB (Keamanan)"**
 + **"Instal via USB"**, lalu cabut-pasang kabel. Setelah itu E6 (BackHandler) dan
 E8 (form tambah staf) bisa dijalankan seperti di M2103K19PG.
+
+**Update 2026-12-04 (setelah opsi developer dibuka):** blokir `INJECT_EVENTS` hilang setelah
+**"USB debugging (Security settings)"** + **"Instal via USB"** diaktifkan, lalu kabel
+dicabut-pasang. `adb shell input tap/keyevent` normal kembali.
+
+Hasil di M2102J20SG:
+
+| Uji | Hasil |
+|---|---|
+| E6 — Laporan → back sistem | Kembali ke menu Lainnya, bukan launcher; `mCurrentActivity` tetap app |
+| Kapasitas okupansi di HP kedua | `0/1284 jam` (positif) — fix Tahap 8.10 ikut terbukti |
+| E8 — Pengguna → "+ Staf" → Staf Uji (admin, Sedati) → Simpan | `POST /admin/staff` **201**; dialog "Akun staf dibuat" + kata sandi sementara sekali |
+| Cek DB user #47 | `role=admin`, `branch_id=2`, `two_factor_secret` null, pivot `branch_admin` ada |
+| Login akun baru | `POST /admin/auth/login` 200 → `GET /admin/auth/setup` 200 → layar **Aktifkan Google Authenticator** (berhenti di enrollment) |
+
+Akun uji sementara #46 (super admin) dan #47 (staf) sudah dihapus; aplikasi ditinggal di
+layar masuk admin. Emulator untuk device matrix belum tersedia (`emulator -list-avds` kosong).

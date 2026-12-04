@@ -946,3 +946,47 @@ php artisan test                                          # 469 lulus / 2.306 as
 
 Route admin API bertambah menjadi **80**. Uji perangkat form tambah staf belum bisa
 (kabel USB terlepas) — tercatat sebagai E8 di `docs/sisa-pekerjaan.md`.
+
+---
+
+## Tahap 8.13 — G6 bagian 3: uji perangkat HP kedua (2026-12-04)
+
+| | |
+|---|---|
+| Tujuan | Menjalankan bukti yang tertunda: BackHandler (E6) + form tambah staf (E8) di HP fisik kedua |
+| Status | Selesai — keduanya lulus di **M2102J20SG** (Android 12 / SDK 31, MIUI 13 V130) |
+
+**Persiapan**
+
+- HP kedua tersambung; `adb reverse tcp:8000` & `tcp:8080` aktif, backend `127.0.0.1:8000`.
+- APK terbaru dipasang ulang (`adb install -r`, build 13:35) karena perangkat masih memakai
+  build sebelum fitur tambah staf.
+- MIUI sempat memblokir `adb shell input` (`SecurityException: INJECT_EVENTS`). Setelah opsi
+  developer **"USB debugging (Security settings)"** diaktifkan, injeksi tap/keyevent normal.
+- Akun uji sementara: super admin `super.uji@playbook.local` (#46, TOTP aktif) supaya akun
+  asli tidak tersentuh. Login: email + kata sandi → kode TOTP 6 digit.
+
+**E6 — back sistem (bukti)**
+
+| Langkah | Hasil |
+|---|---|
+| Lainnya → **Laporan** | Layar laporan tampil; okupansi `0/1284 jam` (kapasitas **positif**, fix Tahap 8.10 ikut terbukti di perangkat ini) |
+| Tekan **back sistem** | Kembali ke menu Lainnya (F&B, Bundling, Jam operasional…) — **tidak** keluar ke launcher |
+| `mCurrentFocus` | `com.example.ukomp/.MainActivity` (tetap di app) |
+
+**E8 — tambah staf (bukti)**
+
+| Langkah | Hasil |
+|---|---|
+| Lainnya → **Pengguna** → **"+ Staf"** | Form muncul: Nama, Email, chip peran (Admin cabang/Super admin), chip cabang, Simpan staf/Batal |
+| Isi `Staf Uji` · `staf.uji@playbook.local` · Admin cabang · **PlayBook Sedati** → Simpan staf | `POST /api/v1/admin/staff` **201** (974 ms); dialog **"Akun staf dibuat"** + kata sandi sementara 12 karakter (tampil sekali) |
+| Cek DB | user **#47**: `role=admin`, `status=active`, `branch_id=2` (Sedati), `email_verified_at` terisi, `two_factor_secret` **null**, pivot `branch_admin` → cabang 2, activity log `staff.store` |
+| Login akun baru (email + kata sandi sementara) | `POST /admin/auth/login` **200**, lalu `GET /admin/auth/setup` **200** → layar **"Aktifkan Google Authenticator"** (QR + kunci manual). **Berhenti di enrollment**, bukan dashboard |
+
+**Data dev dipulihkan**: akun uji #46 (super admin sementara) dan #47 (staf uji) dihapus
+berikut token, recovery code, dan pivot-nya. Sisa akun admin: **3** (asli). Aplikasi
+ditinggal di layar masuk admin.
+
+Gerbang: `php artisan test` **469 hijau / 2.306 asersi**, `./gradlew assembleDebug` sukses,
+uji perangkat E6 + E8 lulus.
+
