@@ -416,3 +416,24 @@ cabang Gedangan), supaya data asli tidak tersentuh.
 - Perbaikan (`AdminShell` + 10 layar admin): `BackHandler` menutup detail/editor → layar →
   baru keluar aplikasi. `assembleDebug` sukses; **uji perangkat tertunda** karena kabel USB
   terlepas saat akan diverifikasi.
+
+### 4p. Pengguna — tambah staf (Tahap 8.12, uji perangkat tertunda)
+
+Prasyarat: login super admin (2FA), app di Beranda pelanggan.
+
+1. `Lainnya` → **Pengguna** → tap **"+ Staf"**.
+2. Isi **Nama** `Staf Baru`, **Email** `staf.baru@playbook.local`, chip peran
+   **Admin cabang**, chip cabang **PlayBook Sedati** → **Simpan staf**.
+3. Harapan: `POST /api/v1/admin/staff` **201**; dialog **"Akun staf dibuat"** menampilkan
+   kata sandi sementara (12 karakter, hanya tampil sekali); daftar pengguna bertambah.
+4. Verifikasi DB: `users` baris baru `role=admin`, `branch_id` = id Sedati,
+   `two_factor_secret` null, dan baris pivot `branch_admin` ada.
+5. Login dengan akun baru (email + kata sandi sementara) → berhenti di halaman
+   **enrollment QR** (2FA belum aktif), bukan langsung masuk dashboard.
+
+Validasi yang harus ditolak: nama/email kosong, email duplikat, peran admin tanpa cabang
+(server `422`), akun admin cabang membuka menu Pengguna (`403`).
+
+Cek `adb logcat -d | grep -E "admin/staff"` setelah Simpan. Status: **belum dijalankan**
+(kabel USB terlepas); endpoint & tes otomatis sudah hijau (`AdminStaffCreateTest`,
+`AdminStaffApiTest`).

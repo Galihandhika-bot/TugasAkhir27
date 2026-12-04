@@ -716,3 +716,20 @@ AdminShell, AdminViewModel). `compileDebugKotlin` dan `assembleDebug` lulus.
 
 Belum dikerjakan: layar operasional (scan, dashboard, booking, tiket) dan seluruh endpoint
 selain `auth/*`.
+
+**Status 2026-12-04 — bagian 19/19.1 di atas sudah kedaluwarsa, dipakai sebagai riwayat
+perencanaan saja.** Kondisi sekarang:
+
+- Seluruh endpoint bertanda "Baru" di dokumen ini sudah ada dan ber-tes: **80 route**
+  `/api/v1/admin/*` (dashboard, booking, tiket, transaksi, katalog, operasional, cabang &
+  staf). Rincian per bagian ada di tabel masing-masing, termasuk `POST /staff` di bagian 15.
+- Middleware 2FA API dan mekanisme token admin sudah terpasang
+  (`admin.2fa`, `api.branch.scope`, `SetApiActiveBranch`, token ability `admin` +
+  `two_factor:pending`).
+- Seluruh 15 menu sudah punya layar Android di `ui/admin/` (termasuk Dashboard, Scan,
+  Booking, Tiket, Transaksi). `MainActivity.kt` tidak bertambah baris admin.
+- Bukti pengujian: `docs/bukti-uji-negatif.md` (8 uji negatif + regresi web + Android),
+  `docs/verifikasi-fitur-mobile.md` (uji perangkat), `docs/screenshots/admin/` (15 layar).
+- Sisa pekerjaan yang benar-benar terbuka: `docs/sisa-pekerjaan.md` (device matrix,
+  kamera QR fisik, APK final & video demo, pagination katalog, uji perangkat BackHandler
+  dan form tambah staf).
