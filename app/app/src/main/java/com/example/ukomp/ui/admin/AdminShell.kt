@@ -96,7 +96,21 @@ fun AdminShell(
                 AdminTab.entries.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = {
+                            if (tab != item) {
+                                tab = item
+
+                                // Muat ulang saat tab dipilih supaya perubahan dari layar lain
+                                // (mis. check-in di tab Scan) langsung terlihat di Tiket/Booking.
+                                when (item) {
+                                    AdminTab.DASHBOARD -> dashboardViewModel.refresh()
+                                    AdminTab.BOOKING -> bookingsViewModel.refresh()
+                                    AdminTab.TICKET -> ticketsViewModel.refresh()
+                                    AdminTab.MORE -> transactionsViewModel.refresh()
+                                    AdminTab.SCAN -> Unit
+                                }
+                            }
+                        },
                         icon = {
                             Icon(
                                 when (item) {

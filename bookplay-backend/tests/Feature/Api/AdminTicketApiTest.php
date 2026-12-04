@@ -160,6 +160,27 @@ class AdminTicketApiTest extends TestCase
             ]]);
     }
 
+    public function test_check_out_with_accept_json_header_returns_json_not_redirect(): void
+    {
+        // App Android mengirim POST kosong dengan `Accept: application/json`
+        // (bukan `postJson`), jadi server wajib membalas JSON, bukan 302 ke web.
+        $ticket = $this->ticket($this->gedangan, 'BK-TKT-H', 'paid', now()->subHour()->toDateTimeString());
+        $token = $this->token($this->admin(), $this->gedangan->id);
+
+        $this->asAdmin($token)
+            ->post(
+                '/api/v1/admin/tickets/'.$ticket->id.'/check-out',
+                [],
+                ['Accept' => 'application/json']
+            )
+            ->assertOk()
+            ->assertHeader('content-type', 'application/json')
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message', 'Check-out berhasil.');
+
+        $this->assertNotNull($ticket->fresh()->checked_out_at);
+    }
+
     public function test_check_out_marks_ticket_and_blocks_second_check_out(): void
     {
         $ticket = $this->ticket($this->gedangan, 'BK-TKT-F', 'paid', now()->subHour()->toDateTimeString());

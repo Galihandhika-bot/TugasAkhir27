@@ -91,7 +91,10 @@ class TicketController extends Controller
     {
         Gate::authorize('update', $ticket);
 
-        $wantsJson = $request->isJson() || $request->ajax();
+        // Klien API mengirim `Accept: application/json` tanpa body JSON (POST kosong
+        // seperti check-out), jadi `expectsJson()` wajib ikut dicek. Tanpa ini Laravel
+        // menjawab 302 ke halaman web dan klien gagal mem-parse HTML sebagai JSON.
+        $wantsJson = $request->isJson() || $request->ajax() || $request->expectsJson();
         $error = null;
 
         DB::transaction(function () use ($ticket, &$error): void {

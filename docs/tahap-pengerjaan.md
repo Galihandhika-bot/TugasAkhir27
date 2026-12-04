@@ -990,3 +990,62 @@ ditinggal di layar masuk admin.
 Gerbang: `php artisan test` **469 hijau / 2.306 asersi**, `./gradlew assembleDebug` sukses,
 uji perangkat E6 + E8 lulus.
 
+---
+
+## Tahap 8.14 — G6 bagian 4: skrip demo 60 detik + dua bug dari latihan (2026-12-04)
+
+| | |
+|---|---|
+| Tujuan | Butir A8/B4: skrip demo 60 detik yang bisa dilatih, sekaligus menjalankan latihan pertama |
+| Status | **Sebagian** — skrip + timing selesai (`docs/skrip-demo-60-detik.md`); latihan sisi admin (scan → check-in → Tiket) lulus di HP; latihan dua HP + laptop belum |
+
+**Skrip**
+
+- `docs/skrip-demo-60-detik.md`: prasyarat (backend, tunnel, akun uji, data demo), 5 babak
+  dengan alokasi detik, titik risiko + cadangan, dan tabel catatan waktu.
+- Data demo wajib memakai jadwal yang **sedang berjalan** (mis. 14:01–16:01). Kalau memakai
+  jadwal yang sudah lewat, scheduler `AutoCheckOut` langsung menutup tiket sehingga layar
+  **Sedang main** kosong — ini bukan bug tampilan, tapi kesalahan memilih data demo.
+
+**Timing terukur (M2102J20SG, backend `127.0.0.1:8000` via `adb reverse`)**
+
+| Babak | Aksi | Waktu server | Catatan |
+|---|---|---|---|
+| Login admin | `POST /admin/auth/login` | 885 ms | lalu `GET /admin/auth/setup` 536 ms untuk akun baru |
+| TOTP | `POST /admin/auth/two-factor` | 200 | masuk dashboard |
+| Cari tiket | `POST /admin/check-in/lookup` | 528–541 ms | detail + "Tiket siap check-in." tampil |
+| Check-in | `POST /admin/bookings/{id}/check-in` | 563–590 ms | notice "Check-in berhasil." + "Tiket sudah terpakai." |
+| Pindah tab Tiket | `GET /admin/tickets?stage=playing` | 538–547 ms | tiket muncul tanpa "Muat ulang" |
+| Check-out | `POST /admin/tickets/{id}/check-out` | 200 (server) | klien sempat gagal parse — lihat bug 1 |
+
+**Bug 1 — check-out dari layar memunculkan "Unauthenticated."**
+
+- Penyebab: request POST check-out dari Android **tanpa body JSON**; `TicketController@checkOut`
+  memutuskan bentuk respons lewat `$request->isJson() || $request->ajax()`. Klien hanya
+  mengirim `Accept: application/json` (bukan `postJson`), jadi server menjawab **302** ke
+  `/admin/check-in` (HTML web), Retrofit mengikuti redirect, lalu HTML itu dicoba di-parse
+  Gson → "Use JsonReader.setLenient(true)…". Server sebenarnya sudah menyimpan check-out
+  (`activity_logs: checkout`), jadi status di DB benar tetapi UI menampilkan error + tombol lama.
+- Perbaikan server: `$wantsJson` sekarang juga memakai `$request->expectsJson()` (berlaku untuk
+  `TicketController` dan `CheckInController::scanPermissionResponse`).
+- Perbaikan klien: interceptor `AdminApiClient` selalu mengirim `Accept: application/json`.
+- Tes regresi: `AdminTicketApiTest::test_check_out_with_accept_json_header_returns_json_not_redirect`
+  (POST tanpa body + `Accept` JSON → 200 + `success=true`, bukan redirect).
+
+**Bug 2 — tikete tidak muncul setelah check-in sampai "Muat ulang"**
+
+- Penyebab: layar Tiket memuat sekali saat pertama dibuka; pindah tab tidak memuat ulang.
+- Perbaikan: `AdminShell` memanggil `refresh()` milik ViewModel yang sesuai setiap tab
+  dipilih (Dashboard, Booking, Tiket, Lainnya/Transaksi) — jadi hasil check-in langsung
+  terlihat di Tiket.
+- Bukti perangkat: setelah check-in, tap Tiket → **"1 tiket"** di **Sedang main** tanpa
+  menekan "Muat ulang".
+
+**Sisa**
+
+1. Latihan penuh 3× dengan dua HP + laptop (A8/B4).
+2. Uji ulang check-out dari layar setelah fix (E9) — kabel USB terlepas sebelum sempat.
+3. Tangkapan layar ulang 15 layar (A6) di perangkat kedua.
+
+Gerbang: `php artisan test` **470 hijau / 2.312 asersi**, `./gradlew assembleDebug` sukses.
+

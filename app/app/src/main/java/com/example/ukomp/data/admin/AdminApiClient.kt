@@ -34,6 +34,10 @@ object AdminApiClient {
                 val token = if (isChallenge) store.challengeToken() else store.token()
 
                 val authorized = request.newBuilder().apply {
+                    // Wajib: tanpa `Accept: application/json`, endpoint POST tanpa body
+                    // (mis. check-out tiket) dibalas redirect HTML oleh Laravel dan
+                    // Gson gagal parse ("malformed JSON at line 1 column 1").
+                    header("Accept", "application/json")
                     if (token.isNotBlank()) header("Authorization", "Bearer $token")
                     if (request.url.host.contains("ngrok", ignoreCase = true)) {
                         header("ngrok-skip-browser-warning", "true")

@@ -467,3 +467,33 @@ Hasil di M2102J20SG:
 
 Akun uji sementara #46 (super admin) dan #47 (staf) sudah dihapus; aplikasi ditinggal di
 layar masuk admin. Emulator untuk device matrix belum tersedia (`emulator -list-avds` kosong).
+
+### 4r. Check-out dari layar menemukan bug parse (2026-12-04, M2102J20SG)
+
+Latihan demo menemukan dua bug nyata. Keduanya sudah diperbaiki + tes regresi.
+
+**Bug 1 — "Unauthenticated." setelah check-out**
+
+| Langkah | Hasil sebelum perbaikan |
+|---|---|
+| Tiket → **Sedang main** → buka tiket → **Check-out sekarang** → **Check-out** | `POST /api/v1/admin/tickets/168/check-out` diproses server (activity log `checkout`, DB `checked_out_at` terisi), lalu klien **mengikuti 302** ke `GET /admin/check-in` (HTML web) → `401 Unauthenticated` → Gson gagal parse: `Use JsonReader.setLenient(true) to accept malformed JSON at line 1 column 1` |
+
+- Sebab: klien mengirim POST **tanpa body JSON**; server memilih bentuk respons lewat
+  `$request->isJson() || $request->ajax()`. Header `Accept: application/json` saja tidak
+  dihitung sebagai JSON, jadi server menjawab redirect ke web.
+- Perbaikan: `TicketController@checkOut` + `CheckInController::scanPermissionResponse`
+  memakai `$request->expectsJson()`; interceptor `AdminApiClient` selalu mengirim
+  `Accept: application/json`.
+- Tes: `AdminTicketApiTest::test_check_out_with_accept_json_header_returns_json_not_redirect`
+  (POST tanpa body + `Accept` JSON → **200** + `success=true`, bukan redirect).
+
+**Bug 2 — hasil check-in tidak tampil di Tiket sampai "Muat ulang"**
+
+- Sebab: layar Tiket hanya memuat sekali; pindah tab tidak memuat ulang.
+- Perbaikan: `AdminShell` memanggil `refresh()` ViewModel tab yang dipilih (Dashboard,
+  Booking, Tiket, Transaksi).
+- Bukti perangkat: check-in `BK-1430130483` → tap **Tiket** → **Sedang main** menampilkan
+  "1 tiket" tanpa menekan **Muat ulang** (`GET /admin/tickets?stage=playing` 200, 538 ms).
+
+Uji ulang check-out lewat layar **tertunda** karena HP terputus; tercatat sebagai E9 di
+`docs/sisa-pekerjaan.md`.

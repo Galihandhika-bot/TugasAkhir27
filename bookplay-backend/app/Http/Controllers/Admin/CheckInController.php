@@ -315,7 +315,7 @@ class CheckInController extends Controller
 
     private function scanPermissionResponse(Booking $booking, bool $ok, string $message, int $status): JsonResponse|\Illuminate\Http\RedirectResponse
     {
-        if (request()->isJson() || request()->ajax()) {
+        if (request()->isJson() || request()->ajax() || request()->expectsJson()) {
             return response()->json(['success' => $ok, 'message' => $message], $status);
         }
 

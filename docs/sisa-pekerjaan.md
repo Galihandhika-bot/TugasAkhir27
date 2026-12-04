@@ -21,7 +21,8 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 | A5 | Uji kamera kondisi **cahaya redup** | Belum | Catatan hasil (lolos/gagal + fallback input manual) |
 | A6 | Simpan **tangkapan layar 15 layar** untuk lampiran | **Sebagian** — `docs/screenshots/admin/` berisi 15 PNG (01-dashboard … 15-transaksi), `11-laporan.png` diverifikasi setelah fix okupansi; sisanya belum diperiksa mata | Pemeriksaan visual + masukkan ke lampiran |
 | A7 | ~~Catat hasil `./gradlew :app:testDebugUnitTest`~~ **SELESAI** | **21 tes lulus / 0 gagal**, termasuk 8 langkah `ApiFeatureTest`; cara jalan (captcha nonaktif, `MAIL_MAILER=log`) dicatat di `docs/bukti-uji-negatif.md` | — |
-| A8 | Latihan **skrip demo 60 detik** end-to-end (HP A customer + HP B admin + laptop web) | Belum pernah dijalankan penuh | Catatan waktu tiap langkah |
+| A8 | **Skrip demo 60 detik** end-to-end | **Sebagian** — skrip + timing ada di `docs/skrip-demo-60-detik.md`; latihan admin (scan → check-in → Tiket) lulus di M2102J20SG; bagian customer (HP A) & laptop belum dijalankan bersamaan | Latihan penuh 3× dengan dua HP + laptop |
+| E9 | Uji ulang **check-out tiket dari layar** setelah fix `Accept: application/json` + `expectsJson()` | Ditemukan 2026-12-04: POST check-out tanpa body dijawab redirect HTML → app menampilkan "Unauthenticated."; server + tes sudah diperbaiki dan suite **470 hijau / 2.312 asersi**, uji perangkat tertunda karena USB terlepas. Bukti di `docs/verifikasi-fitur-mobile.md` §4r | Rekam hasil 200 + notice "Check-out berhasil." |
 
 ## B. G7 — rilis, APK, demo
 
