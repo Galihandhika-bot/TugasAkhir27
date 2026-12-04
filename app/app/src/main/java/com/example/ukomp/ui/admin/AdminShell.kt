@@ -1,5 +1,6 @@
 package com.example.ukomp.ui.admin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -219,6 +220,29 @@ private fun MoreTab(
     val reportsViewModel: AdminReportsViewModel = viewModel()
     val logsViewModel: AdminActivityLogsViewModel = viewModel()
     val branchesViewModel: AdminBranchesViewModel = viewModel()
+
+    // Tombol "← Kembali ke menu" ikut tergulung pada layar panjang (mis. Laporan,
+    // Log aktivitas), sehingga satu-satunya jalan keluar adalah tombol back sistem —
+    // yang sebelumnya menutup aplikasi ke launcher. Tangani back sistem di sini:
+    // tutup layar operasional yang sedang terbuka, bukan keluar dari aplikasi.
+    BackHandler(
+        enabled = showLogs || showReports || showBranches || showUsers ||
+            showHours || showBundles || showFnb || showCategories || showRooms ||
+            showTransactions
+    ) {
+        when {
+            showLogs -> showLogs = false
+            showReports -> showReports = false
+            showBranches -> showBranches = false
+            showUsers -> showUsers = false
+            showHours -> showHours = false
+            showBundles -> showBundles = false
+            showFnb -> showFnb = false
+            showCategories -> showCategories = false
+            showRooms -> showRooms = false
+            showTransactions -> showTransactions = false
+        }
+    }
 
     if (showBranchPicker) {
         val branchesState by branchesViewModel.state.collectAsState()

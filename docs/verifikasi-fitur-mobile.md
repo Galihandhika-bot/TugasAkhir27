@@ -397,3 +397,22 @@ Cek `adb logcat -d | grep -E "reset-two-factor|admin/users|branch/switch|admin/b
 Catatan alat: `KEYCODE_BACK` sekali saat tidak ada keyboard menutup aplikasi ke launcher
 (bukan bug aplikasi); setelah itu `adb shell am start -n com.example.ukomp/.MainActivity`
 membuka lagi di Beranda pelanggan. Data uji (#44, PSB-TST) sudah dihapus, Gedangan aktif lagi.
+
+### 4o. Pengguna — hapus staf admin & back sistem (2026-12-04)
+
+Akun uji dibuat lewat tinker: `staf-hapus@playbook.local` (#45, `admin cabang`,
+cabang Gedangan), supaya data asli tidak tersentuh.
+
+| Langkah | Hasil |
+|---|---|
+| Lainnya → **Pengguna** → cari `staf` | `GET /admin/users?q=staf` **200**, "1 akun" — filter bekerja |
+| Buka **Staf Hapus** (#45) | Detail: `Admin cabang · Aktif · 0 booking`, tombol **Reset 2FA** & **Hapus pengguna** tampil |
+| **Hapus pengguna** → konfirmasi **Hapus** | `DELETE /admin/users/45` **200**, "User deleted.", hasil cari kosong; DB `User::find(45)` = `null` |
+
+**Temuan UX: back sistem menutup aplikasi.**
+
+- Tombol "← Kembali ke menu" berada di dalam area yang bisa digulung; pada layar panjang
+  (Laporan, Log aktivitas) tombol itu tidak terlihat, dan back sistem keluar ke launcher.
+- Perbaikan (`AdminShell` + 10 layar admin): `BackHandler` menutup detail/editor → layar →
+  baru keluar aplikasi. `assembleDebug` sukses; **uji perangkat tertunda** karena kabel USB
+  terlepas saat akan diverifikasi.

@@ -1,5 +1,7 @@
 package com.example.ukomp.ui.admin
 
+import androidx.activity.compose.BackHandler
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,6 +67,9 @@ fun AdminRoomsScreen(
     onDismissMessages: () -> Unit
 ) {
     val editing = state.editing
+
+    // Back sistem menutup detail/editor dulu, bukan keluar aplikasi.
+    BackHandler(enabled = editing != null) { onCloseEditor() }
 
     if (editing != null) {
         RoomEditor(

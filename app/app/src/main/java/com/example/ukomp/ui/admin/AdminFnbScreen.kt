@@ -1,5 +1,7 @@
 package com.example.ukomp.ui.admin
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,6 +64,11 @@ fun AdminFnbScreen(
 ) {
     val editingCategory = state.editingCategory
     val editingItem = state.editingItem
+
+    // Back sistem menutup editor yang terbuka, bukan keluar aplikasi.
+    BackHandler(enabled = editingCategory != null || editingItem != null) {
+        if (editingItem != null) onCloseItemEditor() else onCloseCategoryEditor()
+    }
 
     when {
         editingCategory != null -> {

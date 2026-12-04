@@ -1,5 +1,7 @@
 package com.example.ukomp.ui.admin
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,6 +64,9 @@ fun AdminBundlesScreen(
     onDismissMessages: () -> Unit
 ) {
     val editing = state.editing
+
+    // Back sistem menutup detail/editor dulu, bukan keluar aplikasi.
+    BackHandler(enabled = editing != null) { onCloseEditor() }
 
     if (editing != null) {
         BundleEditor(

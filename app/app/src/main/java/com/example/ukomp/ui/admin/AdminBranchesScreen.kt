@@ -1,5 +1,7 @@
 package com.example.ukomp.ui.admin
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,6 +89,9 @@ fun AdminBranchesScreen(
     }
 
     val editing = state.editing
+
+    // Back sistem menutup detail/editor dulu, bukan keluar aplikasi.
+    BackHandler(enabled = editing != null) { onCloseEditor() }
 
     if (editing != null) {
         Card(Modifier.fillMaxWidth()) {

@@ -51,7 +51,7 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 | # | Task | Temuan |
 |---|---|---|
 | D1 | **Tambah akun staf admin baru** (web + API + Android) | Lingkup Bagian 2.1 #15 menyebut "CRUD staf", tetapi route hanya `GET /staff`, `PATCH /staff/{id}`, `POST /staff/{id}/reset-two-factor` (`routes/web.php:110-113`, `routes/api.php:135-137`). Tidak ada create. Hapus staf bisa lewat `DELETE /admin/users/{id}` (super admin), jadi yang hilang hanya pembuatan akun |
-| D2 | Verifikasi **hapus staf admin** lewat layar Pengguna | Policy `UserPolicy@delete` mengizinkan super admin; belum diuji di perangkat (uji perangkat hanya akun pelanggan #44) |
+| D2 | ~~Verifikasi **hapus staf admin** lewat layar Pengguna~~ **SELESAI** | `DELETE /admin/users/45` **200**, "User deleted."; bukti di `docs/tahap-pengerjaan.md` Tahap 8.11. Hapus staf memakai endpoint users yang sama (policy super admin) — tidak perlu endpoint baru |
 | D3 | **Pagination katalog di Android** | Katalog dimuat penuh (`docs/android.md:304`); aman untuk 2 cabang, belum untuk data besar |
 
 ## E. Utang teknis / housekeeping
@@ -63,6 +63,8 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 | E3 | Perbarui angka tes di dokumentasi | `docs/README.md:44` masih "PHPUnit 213 tes / Android unit test 12 tes" (sekarang **458 tes / 2.233 asersi** backend, 21 `@Test` Android); `docs/rencana-admin-mobile.md:270` masih "213 tes hijau" |
 | E4 | ~~Perbarui tabel status `rencana-admin-mobile.md` §13~~ **SELESAI** | Baris 10/11 → Selesai; baris 12 → Sebagian (device matrix & QR fisik belum) |
 | E5 | Pertimbangkan **nilai absolut/`cover_url`** saat host berubah | Batasan (`docs/android.md:305`): URL foto relatif, mengikuti base URL — bukan bug, tapi perlu dicatat di laporan |
+| E6 | Uji perangkat **BackHandler** (Tahap 8.11) | Build sukses, tetapi HP terputus saat akan uji. Harapan: back di Laporan/Log/Pengguna menutup layar → menu, bukan ke launcher |
+| E7 | Tombol "← Kembali ke menu" masih di dalam area gulir | Di layar panjang tombol tergulung; sekarang back sistem menutup layar, tapi tombolnya sebaiknya dipindah ke header tetap |
 
 ## F. Di luar lingkup MVP (belum, keputusan: tidak dikerjakan)
 

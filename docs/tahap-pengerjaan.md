@@ -778,5 +778,45 @@ Gerbang: `php artisan test` **459 hijau / 2.240 asersi**, `./gradlew assembleDeb
   `y ≈ 2130` (bukan 2280); label nav ber-`bounds [0,0][0,0]`. `KEYCODE_BACK` pada layar
   sub-menu menutup aplikasi ke launcher.
 
-Gerbang: `php artisan test` **459 hijau / 2.240 asersi**, `./gradlew assembleDebug` sukses,
-`testDebugUnitTest` 21/21 lulus.
+
+
+---
+
+## Tahap 8.11 — Hapus staf via layar & navigasi back (2026-12-04)
+
+| | |
+|---|---|
+| Tujuan | Menutup butir D2 (hapus staf admin lewat UI) dan memperbaiki back sistem yang keluar aplikasi |
+| Status | Hapus staf: **selesai di perangkat**. Back handler: **build sukses**, uji perangkat tertunda (HP terputus) |
+
+**Hapus staf admin lewat layar Pengguna**
+
+Akun uji `staf-hapus@playbook.local` (#45, `admin cabang`, cabang Gedangan) dibuat lewat
+tinker, lalu dihapus dari HP:
+
+| Langkah | Bukti |
+|---|---|
+| Lainnya → **Pengguna** → cari `staf` | `GET /admin/users?q=staf` **200**, "1 akun" (filter bekerja) |
+| Buka **Staf Hapus** (#45) | Detail: `Admin cabang · Aktif · 0 booking`, tombol **Reset 2FA** & **Hapus pengguna** ada |
+| **Hapus pengguna** → konfirmasi **Hapus** | `DELETE /admin/users/45` **200**, "User deleted.", hasil cari kosong |
+
+Catatan: `UserPolicy@delete` + role `super_admin` mengizinkan hapus akun admin; tidak perlu
+endpoint khusus staf. Data uji #45 sudah terhapus.
+
+**Back sistem keluar aplikasi → diperbaiki**
+
+- **Temuan:** tombol "← Kembali ke menu" berada **di dalam** kolom yang bisa digulung
+  (`AdminShell` merender `TextButton` sebelum layar di dalam `Column.verticalScroll`), jadi
+  pada layar panjang (Laporan, Log aktivitas) tombol itu tergulung keluar layar. Satu-satunya
+  jalan keluar adalah back sistem — dan itu menutup aplikasi ke launcher (dijumpai berulang
+  saat otomasi tangkapan layar).
+- **Perbaikan:** `BackHandler` di `AdminShell.MoreTab` (menutup layar operasional yang terbuka)
+  dan di tiap layar master-detail/editor: `AdminBookingsScreen`, `AdminTicketsScreen`,
+  `AdminTransactionsScreen`, `AdminUsersScreen`, `AdminRoomsScreen`,
+  `AdminRoomCategoriesScreen`, `AdminFnbScreen` (kategori & item), `AdminBundlesScreen`,
+  `AdminOperatingHoursScreen`, `AdminBranchesScreen`. Back kini menutup detail/editor dulu,
+  lalu layar, baru keluar aplikasi.
+- `./gradlew :app:assembleDebug` sukses. Uji perangkat belum bisa dijalankan karena kabel
+  USB terlepas (adb tanpa perangkat) — jalankan ulang saat HP tersambung.
+
+Gerbang: `php artisan test` **459 hijau / 2.240 asersi**, `./gradlew assembleDebug` sukses.

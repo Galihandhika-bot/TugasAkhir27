@@ -1,5 +1,7 @@
 package com.example.ukomp.ui.admin
 
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,9 @@ fun AdminTransactionsScreen(
     onUpdateStatus: (String, String) -> Unit,
     onDismissMessages: () -> Unit
 ) {
+    // Back sistem menutup detail dulu, bukan keluar aplikasi.
+    BackHandler(enabled = state.selected != null) { onCloseDetail() }
+
     if (state.selected != null) {
         TransactionDetailPanel(
             state = state,
