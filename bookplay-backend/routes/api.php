@@ -5,6 +5,9 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Api\PlayBookController;
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AdminAuthController;
+use App\Http\Controllers\Admin\CheckInController;
+use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\Api\MidtransPaymentController;
 
 /*
@@ -57,11 +60,29 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 });
 
-Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->name('api.admin.')->group(function () {
+Route::prefix('admin/auth')->name('api.admin.auth.')->group(function () {
+    Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:admin-login');
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/two-factor', [AdminAuthController::class, 'twoFactor'])->middleware('throttle:admin-2fa');
+        Route::post('/recovery', [AdminAuthController::class, 'recovery'])->middleware('throttle:admin-2fa');
+        Route::get('/setup', [AdminAuthController::class, 'setupShow']);
+        Route::post('/setup', [AdminAuthController::class, 'setupConfirm']);
+        Route::post('/logout', [AdminAuthController::class, 'logout']);
+        Route::post('/logout-all', [AdminAuthController::class, 'logoutAll']);
+    });
+});
+
+Route::middleware(['auth:sanctum', 'admin', 'admin.2fa', 'api.branch.scope'])->prefix('admin')->name('api.admin.')->group(function () {
     Route::get('/rooms', [AdminController::class, 'rooms'])->name('rooms');
+    Route::get('/rooms/{room}', [AdminController::class, 'room'])->name('rooms.show');
     Route::post('/rooms', [AdminController::class, 'storeRoom'])->name('rooms.store');
     Route::put('/rooms/{room}', [AdminController::class, 'updateRoom'])->name('rooms.update');
     Route::delete('/rooms/{room}', [AdminController::class, 'deleteRoom'])->name('rooms.destroy');
+    Route::post('/rooms/{room}/photos', [AdminController::class, 'storeRoomPhotos'])->name('rooms.photos.store');
+    Route::post('/rooms/{room}/photos/{photo}/cover', [AdminController::class, 'setRoomPhotoCover'])->name('rooms.photos.cover');
+    Route::post('/rooms/{room}/photos/{photo}/move', [AdminController::class, 'moveRoomPhoto'])->name('rooms.photos.move');
+    Route::delete('/rooms/{room}/photos/{photo}', [AdminController::class, 'deleteRoomPhoto'])->name('rooms.photos.destroy');
 
     Route::get('/room-categories', [AdminController::class, 'roomCategories'])->name('room-categories');
     Route::post('/room-categories', [AdminController::class, 'storeRoomCategory'])->name('room-categories.store');
@@ -76,20 +97,71 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->name('api.admin.'
 
     Route::get('/fnb/categories', [AdminController::class, 'fnbCategories'])->name('fnb.categories');
     Route::post('/fnb/categories', [AdminController::class, 'storeFnbCategory'])->name('fnb.categories.store');
+    Route::put('/fnb/categories/{category}', [AdminController::class, 'updateFnbCategory'])->name('fnb.categories.update');
     Route::delete('/fnb/categories/{category}', [AdminController::class, 'deleteFnbCategory'])->name('fnb.categories.destroy');
 
     Route::get('/fnb/items', [AdminController::class, 'fnbItems'])->name('fnb.items');
+    Route::get('/fnb/items/{item}', [AdminController::class, 'fnbItem'])->name('fnb.items.show');
     Route::post('/fnb/items', [AdminController::class, 'storeFnbItem'])->name('fnb.items.store');
     Route::put('/fnb/items/{item}', [AdminController::class, 'updateFnbItem'])->name('fnb.items.update');
     Route::delete('/fnb/items/{item}', [AdminController::class, 'deleteFnbItem'])->name('fnb.items.destroy');
 
     Route::get('/bundles', [AdminController::class, 'bundles'])->name('bundles');
     Route::post('/bundles', [AdminController::class, 'storeBundle'])->name('bundles.store');
+    Route::get('/bundles/{bundle}', [AdminController::class, 'bundle'])->name('bundles.show');
+    Route::put('/bundles/{bundle}', [AdminController::class, 'updateBundle'])->name('bundles.update');
     Route::delete('/bundles/{bundle}', [AdminController::class, 'deleteBundle'])->name('bundles.destroy');
 
+    Route::get('/activity-logs', [AdminController::class, 'activityLogs'])->name('activity-logs');
+
+    Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
+    Route::get('/reports/export-csv', [AdminController::class, 'exportReportCsv'])->name('reports.export-csv');
+    Route::get('/reports/export-pdf', [AdminController::class, 'exportReportPdf'])->name('reports.export-pdf');
+
     Route::get('/operating-hours', [AdminController::class, 'operatingHours'])->name('operating-hours');
+    Route::post('/operating-hours', [AdminController::class, 'storeOperatingHour'])->name('operating-hours.store');
     Route::put('/operating-hours/{operatingHour}', [AdminController::class, 'updateOperatingHour'])->name('operating-hours.update');
+    Route::delete('/operating-hours/{operatingHour}', [AdminController::class, 'deleteOperatingHour'])->name('operating-hours.destroy');
 
     Route::get('/bookings', [AdminController::class, 'bookings'])->name('bookings');
+    Route::get('/branches', [AdminController::class, 'adminBranches'])->name('branches');
+    Route::post('/branches', [AdminController::class, 'storeBranch'])->name('branches.store');
+    Route::get('/branches/{branch}', [AdminController::class, 'adminBranch'])->name('branches.show');
+    Route::put('/branches/{branch}', [AdminController::class, 'updateBranch'])->name('branches.update');
+    Route::delete('/branches/{branch}', [AdminController::class, 'deleteBranch'])->name('branches.destroy');
+    Route::post('/branches/{branch}/test-email', [AdminController::class, 'testEmailBranch'])->name('branches.test-email');
+    Route::post('/branch/switch', [AdminController::class, 'switchBranch'])->name('branch.switch');
+
+    Route::get('/staff', [AdminController::class, 'staff'])->name('staff');
+    Route::patch('/staff/{user}', [AdminController::class, 'updateStaff'])->name('staff.update');
+    Route::post('/staff/{user}/reset-two-factor', [AdminController::class, 'resetStaffTwoFactor'])->name('staff.reset-two-factor');
+
     Route::get('/users', [AdminController::class, 'users'])->name('users');
+    Route::get('/users/{user}', [AdminController::class, 'user'])->name('users.show');
+    Route::patch('/users/{user}/role', [AdminController::class, 'updateUserRole'])->name('users.role');
+    Route::patch('/users/{user}/status', [AdminController::class, 'updateUserStatus'])->name('users.status');
+    Route::delete('/users/{user}', [AdminController::class, 'deleteUser'])->name('users.destroy');
+    Route::get('/dashboard/summary', [AdminController::class, 'dashboardSummary'])->name('dashboard.summary');
+
+    Route::get('/bookings/{booking}', [AdminController::class, 'booking'])->name('bookings.show');
+    Route::patch('/bookings/{booking}/status', [AdminController::class, 'updateBookingStatus'])->name('bookings.status');
+    Route::patch('/bookings/{booking}/payment', [AdminController::class, 'updateBookingPayment'])->name('bookings.payment');
+    Route::post('/bookings/{booking}/cancel', [AdminController::class, 'cancelBooking'])->name('bookings.cancel');
+    Route::post('/bookings/{booking}/resend-receipt', [AdminController::class, 'resendBookingReceipt'])->name('bookings.resend-receipt');
+
+    Route::get('/tickets', [AdminController::class, 'tickets'])->name('tickets');
+    Route::get('/tickets/{ticket}', [AdminController::class, 'ticket'])->name('tickets.show');
+    Route::post('/tickets/{ticket}/check-out', [TicketController::class, 'checkOut'])->name('tickets.check-out');
+
+    Route::get('/transactions', [AdminController::class, 'transactions'])->name('transactions');
+    Route::get('/transactions/{transaction}', [AdminController::class, 'transaction'])->name('transactions.show');
+    Route::patch('/transactions/{transaction}/status', [AdminController::class, 'updateTransactionStatus'])->name('transactions.status');
+
+    // Check-in / scan memakai controller web yang sama supaya aturan bisnis, Policy,
+    // dan pesan error tidak bercabang dua (A1 + A6). Controller itu sudah
+    // mengembalikan JSON untuk request ber-Accept: application/json.
+    Route::post('/check-in/lookup', [CheckInController::class, 'lookup'])->name('check-in.lookup');
+    Route::post('/bookings/{booking}/check-in', [CheckInController::class, 'checkIn'])->name('bookings.check-in');
+    Route::post('/bookings/{booking}/allow-scan', [CheckInController::class, 'allowScan'])->name('bookings.allow-scan');
+    Route::post('/bookings/{booking}/revoke-scan', [CheckInController::class, 'revokeScan'])->name('bookings.revoke-scan');
 });

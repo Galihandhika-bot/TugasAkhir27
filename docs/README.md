@@ -92,6 +92,7 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 | Audit UI/UX | `bookplay-backend/docs/ui-ux-audit.md` | Daftar perbaikan UI admin + Android |
 | Design system | `bookplay-backend/docs/design-system.md` | Token warna, spasi, radius, tipografi, state komponen |
 | Playbook UI/UX | `docs/prompts/ui-ux-overhaul-playbook.md` | Panduan perbaikan visual & UX |
+| Prompt development | `docs/prompts/development-prompt-library.md` | Prompt siap pakai untuk fitur, bug, database, test, review, dan dokumentasi |
 | Verifikasi fitur mobile | `docs/verifikasi-fitur-mobile.md` | Cara menguji aplikasi Android terhadap backend |
 | Brand & ikon | `docs/brand/README.md` | Logo, ikon peluncur Android, skrip pembuatan ulang |
 | Referensi REST API | `docs/api.md` | Endpoint pelanggan dan admin |

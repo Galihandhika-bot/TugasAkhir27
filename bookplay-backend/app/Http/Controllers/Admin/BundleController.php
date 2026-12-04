@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Bundle;
 use App\Models\FnbItem;
 use App\Models\RoomCategory;
+use App\Services\BundleActions;
 use App\Support\BranchContext;
 use App\Http\Requests\Admin\StoreBundleRequest;
 use App\Http\Requests\Admin\UpdateBundleRequest;
@@ -16,8 +17,10 @@ use Illuminate\View\View;
 
 class BundleController extends Controller
 {
-    public function __construct(private readonly BranchContext $branch)
-    {
+    public function __construct(
+        private readonly BranchContext $branch,
+        private readonly BundleActions $actions
+    ) {
     }
 
     public function index(): View
@@ -48,11 +51,11 @@ class BundleController extends Controller
             return back()->withErrors(['branch_id' => 'Pilih cabang tertentu di menu atas sebelum menambah bundling.'])->withInput();
         }
 
-        $bundle = Bundle::create($this->withCategory($request->validated()) + [
+        $bundle = Bundle::create($this->actions->withCategory($request->validated()) + [
             'branch_id' => $this->branch->id(),
             'is_active' => $request->boolean('is_active'),
         ]);
-        $this->syncFnbItems($bundle, $request->validated('fnb_items') ?? []);
+        $this->actions->syncFnbItems($bundle, $request->validated('fnb_items') ?? []);
 
         return redirect()->route('admin.bundles.index')->with('success', 'Bundling dibuat.');
     }
@@ -72,8 +75,8 @@ class BundleController extends Controller
     {
         Gate::authorize('update', $bundle);
 
-        $bundle->update($this->withCategory($request->validated()) + ['is_active' => $request->boolean('is_active')]);
-        $this->syncFnbItems($bundle, $request->validated('fnb_items') ?? []);
+        $bundle->update($this->actions->withCategory($request->validated()) + ['is_active' => $request->boolean('is_active')]);
+        $this->actions->syncFnbItems($bundle, $request->validated('fnb_items') ?? []);
 
         return redirect()->route('admin.bundles.index')->with('success', 'Bundling diperbarui.');
     }
@@ -90,28 +93,5 @@ class BundleController extends Controller
         $bundle->delete();
 
         return redirect()->route('admin.bundles.index')->with('success', 'Bundle deleted.');
-    }
-
-    private function withCategory(array $data): array
-    {
-        $categoryId = $data['room_category_id'] ?? null;
-        if ($categoryId === null) {
-            return $data;
-        }
-
-        $category = RoomCategory::query()->findOrFail($categoryId);
-        $data['room_category_id'] = $category->id;
-        $data['room_type'] = $category->name;
-
-        return $data;
-    }
-
-    private function syncFnbItems(Bundle $bundle, array $fnbItems): void
-    {
-        $syncData = [];
-        foreach ($fnbItems as $item) {
-            $syncData[$item['fnb_item_id']] = ['quantity' => $item['quantity']];
-        }
-        $bundle->fnbItems()->sync($syncData);
     }
 }

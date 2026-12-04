@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Support\BranchContext;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -16,7 +17,7 @@ class ActivityLogController extends Controller
 
     public function index(Request $request): View
     {
-        abort_unless(auth()->user()?->isAdmin(), 403);
+        Gate::authorize('viewAny', ActivityLog::class);
 
         $logs = $this->branch->scope(ActivityLog::query())
             ->with(['user', 'branch'])

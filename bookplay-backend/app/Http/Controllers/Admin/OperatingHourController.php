@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreOperatingHourRequest;
 use App\Http\Requests\Admin\UpdateOperatingHourRequest;
 use App\Models\OperatingHour;
+use App\Services\OperatingHourActions;
 use App\Support\BranchContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,19 +15,13 @@ use Illuminate\View\View;
 
 class OperatingHourController extends Controller
 {
-    public function __construct(private readonly BranchContext $branch)
-    {
+    public function __construct(
+        private readonly BranchContext $branch,
+        private readonly OperatingHourActions $actions
+    ) {
     }
 
-    private const DAY_NAMES = [
-        0 => 'Minggu',
-        1 => 'Senin',
-        2 => 'Selasa',
-        3 => 'Rabu',
-        4 => 'Kamis',
-        5 => 'Jumat',
-        6 => 'Sabtu',
-    ];
+    private const DAY_NAMES = OperatingHourActions::DAY_NAMES;
 
     public function index(): View
     {
@@ -50,23 +45,11 @@ class OperatingHourController extends Controller
             return back()->withErrors(['branch_id' => 'Pilih cabang tertentu di menu atas sebelum menambah jam operasional.'])->withInput();
         }
 
-        $data = $request->validated();
-        $data['is_open'] = $request->boolean('is_open');
-
-        if (!$data['is_open']) {
-            $data['open_time'] = null;
-            $data['close_time'] = null;
-        }
+        $data = $this->actions->normalize($request->validated(), $request->boolean('is_open'));
 
         $branchId = $this->branch->id();
-        $duplicate = OperatingHour::query()
-            ->where('day_of_week', $data['day_of_week'])
-            ->where(function ($query) use ($branchId): void {
-                $query->where('branch_id', $branchId)->orWhereNull('branch_id');
-            })
-            ->exists();
 
-        if ($duplicate) {
+        if ($this->actions->duplicateExists((int) $data['day_of_week'], $branchId)) {
             return back()->withErrors(['day_of_week' => 'Jam operasional untuk hari itu sudah ada.'])->withInput();
         }
 
@@ -82,15 +65,7 @@ class OperatingHourController extends Controller
     {
         Gate::authorize('update', $operatingHour);
 
-        $data = $request->validated();
-        $data['is_open'] = $request->boolean('is_open');
-
-        if (!$data['is_open']) {
-            $data['open_time'] = null;
-            $data['close_time'] = null;
-        }
-
-        $operatingHour->update($data);
+        $operatingHour->update($this->actions->normalize($request->validated(), $request->boolean('is_open')));
 
         return back()->with('success', 'Operating hours updated.');
     }
@@ -99,10 +74,8 @@ class OperatingHourController extends Controller
     {
         Gate::authorize('delete', $operatingHour);
 
-        $dayName = $operatingHour->day_name;
-        $operatingHour->delete();
+        $message = $this->actions->delete($operatingHour);
 
-        return redirect()->route('admin.operating-hours.index')
-            ->with('success', "Operating hours for {$dayName} removed. Bookings on that day will be rejected until it is configured again.");
+        return redirect()->route('admin.operating-hours.index')->with('success', $message);
     }
 }

@@ -27,6 +27,15 @@ class EnsureTwoFactorIsEnrolled
             return $next($request);
         }
 
+        // API mobile tidak bisa dialihkan ke halaman Blade: balas 403 JSON.
+        if ($request->is('api/*') || $request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Aktifkan Google Authenticator dulu untuk melanjutkan.',
+                'error' => 'two_factor_enrollment_required',
+            ], 403);
+        }
+
         // Halaman aktivasi & kode pemulihan tetap boleh diakses agar bisa menyelesaikan enrollment.
         if ($request->routeIs('admin.two-factor.setup', 'admin.two-factor.confirm', 'admin.two-factor.recovery-codes', 'admin.two-factor.recovery-codes.done', 'admin.logout')) {
             return $next($request);

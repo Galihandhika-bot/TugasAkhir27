@@ -194,7 +194,10 @@ class CheckInController extends Controller
 
         ActivityLogger::log('checkin', "Check-in {$booking->booking_code} ({$booking->room?->name}).", $booking);
 
-        $booking->load(['user', 'room', 'transaction', 'ticket']);
+        // refresh() supaya status booking dan izin scan yang baru diubah di dalam
+        // transaksi ikut tampil di respons (aplikasi mobile memakai payload ini
+        // untuk memperbarui layar).
+        $booking = $booking->refresh()->load(['user', 'room', 'transaction', 'ticket']);
         try {
             broadcast(new BookingUpdated($booking))->toOthers();
             broadcast(new TicketCheckedIn($booking->ticket))->toOthers();

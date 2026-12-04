@@ -68,6 +68,7 @@ import com.example.ukomp.ui.components.CaptchaTapBox
 import com.example.ukomp.ui.components.TurnstileCaptcha
 import com.example.ukomp.ui.screens.RoomDetailScreen
 import com.example.ukomp.ui.screens.RoomDetailView
+import com.example.ukomp.ui.admin.AdminApp
 import com.example.ukomp.ui.theme.UkompTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1198,6 +1199,13 @@ class MainActivity : AppCompatActivity() {
 @Composable
 fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
     val state by vm.state.collectAsState()
+    // Mode admin berdiri sendiri: token admin tidak pernah menimpa sesi pelanggan.
+    var adminMode by remember { mutableStateOf(false) }
+
+    if (adminMode) {
+        AdminApp(onClose = { adminMode = false })
+        return
+    }
     var splash by remember { mutableStateOf(true) }
     LaunchedEffect(state.loggedIn) { if (state.loggedIn) vm.refreshServerData() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); splash = false }
@@ -1225,7 +1233,7 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
             }
         }
         NavHost(nav, if (state.loggedIn) "beranda" else "akun") {
-            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, captchaToken, done -> vm.authenticate(email, password, nickname, register, captchaToken) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }, { address, done -> vm.requestPasswordReset(address, done) }, { address, code, secret, done -> vm.submitPasswordReset(address, code, secret, done) }) }
+            composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, captchaToken, done -> vm.authenticate(email, password, nickname, register, captchaToken) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }, { address, done -> vm.requestPasswordReset(address, done) }, { address, code, secret, done -> vm.submitPasswordReset(address, code, secret, done) }, onAdminLogin = { adminMode = true }) }
             composable("beranda") { Shell(nav, "beranda", state) { HomeScreen(nav, state) } }
             composable("cabang") { Shell(nav, "cabang", state) { BranchScreen(nav, vm, state) } }
             composable("booking") { Shell(nav, "booking", state) { BookingScreen(nav, vm, state) } }
@@ -1237,7 +1245,7 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
             composable("makanan") { Shell(nav, "makanan", state) { FoodScreen(nav, vm, state) } }
             composable("transaksi") { Shell(nav, "transaksi", state) { TransactionsScreen(nav, vm, state) } }
             composable("tiket") { Shell(nav, "tiket", state) { TicketScreen(nav, vm, state) } }
-            composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state, { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } }, { nav.navigate("transaksi") }, { nav.navigate("tiket") }, { nav.navigate("cabang") }) } }
+            composable("profil") { Shell(nav, "profil", state) { ProfileScreen(vm, state, { nav.navigate("akun") { popUpTo("profil") { inclusive = true } } }, { nav.navigate("transaksi") }, { nav.navigate("tiket") }, { nav.navigate("cabang") }, { adminMode = true }) } }
             composable("room/{id}") { entry ->
                 val roomId = entry.arguments?.getString("id")?.toIntOrNull() ?: 0
                 val room = state.rooms.firstOrNull { it.id == roomId } ?: state.availableRooms.firstOrNull { it.id == roomId }
@@ -1310,7 +1318,8 @@ private fun captchaErrorLabel(code: String): String = when {
     onResendOtp: ((String) -> Unit) -> Unit,
     onCancelOtp: () -> Unit,
     onRequestReset: (String, (Boolean, String) -> Unit) -> Unit,
-    onSubmitReset: (String, String, String, (Boolean, String) -> Unit) -> Unit
+    onSubmitReset: (String, String, String, (Boolean, String) -> Unit) -> Unit,
+    onAdminLogin: () -> Unit
 ) {
     val pendingEmail = state.pendingOtpEmail
     if (pendingEmail != null) { OtpVerificationScreen(pendingEmail, state.otpResendAvailableAt, state.loading, onVerifyOtp, onResendOtp, onCancelOtp); return }
@@ -1569,6 +1578,18 @@ private fun captchaErrorLabel(code: String): String = when {
             Icon(Icons.Default.AccountCircle, "Google", tint = Color(0xFF4285F4), modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Lanjut dengan Google", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        }
+
+        TextButton(
+            onClick = onAdminLogin,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+        ) {
+            Text(
+                "Masuk sebagai admin",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.secondary
+            )
         }
 
         Text(
@@ -4038,7 +4059,12 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
     }
 }
 
-@Composable private fun ProfileScreen(vm: BookPlayViewModel, state: UiState, logout: () -> Unit, onOpenTransactions: () -> Unit, onOpenTickets: () -> Unit, onOpenBranch: () -> Unit) {
+@Composable private fun ProfileScreen(vm: BookPlayViewModel, state: UiState, logout: () -> Unit, onOpenTransactions: () -> Unit, onOpenTickets: () -> Unit, onOpenBranch: () -> Unit, onOpenAdmin: () -> Unit) {
+    val adminContext = androidx.compose.ui.platform.LocalContext.current
+    val adminSession = remember(adminContext) {
+        com.example.ukomp.data.admin.AdminSessionStore(adminContext).current()
+    }
+
     var name by remember(state.name) { mutableStateOf(state.name) }
     var confirmLogout by remember { mutableStateOf(false) }
     val clean = name.trim()
@@ -4128,6 +4154,14 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
                 ProfileRow(Icons.Default.ConfirmationNumber, "Tiket saya", "Tiket aktif dan riwayat sesi") { onOpenTickets() }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileRow(Icons.Default.Info, "Tentang PlayBook", "Booking room PlayStation, versi 1.0")
+                if (adminSession != null) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    ProfileRow(
+                        Icons.Default.AdminPanelSettings,
+                        "Buka panel admin",
+                        adminSession.name.ifBlank { "Sesi admin masih aktif" }
+                    ) { onOpenAdmin() }
+                }
             }
         }
 

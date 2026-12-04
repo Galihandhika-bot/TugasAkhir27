@@ -15,6 +15,7 @@ class StoreRoomCategoryRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255', 'unique:room_categories,name'],
+            'price_per_hour' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
             'tv_size_inch' => ['nullable', 'integer', 'min:0', 'max:255'],
             'playstation_count' => ['nullable', 'integer', 'min:0', 'max:255'],

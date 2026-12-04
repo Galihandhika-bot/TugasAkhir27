@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
             'branch.scope' => \App\Http\Middleware\SetActiveBranch::class,
+            'api.branch.scope' => \App\Http\Middleware\SetApiActiveBranch::class,
             'admin.2fa' => \App\Http\Middleware\EnsureTwoFactorIsEnrolled::class,
         ]);
         // Pesan validasi API selalu Bahasa Indonesia.

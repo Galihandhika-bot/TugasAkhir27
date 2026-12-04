@@ -174,6 +174,152 @@ foto tetap tampil walau `APP_URL` berbeda dari host yang dipakai HP.
 Hasil cek di perangkat: ketiga thumbnail tampil di pemilih room, dan layar detail VVIP
 menampilkan foto besar ruangan.
 
+## 4f. Uji scan + check-in admin (G2)
+
+Butuh backend menyala, akun admin cabang (`ADMIN_EMAIL`/`ADMIN_PASSWORD` di `.env`) dan
+kode TOTP. Jalankan migrasi dulu — tabel token admin butuh kolom `branch_id`:
+
+```bash
+cd bookplay-backend
+php artisan migrate
+php artisan test tests/Feature/Api/AdminCheckInApiTest.php   # 14 test, 59 assertion
+```
+
+Di HP: Profil → **Keluar dari akun** → tombol **Masuk sebagai admin** → email + kata sandi
+→ kode Google Authenticator → tab **Scan**.
+
+| Langkah | Hasil yang diharapkan |
+|---|---|
+| Buka tab Scan | Pratinjau kamera tampil, dialog izin kamera muncul sekali |
+| Ketik kode booking (mis. `BK-...`) lalu **Cari tiket** | Kartu rincian: pelanggan, ruangan, tanggal, jam, durasi, pembayaran, status |
+| **Check-in sekarang** | Banner "Check-in berhasil.", status tiket berubah jadi terpakai, tombol check-in dinonaktifkan |
+| Booking belum lunas | Muncul **Izinkan scan (belum lunas)**; setelah ditekan muncul **Cabut izin scan** |
+
+Yang sudah terbukti di perangkat M2103K19PG (build debug, `localhost:8000`): login admin +
+TOTP berhasil, pratinjau kamera hidup, lookup `BK-C5NQ6JTDWJ` menampilkan rincian lengkap,
+dan `POST /admin/bookings/162/check-in` dijawab `200` dengan banner sukses.
+Decode QR lewat kamera belum diuji dengan QR fisik — pakai input manual sebagai pembanding.
+
+Bug yang ditemukan saat uji ini dan sudah diperbaiki:
+
+1. Verifikasi TOTP selalu `401 Unauthenticated.` karena token challenge tidak pernah dikirim;
+   kini `AdminSessionStore.challengeToken()` menyimpan token sementara dan `AdminApiClient`
+   memakainya khusus untuk `auth/two-factor`, `auth/recovery`, dan `auth/setup`.
+2. Tabel `personal_access_tokens` di database dev belum punya kolom `branch_id`
+   (`php artisan migrate` belum dijalankan), sehingga login admin gagal saat menyimpan token.
+
+## 4g. Uji Booking, Tiket, dan Transaksi (G3)
+
+Butuh backend menyala dan admin cabang sudah login (token + TOTP).
+
+```bash
+cd bookplay-backend
+php artisan test tests/Feature/Api/AdminBookingApiTest.php      # 9 tes
+php artisan test tests/Feature/Api/AdminTicketApiTest.php       # 9 tes
+php artisan test tests/Feature/Api/AdminTransactionApiTest.php  # 8 tes
+```
+
+| Layar | Langkah | Hasil yang diharapkan |
+|---|---|---|
+| Booking | Tab **Booking** → filter **Menunggu** → buka kartu | Header "N booking", chip filter, daftar kode booking |
+| Booking detail | Tombol **Konfirmasi booking** | Notice "Status booking diperbarui.", tombol berubah jadi **Selesaikan booking** |
+| Booking detail | **Batalkan booking** | Dialog konfirmasi dulu; setelah setuju status jadi Dibatalkan |
+| Tiket | Tab **Tiket** → filter **Sedang main** → buka tiket → **Check-out sekarang** | Dialog konfirmasi, lalu `checked_out_at` terisi |
+| Transaksi | Tab **Lainnya** → **Transaksi** → filter **Belum dibayar** → buka → **Ubah status pembayaran** | Dialog status + metode; pilih **Lunas** lalu **Simpan** → transaksi `paid`, booking `confirmed`, tiket `paid` |
+
+Catatan: menandai lunas mengirim email invoice ke pelanggan dan notifikasi ke email
+cabang (bila diisi). Di build debug keduanya bisa dilihat di `storage/logs/laravel.log`.
+
+Angka yang diverifikasi pada putaran ini (M2103K19PG): Booking **26 booking**,
+Tiket **26 tiket**, Transaksi **27 transaksi** — semuanya hanya data cabang aktif.
+
+## 4h. Uji Ruangan + foto (G4)
+
+```bash
+cd bookplay-backend
+php artisan test tests/Feature/Api/AdminRoomApiTest.php       # 8 tes
+php artisan test tests/Feature/Api/AdminRoomPhotoApiTest.php  # 8 tes
+```
+
+| Langkah | Hasil yang diharapkan |
+|---|---|
+| Lainnya → **Ruangan** | Daftar room cabang aktif + cover, harga, unit, status |
+| **Tambah room** / buka room | Form nama, kategori, harga, unit, status, toggle tutup |
+| Ubah harga → **Simpan** | Notice "Room disimpan." dan angka di daftar ikut berubah |
+| **Kamera** → ambil foto → Selesai | Notice "1 foto berhasil diunggah.", foto muncul di daftar foto |
+| **Galeri** (pilih beberapa) | Semua foto terunggah; foto pertama menjadi cover |
+| **Cover** / ↑ / ↓ / **Hapus** | Cover berpindah, urutan berubah, foto terhapus (dengan konfirmasi) |
+| **Hapus room** | Dialog konfirmasi; room beriwayat dinonaktifkan, bukan dihapus |
+
+Catatan: kamera memakai `FileProvider` (`${applicationId}.fileprovider`, path `cache/camera`).
+Di build debug ukuran unggah maksimal mengikuti `ROOM_PHOTOS_MAX_KB` (default 4 MB).
+
+## 4i. Uji Kategori ruangan + fasilitas (G4)
+
+```bash
+cd bookplay-backend
+php artisan test tests/Feature/Api/AdminRoomCategoryApiTest.php   # 10 tes
+php artisan test tests/Feature/AdminRoomCategoryTest.php          # termasuk tes harga tersimpan
+```
+
+| Langkah | Hasil yang diharapkan |
+|---|---|
+| Lainnya → **Kategori ruangan** | Daftar kategori (global, bukan per cabang) + harga, jumlah room/bundling/fasilitas |
+| Buka **DELUXE** (#5) | Form terisi: nama, harga, TV, PS, stik, tempat duduk, privasi, deskripsi, aktif |
+| Ubah harga → **Simpan perubahan** | `PUT /admin/room-categories/{id}` 200, DB `price_per_hour` berubah |
+| Panel **Fasilitas** | Daftar fasilitas urut `sort_order`, tombol ↑/↓/Ubah/Hapus per baris |
+| Isi nama → **Tambah fasilitas** | `POST …/facilities` 201, fasilitas baru di urutan terakhir |
+| **↑** / **↓** | `POST …/facilities/reorder` 200, urutan berubah dan tersimpan |
+| **Ubah** → simpan | `PUT …/facilities/{id}` 200, nama/keterangan/aktif berubah |
+| **Hapus** → konfirmasi | `DELETE …/facilities/{id}` 200, hilang dari daftar |
+| **Hapus kategori** → **Nonaktifkan** | `DELETE /admin/room-categories/{id}` 200, kategori nonaktif, room & bundling tetap |
+
+Jebakan uji otomatis: keyboard menutupi tombol di bawah layar. Tutup dulu dengan
+`adb shell input keyevent 4` sebelum mengetuk tombol (cek `dumpsys input_method |
+grep mInputShown` harus `false`).
+
+## 4j. Uji F&B — kategori + item + stok (G4)
+
+```bash
+cd bookplay-backend
+php artisan test tests/Feature/Api/AdminFnbApiTest.php   # 11 tes
+```
+
+| Langkah | Hasil yang diharapkan |
+|---|---|
+| Lainnya → **F&B** | "4 kategori · 39 item"; chip filter Semua/Makanan/Minuman/Snack/Snacks |
+| **Tambah kategori F&B** → isi nama → Simpan | `POST /admin/fnb/categories` **201**, kategori muncul di daftar |
+| Buka kategori → **Hapus kategori** → **Nonaktifkan** | `DELETE …/categories/{id}` 200, kategori `is_active = 0`, itemnya `is_available = 0` |
+| **Tambah item F&B** (kategori + nama + harga + stok) | `POST /admin/fnb/items` **201**, item muncul di daftar dengan kategorinya |
+| Toggle **Tersedia** di daftar item | `PUT …/fnb/items/{id}` 200, `is_available` berubah |
+| Buka item → ubah harga/stok → Simpan | `PUT …/fnb/items/{id}` 200, angka di daftar ikut berubah |
+| **Hapus item** → konfirmasi | `DELETE …/fnb/items/{id}` 200; item beriwayat hanya dinonaktifkan |
+
+Catatan: field angka pada item/kategori/room **baru** sengaja kosong (bukan "0") supaya
+angka yang diketik tidak menjadi "08000". Foto item F&B tidak ada — keputusan dikunci.
+
+## 4k. Uji Bundling (G4)
+
+```bash
+cd bookplay-backend
+php artisan test tests/Feature/Api/AdminBundleApiTest.php   # 11 tes
+php artisan test tests/Feature/Api/AdminScopeApiTest.php    # regresi scope + hapus = nonaktif
+```
+
+| Langkah | Hasil yang diharapkan |
+|---|---|
+| Lainnya → **Bundling** | "5 bundling"; kartu memuat nama, harga, `VVIP · 3 jam · 3 item F&B`, `Aktif · 0 booking` |
+| Buka **Me Time** (#8) | `GET /admin/bundles/8` 200; form terisi harga/durasi/kategori/2 item F&B |
+| Ubah harga → **Simpan perubahan** | `PUT /admin/bundles/{id}` 200; DB `price` berubah |
+| **Tambah bundling** → isi nama, rincian, harga, durasi | `POST /admin/bundles` **201**; `room_type` diturunkan dari kategori |
+| Centang item F&B + atur jumlah → Simpan | Pivot `bundle_fnb_items` menyimpan `quantity` |
+| Ganti kategori room → Simpan | `room_type` ikut berubah (sama dengan web) |
+| **Hapus bundling** → **Nonaktifkan** | Bundle beriwayat: `200`, `is_active = 0` (bukan `403`) |
+| **Hapus bundling** tanpa riwayat | `DELETE …/bundles/{id}` 200, baris hilang |
+
+Catatan: tombol simpan/hapus sengaja diletakkan **di atas** daftar item F&B — daftar bisa
+puluhan baris sehingga tombol di bawahnya tidak terjangkau.
+
 ## 5. Kalau ada yang gagal
 
 1. Cek `adb logcat -s SELFCHECK` untuk melihat langkah pertama yang `FAIL`.
@@ -183,3 +329,71 @@ menampilkan foto besar ruangan.
    jika langsung offline, URL/APK salah.
 4. Untuk build tanpa `run-all.bat`, `local.properties` dipakai sebagai sumber
    `BOOKPLAY_API_BASE_URL`; nilainya harus bisa dijangkau dari HP.
+
+### 4l. Cabang, Staf, dan branch switcher (super admin)
+
+Akun uji: `galihsugeng03@gmail.com` (id 26, super_admin, 2FA aktif).
+
+| Langkah | Hasil |
+|---|---|
+| Login super admin (Profil → Keluar → Masuk sebagai admin → email/password → kode TOTP) | Berhasil; header "Galih Sugeng · Semua cabang" |
+| Tab **Lainnya** | Cabang, Jam operasional, Pengguna, Laporan, Log aktivitas tampil + baris "Cabang aktif … Ganti ›" |
+| Buka **Cabang** | `GET /api/v1/admin/branches` → **200** (561 ms) di `logcat` — tidak lagi 403 |
+
+**Temuan (bug UX, belum diperbaiki):** setiap aplikasi dijalankan ulang, app selalu membuka
+**sesi pelanggan**; menu admin hanya bisa dicapai lewat "Keluar dari akun" → "Masuk sebagai
+admin" → login + TOTP. Token admin sebenarnya masih tersimpan di `AdminSessionStore`,
+tetapi tidak ada jalan masuk langsung, jadi admin harus login ulang tiap restart.
+Usulan: tombol "Buka panel admin" di Profil bila `AdminSessionStore.current()` masih ada.
+
+### 4m. Rekap verifikasi perangkat G5 (M2103K19PG)
+
+| Fitur | Bukti perangkat | Status |
+|---|---|---|
+| Buka panel admin tanpa login ulang | Tombol di Profil → panel admin "Galih Sugeng · Semua cabang" | ✅ |
+| Jam operasional | "7 / 7 hari diatur"; ubah Senin, hapus/tambah Selasa | ✅ |
+| Pengguna (daftar, cari, detail) | "5 akun", buka daftar. Cari `tester` → `GET /admin/users?q=tester` **200**, "1 akun" (HP Tester). Detail akun menampilkan riwayat booking. Catatan: filter `q` sempat diabaikan server → diperbaiki di Tahap 8.9 | ✅ |
+| Pengguna (ubah peran/status) | PATCH 200 → DB berubah | ✅ |
+| Pengguna (reset 2FA, hapus) | `POST /admin/staff/44/reset-two-factor` **200** + notice; `DELETE /admin/users/44` **200** "User deleted.", daftar 6 → 5 akun | ✅ |
+| Laporan + export CSV/PDF | Berkas 2.257 B & 883 KB tersimpan | ✅ |
+| Log aktivitas | GET 200, entri tampil | ✅ |
+| Cabang (daftar, email tes) | 2 cabang; `POST /branches/1/test-email` 200 + toast | ✅ |
+| Cabang (nonaktifkan berisi data) | `DELETE /branches/2` 200 `deactivated:true` (via API/ngrok); `DELETE /branches/1` 200 → tombol kartu berubah "Nonaktif" (data dev 28 booking lama, bukan booking mendatang) | ✅ |
+| Cabang (tombol Jadikan aktif/Nonaktifkan di UI, form) | Switch dialog → `POST /admin/branch/switch` **200** header `PlayBook Sedati · PSB-BDR`; "+ Baru" → `POST /admin/branches` **201**; "Hapus" cabang kosong → **200** | ✅ |
+| Branch switcher | Dialog → PSB-BDR 200 → Semua cabang 200 | ✅ |
+
+Catatan alat: label bottom-nav ber-`bounds [0,0][0,0]` sehingga `tap.sh <teks>` gagal di sana
+(pakai koordinat `(972, 2280)`); `KEYCODE_BACK` berlebih membuat app keluar ke launcher.
+
+### 4n. Checklist sisa G5 — selesai (2026-12-04)
+
+Prasyarat: login super admin `galihsugeng03@gmail.com` (2FA), app di Beranda pelanggan.
+Akun uji pengguna dibuat lewat tinker (`uji-hapus@playbook.local`, id 44) supaya data dev
+lain tidak tersentuh.
+
+**A. Pengguna — reset 2FA & hapus**
+
+| Langkah | Hasil |
+|---|---|
+| Profil → "Buka panel admin" → Lainnya → **Pengguna** | `GET /admin/users` **200**, "6 akun" |
+| Isi cari `uji` → buka **Uji Hapus** (#44) | Kartu detail tampil: `Pelanggan · Aktif · 0 booking`, riwayat "Belum ada booking." |
+| Tap **"Reset 2FA akun ini"** | `POST /admin/staff/44/reset-two-factor` **200** (623 ms); notice "2FA akun uji-hapus@playbook.local direset. Pemilik akun wajib memindai QR baru." |
+| Tap **"Hapus pengguna"** → konfirmasi **Hapus** | `DELETE /admin/users/44` **200**; notice "User deleted.", daftar 6 → 5 akun; DB `User::find(44)` = `null` |
+
+**B. Cabang — tombol & form**
+
+| Langkah | Hasil |
+|---|---|
+| Lainnya → **Cabang** | `GET /admin/branches` **200**; kartu memuat chip status, 3 tombol aksi, jumlah ruangan/staf/booking |
+| Dialog **"Cabang aktif … Ganti ›"** → pilih **PlayBook Sedati** | `POST /admin/branch/switch` **200** (826 ms); header jadi `PlayBook Sedati · PSB-BDR` |
+| Ganti lagi → **Semua cabang** | `200`, header balik `Semua cabang` (tombol "Jadikan aktif" di kartu memakai endpoint yang sama) |
+| **+ Baru** → kode `PSB-TST`, nama `Uji Cabang`, kota/alamat/telepon/email → **Simpan** | `POST /admin/branches` **201**, daftar 2 → 3 cabang, notice "Cabang Uji Cabang dibuat. Lengkapi alamat…" |
+| **Hapus** pada PSB-TST (belum ada data) | `DELETE /admin/branches/3` **200**, notice "Cabang dihapus.", daftar 3 → 2 cabang |
+| **Nonaktifkan** pada PlayBook Gedangan | `DELETE /admin/branches/1` **200** → chip "Nonaktif" (server hanya menolak 422 bila ada booking **mendatang**; 28 booking dev sudah lewat) |
+| Pulihkan Gedangan → **Ubah** → toggle **Cabang aktif** → **Simpan** | `PUT /admin/branches/1` **200**, chip kembali "Aktif"; DB `is_active = 1` untuk kedua cabang |
+
+Cek `adb logcat -d | grep -E "reset-two-factor|admin/users|branch/switch|admin/branches"` setelah tiap langkah.
+
+Catatan alat: `KEYCODE_BACK` sekali saat tidak ada keyboard menutup aplikasi ke launcher
+(bukan bug aplikasi); setelah itu `adb shell am start -n com.example.ukomp/.MainActivity`
+membuka lagi di Beranda pelanggan. Data uji (#44, PSB-TST) sudah dihapus, Gedangan aktif lagi.

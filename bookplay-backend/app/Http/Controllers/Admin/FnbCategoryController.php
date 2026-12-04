@@ -7,10 +7,10 @@ use App\Models\FnbCategory;
 use App\Http\Requests\Admin\StoreFnbCategoryRequest;
 use App\Http\Requests\Admin\UpdateFnbCategoryRequest;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use App\Services\FnbCategoryActions;
 
 class FnbCategoryController extends Controller
 {
@@ -46,19 +46,12 @@ class FnbCategoryController extends Controller
         return redirect()->route('admin.fnb.categories.index')->with('success', 'Category updated.');
     }
 
-    public function destroy(FnbCategory $category): RedirectResponse
+    public function destroy(FnbCategory $category, FnbCategoryActions $actions): RedirectResponse
     {
         Gate::authorize('update', $category);
 
-        DB::transaction(function () use ($category): void {
-            $category->items()->update(['is_available' => false]);
-            $category->update(['is_active' => false]);
-        });
+        $message = $actions->deactivate($category);
 
-        $itemsCount = $category->items()->count();
-
-        return redirect()->route('admin.fnb.categories.index')
-            ->with('success', "Category {$category->name} deactivated."
-                . ($itemsCount > 0 ? " {$itemsCount} menu item(s) were also deactivated." : ''));
+        return redirect()->route('admin.fnb.categories.index')->with('success', $message);
     }
 }

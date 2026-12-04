@@ -48,6 +48,27 @@ class AdminRoomCategoryTest extends TestCase
             ->assertSee('Nonaktif');
     }
 
+    public function test_room_category_price_per_hour_is_saved_on_store_and_update(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('admin.room-categories.store'), [
+            'name' => 'Berharga',
+            'price_per_hour' => 60000,
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.room-categories.index'));
+
+        $category = RoomCategory::where('name', 'Berharga')->firstOrFail();
+        $this->assertSame(60000, (int) $category->price_per_hour);
+
+        $this->actingAs($admin)->put(route('admin.room-categories.update', $category), [
+            'name' => 'Berharga',
+            'price_per_hour' => 85000,
+        ])->assertRedirect(route('admin.room-categories.index'));
+
+        $this->assertSame(85000, (int) $category->fresh()->price_per_hour);
+    }
+
     public function test_deactivating_room_category_keeps_rooms_and_bundles_attached(): void
     {
         $admin = $this->admin();

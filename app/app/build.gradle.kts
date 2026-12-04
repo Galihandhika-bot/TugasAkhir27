@@ -102,6 +102,14 @@ dependencies {
     implementation("com.midtrans:uikit:2.0.0-SANDBOX")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.zxing:core:3.4.1")
+
+    // Scan tiket QR di aplikasi admin. Disetujui di docs/rencana-admin-mobile.md:
+    // kamera wajib untuk scan, dengan input kode manual sebagai cadangan.
+    implementation("androidx.camera:camera-core:1.7.0")
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
     testImplementation(libs.junit)
 
     // Instrumen (jalan di HP) — dipakai ApiFeatureTest untuk memverifikasi alur fitur.

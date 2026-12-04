@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Foto kamera room: cache/camera/xxx.jpg -->
+    <cache-path name="camera" path="camera/" />
+    <!-- Unggahan dari galeri yang disalin ke cache sebelum dikirim -->
+    <cache-path name="room-upload" path="room-upload/" />
+</paths>

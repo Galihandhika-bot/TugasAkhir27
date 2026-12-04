@@ -1,0 +1,230 @@
+package com.example.ukomp.ui.admin
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.ukomp.data.admin.AdminRoom
+import com.example.ukomp.data.admin.AdminRoomCategoryRef
+import com.example.ukomp.data.admin.AdminRoomRepository
+import com.example.ukomp.data.admin.AdminRoomRequest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class AdminRoomsUiState(
+    val loading: Boolean = false,
+    val rooms: List<AdminRoom> = emptyList(),
+    val error: String? = null,
+    val notice: String? = null,
+    /** null = daftar; otherwise editor untuk room ini (id 0 = room baru). */
+    val editing: AdminRoom? = null,
+    val categories: List<AdminRoomCategoryRef> = emptyList(),
+    val busy: Boolean = false
+)
+
+class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val repository = AdminRoomRepository(app)
+
+    private val _state = MutableStateFlow(AdminRoomsUiState())
+
+    val state = _state.asStateFlow()
+
+    init {
+        load()
+    }
+
+    fun refresh() {
+        if (_state.value.loading) return
+
+        load()
+    }
+
+    fun openCreate() {
+        _state.value = _state.value.copy(
+            editing = AdminRoom(),
+            error = null,
+            notice = null
+        )
+        loadCategories()
+    }
+
+    fun openEdit(id: Int) {
+        _state.value = _state.value.copy(busy = true, error = null, notice = null)
+
+        viewModelScope.launch {
+            repository.detail(id) { room, error ->
+                _state.value = _state.value.copy(
+                    busy = false,
+                    editing = room ?: _state.value.editing,
+                    error = if (room == null) error ?: "Detail room gagal dimuat." else null
+                )
+            }
+        }
+        loadCategories()
+    }
+
+    fun closeEditor() {
+        _state.value = _state.value.copy(editing = null, error = null)
+    }
+
+    fun save(
+        name: String,
+        categoryId: Int?,
+        pricePerHour: Long,
+        quantity: Int,
+        status: String,
+        isClosed: Boolean
+    ) {
+        val editing = _state.value.editing ?: return
+        if (_state.value.busy) return
+
+        if (name.isBlank()) {
+            _state.value = _state.value.copy(error = "Nama room wajib diisi.")
+            return
+        }
+
+        if (pricePerHour <= 0) {
+            _state.value = _state.value.copy(error = "Harga per jam harus lebih dari 0.")
+            return
+        }
+
+        val request = AdminRoomRequest(
+            name = name.trim(),
+            room_category_id = categoryId,
+            price_per_hour = pricePerHour,
+            quantity = quantity.coerceAtLeast(0),
+            status = status,
+            is_closed = isClosed
+        )
+
+        _state.value = _state.value.copy(busy = true, error = null, notice = null)
+
+        viewModelScope.launch {
+            val handler: (AdminRoom?, String?, String?) -> Unit = { room, message, error ->
+                _state.value = _state.value.copy(
+                    busy = false,
+                    editing = room ?: _state.value.editing,
+                    notice = if (error == null) message ?: "Room disimpan." else null,
+                    error = error
+                )
+
+                if (error == null) load()
+            }
+
+            if (editing.id == 0) {
+                repository.create(request, handler)
+            } else {
+                repository.update(editing.id, request, handler)
+            }
+        }
+    }
+
+    fun delete(id: Int) {
+        if (_state.value.busy) return
+
+        _state.value = _state.value.copy(busy = true, error = null, notice = null)
+
+        viewModelScope.launch {
+            repository.delete(id) { message, error ->
+                _state.value = _state.value.copy(
+                    busy = false,
+                    editing = if (error == null) null else _state.value.editing,
+                    notice = if (error == null) message ?: "Room dihapus." else null,
+                    error = error
+                )
+
+                if (error == null) load()
+            }
+        }
+    }
+
+    fun uploadPhotos(uris: List<Uri>) {
+        val editing = _state.value.editing ?: return
+        if (editing.id == 0) {
+            _state.value = _state.value.copy(error = "Simpan room dulu sebelum mengunggah foto.")
+            return
+        }
+        if (uris.isEmpty() || _state.value.busy) return
+
+        _state.value = _state.value.copy(busy = true, error = null, notice = null)
+
+        viewModelScope.launch {
+            repository.uploadPhotos(editing.id, uris) { data, message, error ->
+                _state.value = _state.value.copy(
+                    busy = false,
+                    editing = data?.let { editing.copy(photos = it.photos, cover_url = it.cover_url) } ?: _state.value.editing,
+                    notice = if (error == null) message ?: "Foto diunggah." else null,
+                    error = error
+                )
+
+                if (error == null) load()
+            }
+        }
+    }
+
+    fun setCover(photoId: Int) = photoAction { roomId, done ->
+        repository.setCover(roomId, photoId) { data, message, error -> done(data, message, error) }
+    }
+
+    fun movePhoto(photoId: Int, direction: String) = photoAction { roomId, done ->
+        repository.movePhoto(roomId, photoId, direction) { data, message, error -> done(data, message, error) }
+    }
+
+    fun deletePhoto(photoId: Int) = photoAction { roomId, done ->
+        repository.deletePhoto(roomId, photoId) { data, message, error -> done(data, message, error) }
+    }
+
+    fun dismissMessages() {
+        _state.value = _state.value.copy(error = null, notice = null)
+    }
+
+    private fun photoAction(
+        run: (Int, (com.example.ukomp.data.admin.AdminRoomPhotoData?, String?, String?) -> Unit) -> Unit
+    ) {
+        val editing = _state.value.editing ?: return
+        if (editing.id == 0 || _state.value.busy) return
+
+        _state.value = _state.value.copy(busy = true, error = null, notice = null)
+
+        viewModelScope.launch {
+            run(editing.id) { data, message, error ->
+                _state.value = _state.value.copy(
+                    busy = false,
+                    editing = data?.let { editing.copy(photos = it.photos, cover_url = it.cover_url) } ?: _state.value.editing,
+                    notice = if (error == null) message else null,
+                    error = error
+                )
+
+                if (error == null) load()
+            }
+        }
+    }
+
+    private fun load() {
+        _state.value = _state.value.copy(loading = true, error = null)
+
+        viewModelScope.launch {
+            repository.list() { rooms, _, _, _, error ->
+                _state.value = _state.value.copy(
+                    loading = false,
+                    rooms = rooms,
+                    error = error
+                )
+            }
+        }
+    }
+
+    private fun loadCategories() {
+        if (_state.value.categories.isNotEmpty()) return
+
+        viewModelScope.launch {
+            repository.categories { categories, _ ->
+                if (categories != null) {
+                    _state.value = _state.value.copy(categories = categories)
+                }
+            }
+        }
+    }
+}

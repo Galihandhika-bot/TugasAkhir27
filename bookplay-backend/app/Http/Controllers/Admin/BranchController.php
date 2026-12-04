@@ -5,16 +5,20 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\BranchNotificationMail;
 use App\Models\Branch;
+use App\Services\BranchActions;
 use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class BranchController extends Controller
 {
+    public function __construct(private readonly BranchActions $actions) {}
+
     public function index(): View
     {
         Gate::authorize('viewAny', Branch::class);
@@ -72,27 +76,13 @@ class BranchController extends Controller
     {
         Gate::authorize('delete', $branch);
 
-        $upcoming = $branch->bookings()
-            ->whereDate('booking_date', '>=', today())
-            ->whereIn('status', ['pending', 'confirmed'])
-            ->exists();
-
-        if ($upcoming) {
-            return back()->withErrors([
-                'branch' => "Cabang {$branch->name} masih memiliki booking mendatang. Selesaikan atau batalkan dulu sebelum menonaktifkan.",
-            ]);
+        try {
+            $result = $this->actions->destroy($branch);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
         }
 
-        if ($branch->rooms()->exists() || $branch->bookings()->exists() || $branch->staff()->exists()) {
-            $branch->update(['is_active' => false]);
-
-            return redirect()->route('admin.branches.index')
-                ->with('success', "Cabang {$branch->name} dinonaktifkan karena sudah memiliki data. Riwayat tetap tersimpan.");
-        }
-
-        $branch->delete();
-
-        return redirect()->route('admin.branches.index')->with('success', 'Cabang dihapus.');
+        return redirect()->route('admin.branches.index')->with('success', $result['message']);
     }
 
     /** Ganti cabang aktif (super admin saja). */
@@ -104,25 +94,15 @@ class BranchController extends Controller
             'branch_id' => ['required', 'integer'],
         ], [], ['branch_id' => 'cabang']);
 
-        if ((int) $data['branch_id'] === 0) {
-            $request->session()->put('admin_active_branch_id', 0);
-
-            return redirect()->route('admin.dashboard')->with('success', 'Menampilkan gabungan semua cabang.');
+        try {
+            $result = $this->actions->switch($request->user(), (int) $data['branch_id']);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
         }
 
-        $branch = Branch::query()->find((int) $data['branch_id']);
+        $request->session()->put('admin_active_branch_id', $result['branch']?->id ?? 0);
 
-        if ($branch === null) {
-            return back()->withErrors(['branch_id' => 'Cabang tidak ditemukan.']);
-        }
-
-        if (! $branch->is_active) {
-            return back()->withErrors(['branch_id' => "Cabang {$branch->name} sedang nonaktif."]);
-        }
-
-        $request->session()->put('admin_active_branch_id', $branch->id);
-
-        return redirect()->route('admin.dashboard')->with('success', "Cabang aktif: {$branch->name}.");
+        return redirect()->route('admin.dashboard')->with('success', $result['message']);
     }
 
     private function validated(Request $request, ?Branch $branch = null): array

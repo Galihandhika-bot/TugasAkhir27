@@ -56,6 +56,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Report::class, ReportPolicy::class);
         Gate::policy(Transaction::class, TransactionPolicy::class);
         Gate::policy(Ticket::class, TicketPolicy::class);
+        Gate::policy(ActivityLog::class, ActivityLogPolicy::class);
         Gate::policy(Branch::class, BranchPolicy::class);
 
         RateLimiter::for('otp-send', function (Request $request) {
@@ -79,7 +80,10 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('admin-2fa', function (Request $request) {
             $email = mb_strtolower((string) $request->input('email'));
-            $key = $email !== '' ? $email : (string) $request->session()->getId();
+            // Web memakai sesi; API mobile tidak punya sesi, jadi jatuh ke IP.
+            $key = $email !== ''
+                ? $email
+                : ($request->hasSession() ? (string) $request->session()->getId() : (string) $request->ip());
 
             return Limit::perMinute(10)->by($key.'|'.$request->ip());
         });
