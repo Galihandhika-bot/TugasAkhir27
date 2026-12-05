@@ -113,6 +113,73 @@
                 </ul>
             @endif
         </x-card>
+        <x-card title="Ubah jadwal" subtitle="Untuk permintaan geser jam lewat telepon/CS. Durasi dan harga tidak berubah.">
+            @if ($booking->ticket?->checked_in_at)
+                <p class="text-sm text-text-muted">Tiket sudah check-in, jadwal tidak bisa diubah lagi.</p>
+            @else
+                <form method="post" action="{{ route('admin.bookings.reschedule', $booking) }}" class="grid gap-3 sm:grid-cols-3 sm:items-end">
+                    @csrf
+
+                    <x-field name="booking_date" label="Tanggal baru" required>
+                        <input id="booking_date" type="date" name="booking_date"
+                               value="{{ old('booking_date', $booking->booking_date?->toDateString()) }}"
+                               class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                    </x-field>
+
+                    <x-field name="start_time" label="Jam mulai" required>
+                        <input id="start_time" type="time" name="start_time"
+                               value="{{ old('start_time', substr((string) $booking->start_time, 0, 5)) }}"
+                               class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                    </x-field>
+
+                    <div class="sm:pb-0.5">
+                        <x-app-button type="submit" class="w-full">
+                            <x-icon name="calendar-check" class="size-4" />
+                            Pindahkan jadwal
+                        </x-app-button>
+                    </div>
+                </form>
+
+                <p class="mt-2 text-xs text-text-muted">
+                    Durasi {{ $booking->duration_hours }} jam tetap. Jadwal harus di dalam jam operasional,
+                    tidak melewati tengah malam, dan unit room masih tersedia.
+                </p>
+            @endif
+        </x-card>
+
+        <x-card title="Ubah F&amp;B" subtitle="Isi 0 untuk menghapus item. Stok dan total menyesuaikan otomatis.">
+            @if ($fnbItems->isEmpty())
+                <p class="text-sm text-text-muted">Belum ada item F&amp;B aktif di cabang ini.</p>
+            @else
+                <form method="post" action="{{ route('admin.bookings.items', $booking) }}" class="space-y-2.5">
+                    @csrf
+                    @method('put')
+
+                    @foreach ($fnbItems as $index => $item)
+                        <div class="flex items-center justify-between gap-3">
+                            <input type="hidden" name="items[{{ $index }}][fnb_item_id]" value="{{ $item->id }}">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm text-text-primary">{{ $item->name }}</p>
+                                <p class="tnum text-xs text-text-muted">
+                                    Rp{{ number_format($item->price, 0, ',', '.') }} · stok {{ $item->quantity }}
+                                    @if (! $item->is_available) · <span class="text-warning">tidak tersedia</span>@endif
+                                </p>
+                            </div>
+                            <input type="number" min="0" max="100" inputmode="numeric"
+                                   name="items[{{ $index }}][quantity]"
+                                   aria-label="Jumlah {{ $item->name }}"
+                                   value="{{ old("items.$index.quantity", $itemQuantities[$item->id] ?? 0) }}"
+                                   class="tnum w-20 rounded-md border border-border-strong bg-surface px-2 py-1.5 text-right text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                        </div>
+                    @endforeach
+
+                    <x-app-button type="submit" class="mt-1">
+                        <x-icon name="save" class="size-4" />
+                        Simpan F&amp;B
+                    </x-app-button>
+                </form>
+            @endif
+        </x-card>
     </div>
 
     <div class="space-y-5">

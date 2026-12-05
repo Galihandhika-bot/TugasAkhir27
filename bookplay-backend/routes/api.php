@@ -27,6 +27,7 @@ Route::post('/auth/resend-otp', [AuthController::class, 'resendOtp'])->middlewar
 Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:otp-send');
 Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:otp-verify');
 Route::get('/auth/turnstile-widget', [AuthController::class, 'turnstileWidget']);
+Route::get('/app-settings', [PlayBookController::class, 'appSettings']);
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:otp-send');
 Route::post('/auth/google', [AuthController::class, 'googleLogin']);
 Route::match(['get', 'post'], '/payments/midtrans/webhook', [MidtransPaymentController::class, 'webhook']);
@@ -124,6 +125,7 @@ Route::middleware(['auth:sanctum', 'admin', 'admin.2fa', 'api.branch.scope'])->p
     Route::delete('/operating-hours/{operatingHour}', [AdminController::class, 'deleteOperatingHour'])->name('operating-hours.destroy');
 
     Route::get('/bookings', [AdminController::class, 'bookings'])->name('bookings');
+    Route::post('/bookings', [AdminController::class, 'storeWalkInBooking'])->name('bookings.store-walkin');
     Route::get('/branches', [AdminController::class, 'adminBranches'])->name('branches');
     Route::post('/branches', [AdminController::class, 'storeBranch'])->name('branches.store');
     Route::get('/branches/{branch}', [AdminController::class, 'adminBranch'])->name('branches.show');
@@ -149,6 +151,8 @@ Route::middleware(['auth:sanctum', 'admin', 'admin.2fa', 'api.branch.scope'])->p
     Route::patch('/bookings/{booking}/payment', [AdminController::class, 'updateBookingPayment'])->name('bookings.payment');
     Route::post('/bookings/{booking}/cancel', [AdminController::class, 'cancelBooking'])->name('bookings.cancel');
     Route::post('/bookings/{booking}/resend-receipt', [AdminController::class, 'resendBookingReceipt'])->name('bookings.resend-receipt');
+    Route::post('/bookings/{booking}/reschedule', [AdminController::class, 'rescheduleBooking'])->name('bookings.reschedule');
+    Route::put('/bookings/{booking}/items', [AdminController::class, 'updateBookingItems'])->name('bookings.items');
 
     Route::get('/tickets', [AdminController::class, 'tickets'])->name('tickets');
     Route::get('/tickets/{ticket}', [AdminController::class, 'ticket'])->name('tickets.show');
@@ -157,6 +161,10 @@ Route::middleware(['auth:sanctum', 'admin', 'admin.2fa', 'api.branch.scope'])->p
     Route::get('/transactions', [AdminController::class, 'transactions'])->name('transactions');
     Route::get('/transactions/{transaction}', [AdminController::class, 'transaction'])->name('transactions.show');
     Route::patch('/transactions/{transaction}/status', [AdminController::class, 'updateTransactionStatus'])->name('transactions.status');
+
+    Route::get('/closures', [AdminController::class, 'closures'])->name('closures');
+    Route::post('/closures', [AdminController::class, 'storeClosure'])->name('closures.store');
+    Route::delete('/closures/{closure}', [AdminController::class, 'deleteClosure'])->name('closures.destroy');
 
     // Check-in / scan memakai controller web yang sama supaya aturan bisnis, Policy,
     // dan pesan error tidak bercabang dua (A1 + A6). Controller itu sudah

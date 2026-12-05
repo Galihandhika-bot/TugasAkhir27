@@ -178,10 +178,10 @@ private fun TicketRow(ticket: AdminTicket, onClick: () -> Unit) {
 
             if (ticket.checked_out_at != null) {
                 Spacer(Modifier.height(4.dp))
-                Text("Check-out ${ticket.checked_out_at}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Check-out ${formatWaktu(ticket.checked_out_at)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (ticket.checked_in_at != null) {
                 Spacer(Modifier.height(4.dp))
-                Text("Sedang bermain sejak ${ticket.checked_in_at}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                Text("Sedang bermain sejak ${formatWaktu(ticket.checked_in_at)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -239,8 +239,8 @@ private fun TicketDetailPanel(
             DetailRow("Durasi", "${ticket.booking?.duration_hours ?: 0} jam")
             DetailRow("Total", rupiah(ticket.booking?.total_amount ?: 0))
             DetailRow("Pembayaran", ticketPaymentLabel(ticket.booking?.payment_status))
-            DetailRow("Check-in", ticket.checked_in_at ?: "-")
-            DetailRow("Check-out", ticket.checked_out_at ?: "-")
+            DetailRow("Check-in", formatWaktu(ticket.checked_in_at))
+            DetailRow("Check-out", formatWaktu(ticket.checked_out_at))
         }
     }
 

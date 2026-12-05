@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\Bundle;
+use App\Models\Closure;
 use App\Models\FnbCategory;
 use App\Models\FnbItem;
 use App\Models\OperatingHour;
@@ -19,7 +20,11 @@ use App\Models\RoomPhoto;
 use App\Models\Ticket;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Http\Requests\Admin\RescheduleBookingRequest;
+use App\Http\Requests\Admin\StoreClosureRequest;
 use App\Http\Requests\Admin\StoreStaffRequest;
+use App\Http\Requests\Admin\StoreWalkInBookingRequest;
+use App\Http\Requests\Admin\UpdateBookingItemsRequest;
 use App\Http\Requests\Admin\UpdateBookingPaymentRequest;
 use App\Http\Requests\Admin\UpdateBookingStatusRequest;
 use App\Services\BookingActions;
@@ -47,6 +52,7 @@ use App\Services\OperatingHourActions;
 use App\Services\BranchActions;
 use App\Services\ReportSummary;
 use App\Services\StaffActions;
+use App\Services\ClosureActions;
 
 class AdminController extends Controller
 {
@@ -61,6 +67,7 @@ class AdminController extends Controller
         private readonly OperatingHourActions $hours,
         private readonly ReportSummary $reports,
         private readonly BranchActions $branchActions,
+        private readonly ClosureActions $closures,
     ) {
     }
 
@@ -824,8 +831,76 @@ class AdminController extends Controller
         return response()->json(['data' => $this->hoursPayload($operatingHour->fresh())]);
     }
 
-    public function bookings(Request $request): JsonResponse
+    /** Bagian 11b: tanggal tutup cabang/room — paritas halaman web Closures. */
+    public function closures(Request $request): JsonResponse
     {
+        Gate::authorize('viewAny', Closure::class);
+
+        $validated = $request->validate([
+            'month' => ['nullable', 'date_format:Y-m'],
+        ]);
+
+        $closures = $this->branch->scope(Closure::query())
+            ->with(['room', 'branch'])
+            ->when($validated['month'] ?? null, function ($query, string $month): void {
+                [$year, $monthNumber] = array_map('intval', explode('-', $month));
+                $start = Carbon::create($year, $monthNumber, 1)->startOfMonth()->toDateString();
+                $end = Carbon::create($year, $monthNumber, 1)->endOfMonth()->toDateString();
+                $query->whereBetween('date', [$start, $end]);
+            })
+            ->orderBy('date')
+            ->get();
+
+        return response()->json([
+            'data' => $closures->map(fn (Closure $closure) => $this->closures->payload($closure))->values(),
+        ]);
+    }
+
+    /** Bagian 11b: tambah tanggal tutup (paritas halaman web). */
+    public function storeClosure(StoreClosureRequest $request): JsonResponse
+    {
+        $branchId = $this->writableBranchId();
+
+        $validated = $request->validated();
+        $roomId = $validated['room_id'] ?? null;
+
+        if ($roomId !== null && ! Room::query()->whereKey($roomId)->where('branch_id', $branchId)->exists()) {
+            $message = 'Ruangan itu bukan milik cabang yang dipilih.';
+
+            return response()->json([
+                'message' => $message,
+                'errors' => ['room_id' => [$message]],
+            ], 422);
+        }
+
+        if ($this->closures->duplicateExists($branchId, (string) $validated['date'], $roomId)) {
+            $message = 'Tanggal ini sudah ditandai tutup.';
+
+            return response()->json([
+                'message' => $message,
+                'errors' => ['date' => [$message]],
+            ], 422);
+        }
+
+        $closure = $this->closures->create($branchId, $validated);
+
+        return response()->json([
+            'data' => $this->closures->payload($closure->fresh(['room', 'branch'])),
+            'message' => 'Tanggal tutup ditambahkan.',
+        ], 201);
+    }
+
+    /** Bagian 11b: hapus tanggal tutup. */
+    public function deleteClosure(Closure $closure): JsonResponse
+    {
+        Gate::authorize('delete', $closure);
+
+        $this->closures->delete($closure);
+
+        return response()->json(['message' => 'Tanggal tutup dihapus.']);
+    }
+
+    public function bookings(Request $request): JsonResponse    {
         Gate::authorize('viewAny', Booking::class);
 
         $validated = $request->validate([
@@ -893,6 +968,88 @@ class AdminController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Pembayaran diperbarui.',
+            'data' => $this->bookingPayload($booking),
+        ]);
+    }
+
+    /** Ubah jadwal booking (durasi tetap) — dipakai layar Booking aplikasi admin. */
+    public function rescheduleBooking(RescheduleBookingRequest $request, Booking $booking): JsonResponse
+    {
+        Gate::authorize('update', $booking);
+
+        try {
+            $booking = $this->bookingActions->reschedule($booking, $request->validated(), (int) $request->user()->id);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? 'Jadwal tidak bisa diubah.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Jadwal booking diperbarui.',
+            'data' => $this->bookingPayload($booking),
+        ]);
+    }
+
+    /** B3: booking walk-in dibuat admin dari aplikasi/kasir. */
+    public function storeWalkInBooking(StoreWalkInBookingRequest $request): JsonResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+
+        $branchId = $this->branch->id();
+        if ($branchId === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pilih cabang tertentu sebelum membuat booking walk-in.',
+            ], 422);
+        }
+
+        $payload = $request->validated();
+        $payload['branch_id'] = $branchId;
+        $payload['check_in_now'] = $request->boolean('check_in_now');
+
+        try {
+            $booking = app(\App\Services\WalkInBooking::class)->create($payload, (int) $request->user()->id);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? 'Booking walk-in ditolak.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Booking walk-in '.$booking->booking_code.' dibuat.',
+            'data' => $this->bookingPayload($booking->fresh(['user', 'room', 'bundle', 'items', 'transaction', 'ticket', 'branch'])),
+        ], 201);
+    }
+
+    /** Ubah daftar F&B booking — `quantity` 0 menghapus item. */
+    public function updateBookingItems(UpdateBookingItemsRequest $request, Booking $booking): JsonResponse
+    {
+        Gate::authorize('update', $booking);
+
+        $items = collect($request->validated('items') ?? [])
+            ->map(fn ($row) => ['fnb_item_id' => (int) $row['fnb_item_id'], 'quantity' => (int) $row['quantity']])
+            ->all();
+
+        try {
+            $booking = $this->bookingActions->updateItems($booking, $items, (int) $request->user()->id);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => collect($e->errors())->flatten()->first() ?? 'Pesanan F&B tidak bisa diubah.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pesanan F&B diperbarui.',
             'data' => $this->bookingPayload($booking),
         ]);
     }
@@ -1182,9 +1339,11 @@ class AdminController extends Controller
             'bundle' => $booking->bundle?->name,
             'items' => $booking->items->map(fn ($item) => [
                 'id' => $item->id,
-                'name' => $item->fnbItem?->name,
+                'fnb_item_id' => $item->fnb_item_id,
+                'name' => $item->fnbItem?->name ?? $item->item_name,
                 'quantity' => $item->quantity,
-                'price' => (int) $item->price,
+                'price' => (int) $item->unit_price,
+                'subtotal' => (int) $item->subtotal,
             ])->values(),
             'can_cancel' => $this->bookingActions->canCancel($booking),
             'created_at' => optional($booking->created_at)->toIso8601String(),

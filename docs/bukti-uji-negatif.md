@@ -71,7 +71,7 @@ tangkapan layar browser belum disimpan.
 php artisan test
 ```
 
-Hasil: **470 lulus / 2.312 asersi**.
+Hasil: **507 lulus / 2.467 asersi**.
 
 ## Uji lapisan data Android (A7)
 
@@ -91,6 +91,13 @@ cd ../app
 Hasil: **21 tes lulus, 0 gagal** (termasuk 8 langkah `ApiFeatureTest`: login → OTP →
 rooms+foto → katalog → ketersediaan → buat booking → daftar booking+foto → transaksi/tiket
 → profil+logout).
+
+Susunan 21 tes: **13 unit murni** (`BundleTimeSlotTest` 3, `PersonNameValidationTest` 4,
+`RoomImageCacheTest` 4, `TicketStatusMergeTest` 1, `ExampleUnitTest` 1) + **8 langkah
+`ApiFeatureTest`** yang memanggil API sungguhan. Tanpa backend hidup, 8 langkah itu gagal
+(`AssertionError` di `ApiFeatureTest`), jadi hasil “21 lulus” hanya sah bila langkah
+“Perintah” di atas diikuti. `ExampleInstrumentedTest` di `androidTest/` terpisah dan butuh
+perangkat (`connectedDebugAndroidTest`), tidak dihitung dalam 21.
 
 Catatan: dengan `TURNSTILE_SECRET_KEY` terisi (seperti server dev saat ini), `step01_login`
 gagal `422 captcha_required` — ini disengaja oleh keamanan, bukan bug. Karena

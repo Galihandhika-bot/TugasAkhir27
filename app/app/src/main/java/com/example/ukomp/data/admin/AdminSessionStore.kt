@@ -37,6 +37,7 @@ class AdminSessionStore(context: Context) {
             .putString(KEY_NAME, user?.name.orEmpty())
             .putString(KEY_ROLE, user?.role.orEmpty())
             .putInt(KEY_BRANCH, data.branch_id)
+            .putString(KEY_BRANCH_NAME, "")
             .putBoolean(KEY_SUPER, user?.is_super_admin == true)
             .apply()
     }
@@ -56,8 +57,16 @@ class AdminSessionStore(context: Context) {
     }
 
     /** Super admin: cabang aktif pilihan terakhir (`0` = semua cabang). */
-    fun saveActiveBranch(branchId: Int) {
-        prefs.edit().putInt(KEY_BRANCH, branchId).apply()
+    fun activeBranchId(): Int = prefs.getInt(KEY_BRANCH, 0)
+
+    /** Nama cabang aktif terakhir, dipakai label topbar setelah berpindah cabang. */
+    fun activeBranchName(): String = prefs.getString(KEY_BRANCH_NAME, "").orEmpty()
+
+    fun saveActiveBranch(branchId: Int, name: String = "") {
+        prefs.edit()
+            .putInt(KEY_BRANCH, branchId)
+            .putString(KEY_BRANCH_NAME, name)
+            .apply()
     }
 
     fun clear() {
@@ -72,6 +81,7 @@ class AdminSessionStore(context: Context) {
         const val KEY_NAME = "adminName"
         const val KEY_ROLE = "adminRole"
         const val KEY_BRANCH = "adminBranchId"
+        const val KEY_BRANCH_NAME = "adminBranchName"
         const val KEY_SUPER = "adminIsSuper"
     }
 }

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -192,7 +193,11 @@ private fun BranchCard(
             )
 
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // FlowRow: empat tombol aksi tidak lagi terpotong ("Non…") pada layar sempit.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 if (isActiveBranch) {
                     AssistChip(onClick = {}, label = { Text("Cabang aktif", fontSize = 10.sp) })
                 } else {

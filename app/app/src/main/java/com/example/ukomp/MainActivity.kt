@@ -164,7 +164,9 @@ data class UiState(
     val branchAddress: String = "",
     // Dialog "Tiket sudah terpakai" sekali tampil saat admin memindai tiket.
     val usedTicketCode: String = "",
-    val usedTicketRoom: String = ""
+    val usedTicketRoom: String = "",
+    // Pengaturan aplikasi (nama usaha, kontak CS, kebijakan) untuk halaman Tentang.
+    val appSettings: AppSettings? = null
 )
 
 class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
@@ -179,6 +181,15 @@ class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
     init {
         observeCachedData()
         observeConnectivity()
+        // Pengaturan aplikasi bersifat publik: dimuat sekali di awal supaya halaman
+        // "Tentang PlayBook" tetap bisa dibuka tanpa login. Retrofit .execute() tidak
+        // boleh di main thread, jadi pakai Thread seperti apiCall().
+        Thread {
+            val loaded = runCatching { repository.appSettings().data }.getOrNull()
+            if (loaded != null) {
+                mainHandler.post { update { it.copy(appSettings = loaded) } }
+            }
+        }.start()
         // Cek status tiket tiap 8 detik (endpoint ringan) supaya notifikasi
         // check-in muncul cepat, tanpa menunggu sinkronisasi penuh.
         viewModelScope.launch {
@@ -4067,6 +4078,7 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
 
     var name by remember(state.name) { mutableStateOf(state.name) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     val clean = name.trim()
     val valid = clean.length in 2..30
     val initials = state.name.trim().take(2).uppercase().ifBlank { "PB" }
@@ -4153,7 +4165,11 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileRow(Icons.Default.ConfirmationNumber, "Tiket saya", "Tiket aktif dan riwayat sesi") { onOpenTickets() }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                ProfileRow(Icons.Default.Info, "Tentang PlayBook", "Booking room PlayStation, versi 1.0")
+                ProfileRow(
+                    Icons.Default.Info,
+                    state.appSettings?.business_name?.ifBlank { null } ?: "Tentang PlayBook",
+                    "Kebijakan, kontak CS, versi 1.0"
+                ) { showAbout = true }
                 if (adminSession != null) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     ProfileRow(
@@ -4185,6 +4201,40 @@ private fun paymentMethodLabel(method: String): String = when (method.lowercase(
         )
 
         Spacer(Modifier.height(16.dp))
+    }
+
+    if (showAbout) {
+        val info = state.appSettings
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            title = { Text(info?.business_name?.ifBlank { null } ?: "Tentang PlayBook") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Booking room PlayStation, versi 1.0", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!info?.contact_phone.isNullOrBlank() || !info?.contact_email.isNullOrBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Kontak CS", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        info?.contact_phone?.takeIf { it.isNotBlank() }?.let { Text("Telepon/WA: $it", fontSize = 12.sp) }
+                        info?.contact_email?.takeIf { it.isNotBlank() }?.let { Text("Email: $it", fontSize = 12.sp) }
+                    }
+                    info?.cancellation_policy?.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Kebijakan pembatalan", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(it, fontSize = 12.sp)
+                    }
+                    info?.checkin_policy?.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Kebijakan check-in", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text(it, fontSize = 12.sp)
+                    }
+                    if (info == null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Pengaturan belum termuat. Periksa koneksi lalu buka lagi.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = { TextButton({ showAbout = false }) { Text("Tutup") } }
+        )
     }
 
     if (confirmLogout) {

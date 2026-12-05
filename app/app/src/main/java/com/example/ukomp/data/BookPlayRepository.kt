@@ -16,6 +16,7 @@ import com.example.ukomp.data.local.BookingDraftEntity
 import com.example.ukomp.data.local.PendingSyncEntity
 import java.util.UUID
 import com.example.ukomp.data.model.ApiResponse
+import com.example.ukomp.data.model.AppSettings
 import com.example.ukomp.data.model.AuthResponse
 import com.example.ukomp.data.model.AvailableRoomsResponse
 import com.example.ukomp.data.model.BookingRequest
@@ -259,6 +260,9 @@ class BookPlayRepository(private val context: Context) {
     fun bundles(token: String, branchId: Int? = null): ApiResponse<BundlesResponse> = response(apiService.bundles("Bearer $token", branchArgs(branchId)), "Gagal memuat paket.")
 
     fun operatingHours(token: String, branchId: Int? = null): ApiResponse<OperatingHoursResponse> = response(apiService.operatingHours("Bearer $token", branchArgs(branchId)), "Gagal memuat jam operasional.")
+
+    /** Pengaturan aplikasi untuk halaman Tentang; publik sehingga tidak butuh token. */
+    fun appSettings(): ApiResponse<AppSettings> = response(apiService.appSettings(), "Gagal memuat pengaturan aplikasi.")
 
     fun availableRooms(token: String, bookingDate: String, startTime: String, durationHours: Int, branchId: Int? = null): ApiResponse<AvailableRoomsResponse> = response(apiService.availableRooms("Bearer $token", bookingDate, startTime, durationHours, branchArgs(branchId)), "Gagal memeriksa ketersediaan ruangan.")
 

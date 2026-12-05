@@ -38,6 +38,7 @@ Format dasar:
 | GET | `/fnb/categories` | Daftar kategori menu F&B per cabang. |
 | GET | `/bundles` | Daftar paket bundling. |
 | GET | `/operating-hours` | Jam operasional per hari per cabang. |
+| GET | `/app-settings` | **Publik (tanpa token).** Nama usaha, telepon/email CS, teks kebijakan pembatalan & check-in (`settings`). Dipakai dialog “Tentang PlayBook”. |
 | GET | `/branches` | Daftar cabang aktif. |
 | GET | `/branches/{branch}` | Detail cabang. |
 

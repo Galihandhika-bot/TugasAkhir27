@@ -497,3 +497,101 @@ Latihan demo menemukan dua bug nyata. Keduanya sudah diperbaiki + tes regresi.
 
 Uji ulang check-out lewat layar **tertunda** karena HP terputus; tercatat sebagai E9 di
 `docs/sisa-pekerjaan.md`.
+
+### 4s. Uji perangkat Poco M3 Pro (M2103K19PG) — A9 + E9 (2026-12-05)
+
+Perangkat: **M2103K19PG (Poco M3 Pro 5G)**, Android 11 (SDK 30), MIUI 12.5 (V125),
+adb id `gminzdqoz9o745w4`. Backend `php artisan serve` di `127.0.0.1:8000` +
+`adb reverse tcp:8000 tcp:8000`. APK debug dari `local.properties`
+(`BOOKPLAY_API_BASE_URL=http://127.0.0.1:8000/api/v1/`), dipasang `adb install -r`
+(sesi admin lama tetap ada).
+
+**A9 — header tetap setelah E7 (lulus)**
+
+Skenario: Lainnya → Laporan, lalu digulir dua kali.
+
+| Pengamatan | Sebelum gulir | Setelah 2× gulir |
+|---|---|---|
+| Posisi vertikal `← Kembali ke menu` (`uiautomator` bounds) | `y = 328` | **`y = 328` (tidak bergeser)** |
+| Isi teratas | KPI laporan | kartu okupansi DELUXE/REGULAR/VVIP |
+| Tombol kembali terlihat | ya | ya |
+
+Bukti: `docs/screenshots/devices/03-M2103K19PG-laporan-header-tetap.png`
+(pemeriksaan gambar: tombol menempel di bawah header, konten bergulir di bawahnya,
+tidak ada teks bertumpuk). Sebelum perbaikan tombol ini ikut tergulir keluar layar.
+
+**E9 — check-out dari layar setelah fix `expectsJson()` (lulus)**
+
+| Langkah | Hasil |
+|---|---|
+| Data uji: booking `BK-1986520772` (REGULAR, 00:54–02:54, lunas) | dibuat lewat tinker sesuai `docs/skrip-demo-60-detik.md` §2 |
+| Tiket 170 diset `checked_in_at` | tampil di Tiket → **Sedang bermain** |
+| Tiket → kartu `BOOKPLAY:BK-1986520772` → **Check-out sekarang** → **Check-out** | `POST /api/v1/admin/tickets/170/check-out` (**0-byte body**) → **200 OK** (487 ms) |
+| Tampilan setelah aksi | baris Check-out terisi `2026-12-05T02:54:00+07:00`, tombol berganti notice **“Tiket sudah check-out.”** |
+| Bukti server | `activity_logs`: `checkout` — “Check-out tiket BK-1986520772.” |
+| Logcat | `--> POST .../tickets/170/check-out (0-byte body)` lalu `<-- 200 OK` (bukan 302/HTML seperti bug §4r) |
+
+Bukti: `docs/screenshots/devices/04-M2103K19PG-checkout-200.png`.
+
+**E10 — temuan baru: pemilih cabang super admin tidak terbawa ke permintaan lain**
+
+| Langkah | Hasil |
+|---|---|
+| Masuk sebagai super admin (`galihsugeng03@gmail.com`) | token `branch_id = 0` (mode semua cabang) |
+| Lainnya → Cabang aktif → **Ganti** → `PlayBook Gedangan · PSB-GDG` | baris menu berubah menjadi “PlayBook Gedangan · PSB-GDG” |
+| Scan → ketik `BK-1986520772` → **Cari tiket** | **ditolak**: “Pilih salah satu cabang di menu atas sebelum melakukan check-in.” |
+| Cek DB | token tetap `branch_id = 0`; label topbar tetap “Semua cabang” |
+| Sebab | server (`SetApiActiveBranch`) hanya membaca `branch_id` dari **request** untuk super admin, sedangkan klien hanya mengirimnya di `GET /dashboard/summary`; `POST /branch/switch` mengubah pilihan lokal, bukan token |
+
+Akibatnya super admin yang memilih satu cabang tetap tidak bisa check-in dan daftar
+booking/tiket/transaksi tetap gabungan. Admin cabang (token ber-`branch_id`) tidak
+terpengaruh. Perbaikan yang disarankan: simpan cabang aktif di `AdminSessionStore` lalu
+kirim `branch_id` pada setiap permintaan admin (interceptor) atau pada layar yang
+memerlukannya. Dicatat sebagai E10 di `docs/sisa-pekerjaan.md`.
+
+**Perbaikan E10 (2026-12-05, setelah temuan di atas)**
+
+| Berkas | Perubahan |
+|---|---|
+| `data/admin/AdminSessionStore.kt` | `activeBranchId()` / `activeBranchName()` baru; `saveActiveBranch(id, name)`; nama cabang direset saat login baru |
+| `data/admin/AdminApiClient.kt` | interceptor menambahkan `branch_id` ke setiap request admin bila super admin memilih satu cabang (dilewati untuk `admin/auth/*` dan bila parameter sudah ada) |
+| `ui/admin/AdminShell.kt` | cabang aktif diangkat ke state `AdminShell`; topbar menampilkan nama cabang (`Galih Sugeng · PlayBook Gedangan`), pemilih cabang & “Jadikan aktif” menyimpan pilihan ke sesi lewat `chooseBranch(...)` |
+
+Hasil di Poco M3 Pro (build ulang + `adb install -r`):
+
+| Uji | Hasil |
+|---|---|
+| Ganti → `PlayBook Gedangan · PSB-GDG` | topbar berubah menjadi **“Galih Sugeng · PlayBook Gedangan”** |
+| Buka Booking, Tiket, Lainnya | `GET /admin/bookings?page=1&branch_id=1`, `…/tickets?page=1&branch_id=1`, `…/transactions?page=1&branch_id=1` → **200** semua |
+| Scan `BK-1558783305` → Cari tiket | tidak lagi ditolak; muncul detail + **“Tiket siap check-in.”** |
+| **Check-in sekarang** | sukses; tombol berubah “Tiket sudah terpakai”, `activity_logs`: *checkin — “Check-in BK-1558783305 (DELUXE).”* |
+| Ganti → **Semua cabang** | topbar “Semua cabang”; request kembali tanpa `branch_id` (`…/bookings?page=1`) |
+
+Catatan: pilihan cabang disimpan di perangkat, sedangkan `personal_access_tokens.branch_id`
+tetap `0`. Itu sesuai desain `SetApiActiveBranch` (super admin memilih cabang per request),
+jadi tidak ada perubahan skema/token.
+
+### 4t. Hari tutup — paritas menu web di aplikasi admin (2026-12-05, M2103K19PG)
+
+Menu **Lainnya → Hari tutup** baru (Tahap 8.22). Build `assembleDebug` + `adb install -r`,
+`adb reverse tcp:8000 tcp:8000`, sesi super admin dengan cabang aktif PlayBook Gedangan.
+
+| Uji | Hasil |
+|---|---|
+| Buka menu | 0 kartu → empty state “Belum ada tanggal tutup” |
+| Tambah `24-12-2026` (format Indonesia), cakupan **Seluruh cabang**, alasan “Libur Natal” | `POST /admin/closures` **201**; kartu tampil `24-12-2026 / Seluruh cabang / Libur Natal`, pesan “Tanggal tutup ditambahkan.”; DB `date = 2026-12-24` (normalisasi format berhasil) |
+| Tambah ulang tanggal sama | **422**; form tetap terbuka dan menampilkan “Tanggal ini sudah ditandai tutup.” |
+| Tambah `27-12-2026` untuk room **VVIP**, alasan “Servis AC” | **201**; kartu cakupan `VVIP` (bukan seluruh cabang) |
+| Hapus lewat kartu → dialog konfirmasi | “Tanggal tutup dihapus.”; jumlah kartu berkurang, DB `closures` kembali **0** |
+
+**Dua bug ditemukan dan diperbaiki saat uji ini**
+
+1. Menekan **+ Tambah tanggal tutup** membuat aplikasi **crash**:
+   `IllegalStateException: Vertically scrollable component was measured with an infinity
+   maximum height constraints` — form menambahkan `verticalScroll` di dalam `SubScreen`
+   yang sudah scrollable. Perbaikan: scroll bersarang dihapus.
+2. Radio “Seluruh cabang / room” **tidak bisa dipilih** karena hanya bulatan `RadioButton`
+   yang menerima ketukan; hasilnya semua tanggal tutup tersimpan sebagai seluruh cabang.
+   Perbaikan: seluruh baris dibuat `clickable`.
+
+Bukti: `docs/screenshots/admin/16-hari-tutup.png`.

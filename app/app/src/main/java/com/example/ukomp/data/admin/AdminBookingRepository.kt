@@ -66,6 +66,41 @@ class AdminBookingRepository(context: Context) {
         }
     }
 
+    /** B1: pindahkan jadwal booking (tanggal + jam mulai, durasi tetap). */
+    fun reschedule(id: Int, date: String, startTime: String, done: (AdminBooking?, String?, String?) -> Unit) {
+        api.rescheduleBooking(id, AdminBookingRescheduleRequest(date, startTime)).deliverAdmin { response, error ->
+            done(response?.data, response?.message, error)
+        }
+    }
+
+    /** B2: kirim daftar F&B baru; `quantity = 0` menghapus item. */
+    fun updateItems(id: Int, rows: List<AdminBookingItemRequest>, done: (AdminBooking?, String?, String?) -> Unit) {
+        api.updateBookingItems(id, AdminBookingItemsRequest(rows)).deliverAdmin { response, error ->
+            done(response?.data, response?.message, error)
+        }
+    }
+
+    /** Katalog F&B cabang aktif, dipakai dialog "Ubah F&B". */
+    fun fnbItems(done: (List<AdminFnbItem>?, String?) -> Unit) {
+        api.fnbItems().deliverAdmin { response, error ->
+            done(response?.data, error ?: response?.message?.takeIf { response?.data == null })
+        }
+    }
+
+    /** B3: ruangan cabang aktif untuk form booking walk-in. */
+    fun rooms(done: (List<AdminRoom>?, String?) -> Unit) {
+        api.rooms(page = 1).deliverAdmin { response, error ->
+            done(response?.data?.data, error ?: response?.message?.takeIf { response?.data == null })
+        }
+    }
+
+    /** B3: kirim booking walk-in. */
+    fun createWalkIn(body: AdminWalkInBookingRequest, done: (AdminBooking?, String?, String?) -> Unit) {
+        api.storeWalkInBooking(body).deliverAdmin { response, error ->
+            done(response?.data, response?.message, error)
+        }
+    }
+
     companion object {
         /** Status yang boleh diminta admin, sesuai UpdateBookingStatusRequest. */
         val STATUS_OPTIONS = listOf(

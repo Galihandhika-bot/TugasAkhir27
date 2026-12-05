@@ -21,6 +21,10 @@
         :breadcrumb="['Operasional' => null, 'Booking' => null]"
     >
         <x-slot:actions>
+            <x-app-button href="{{ route('admin.bookings.walk-in.create') }}" variant="secondary" size="sm">
+                <x-icon name="plus" class="size-4" />
+                Booking walk-in
+            </x-app-button>
             <x-app-button href="{{ route('admin.check-in.index') }}" variant="secondary" size="sm">
                 <x-icon name="qr-code" class="size-4" />
                 Check-in

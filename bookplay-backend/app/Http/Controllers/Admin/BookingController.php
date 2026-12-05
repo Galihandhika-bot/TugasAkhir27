@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\FnbItem;
+use App\Http\Requests\Admin\RescheduleBookingRequest as AdminRescheduleBookingRequest;
+use App\Http\Requests\Admin\UpdateBookingItemsRequest;
 use App\Http\Requests\Admin\UpdateBookingPaymentRequest;
 use App\Http\Requests\Admin\UpdateBookingStatusRequest;
 use App\Services\BookingActions;
@@ -44,7 +47,22 @@ class BookingController extends Controller
     public function show(Booking $booking): View
     {
         Gate::authorize('view', $booking);
-        return view('admin.bookings.show', ['booking' => $booking->load(['user', 'room', 'bundle', 'items.fnbItem', 'transaction', 'ticket', 'scanOverrideBy'])]);
+
+        $booking->load(['user', 'room', 'bundle', 'items.fnbItem', 'transaction', 'ticket', 'scanOverrideBy']);
+
+        // Daftar item cabang untuk form "Ubah F&B" (hanya item yang masih aktif
+        // atau yang sudah ada di booking ini, supaya item lama tetap bisa dihapus).
+        $fnbItems = FnbItem::query()
+            ->where('branch_id', $booking->branch_id)
+            ->where(fn ($query) => $query->where('is_available', true)->orWhereIn('id', $booking->items->pluck('fnb_item_id')))
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.bookings.show', [
+            'booking' => $booking,
+            'fnbItems' => $fnbItems,
+            'itemQuantities' => $booking->items->pluck('quantity', 'fnb_item_id')->all(),
+        ]);
     }
 
     public function updateStatus(UpdateBookingStatusRequest $request, Booking $booking): RedirectResponse
@@ -92,5 +110,38 @@ class BookingController extends Controller
         }
 
         return back()->with('success', 'Invoice dikirim ulang ke email customer.');
+    }
+
+    /** Ubah jadwal booking (telepon/CS): tanggal + jam mulai, durasi tetap. */
+    public function reschedule(AdminRescheduleBookingRequest $request, Booking $booking): RedirectResponse
+    {
+        Gate::authorize('update', $booking);
+
+        try {
+            $this->actions->reschedule($booking, $request->validated(), (int) $request->user()->id);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->withErrors($e->errors())->withInput();
+        }
+
+        return back()->with('success', 'Jadwal booking diperbarui.');
+    }
+
+    /** Tambah/kurangi/hapus F&B pada booking yang sudah ada. */
+    public function updateItems(UpdateBookingItemsRequest $request, Booking $booking): RedirectResponse
+    {
+        Gate::authorize('update', $booking);
+
+        // Form web mengirim qty per item (input qty_<id>); 0 berarti dihapus.
+        $items = collect($request->validated('items') ?? [])
+            ->map(fn ($row) => ['fnb_item_id' => (int) $row['fnb_item_id'], 'quantity' => (int) $row['quantity']])
+            ->all();
+
+        try {
+            $this->actions->updateItems($booking, $items, (int) $request->user()->id);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->withErrors($e->errors())->withInput();
+        }
+
+        return back()->with('success', 'Pesanan F&B diperbarui.');
     }
 }

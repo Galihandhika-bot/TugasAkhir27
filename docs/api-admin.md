@@ -9,7 +9,7 @@ admin yang dipakai aplikasi Android. Semua aturan diambil dari kode yang **sudah
 | Versi | 1.0 |
 | Tanggal | 2026-12-03 |
 | Prasyarat | `docs/rencana-admin-mobile.md` |
-| Status | Kontrak final — keputusan Bagian 17 sudah dikunci, siap implementasi |
+| Status | Implementasi selesai (G1–G5) — lihat status terkini di §19.1 |
 
 ---
 
@@ -692,11 +692,18 @@ Yang **sudah ada di repo** (dibaca langsung):
 - `app/Http/Requests/Admin/*` — seluruh aturan validasi di dokumen ini.
 - `resources/views/layouts/admin.blade.php:28-58` — 15 menu dan pengelompokannya.
 
-Yang **belum ada** dan harus dibangun: seluruh endpoint bertanda "Baru",
+Yang **belum ada** saat dokumen ini ditulis (2026-12-03): seluruh endpoint bertanda "Baru",
 middleware 2FA di API, serta mekanisme token admin.
+
+> **Kedaluwarsa:** ketiga hal itu sudah dibangun. Untuk kondisi sekarang lihat
+> **§19.1 “Status implementasi” (pembaruan 2026-12-04)**: 80 route admin aktif,
+> middleware `admin.2fa` + `api.branch.scope` terpasang, 15 layar Android selesai.
+> Bagian 0–18 tetap berlaku sebagai **kontrak** payload dan status code.
 
 **Keterbatasan dokumen ini:** kontrak disusun dari kode web, belum dari implementasi API,
 karena API admin memang belum ada. Nomor baris dapat bergeser setelah perubahan kode.
+(Sejak 2026-12-04 API-nya sudah ada; nomor baris di bagian ini hanya berlaku untuk commit
+2026-12-03.)
 
 ### 19.1 Status implementasi G1 (2026-12-03)
 
@@ -720,16 +727,62 @@ selain `auth/*`.
 **Status 2026-12-04 — bagian 19/19.1 di atas sudah kedaluwarsa, dipakai sebagai riwayat
 perencanaan saja.** Kondisi sekarang:
 
-- Seluruh endpoint bertanda "Baru" di dokumen ini sudah ada dan ber-tes: **80 route**
+- Seluruh endpoint bertanda "Baru" di dokumen ini sudah ada dan ber-tes: **86 route**
   `/api/v1/admin/*` (dashboard, booking, tiket, transaksi, katalog, operasional, cabang &
-  staf). Rincian per bagian ada di tabel masing-masing, termasuk `POST /staff` di bagian 15.
+  staf, tanggal tutup). Rincian per bagian ada di tabel masing-masing, termasuk `POST /staff`
+  di bagian 15 dan `closures` di bagian 20.
 - Middleware 2FA API dan mekanisme token admin sudah terpasang
   (`admin.2fa`, `api.branch.scope`, `SetApiActiveBranch`, token ability `admin` +
   `two_factor:pending`).
-- Seluruh 15 menu sudah punya layar Android di `ui/admin/` (termasuk Dashboard, Scan,
-  Booking, Tiket, Transaksi). `MainActivity.kt` tidak bertambah baris admin.
+- Seluruh 15 menu (plus sub-menu **Hari tutup** di Lainnya) sudah punya layar Android di
+  `ui/admin/` (termasuk Dashboard, Scan, Booking, Tiket, Transaksi). `MainActivity.kt` tidak
+  bertambah baris admin.
 - Bukti pengujian: `docs/bukti-uji-negatif.md` (8 uji negatif + regresi web + Android),
   `docs/verifikasi-fitur-mobile.md` (uji perangkat), `docs/screenshots/admin/` (15 layar).
 - Sisa pekerjaan yang benar-benar terbuka: `docs/sisa-pekerjaan.md` (device matrix,
   kamera QR fisik, APK final & video demo, pagination katalog, uji perangkat BackHandler
   dan form tambah staf).
+
+## 20. Tanggal tutup / hari libur (B4)
+
+Paritas halaman web `admin/closures`: tanggal di mana cabang (atau satu room) tutup,
+sehingga pelanggan tidak bisa membuat booking pada tanggal itu. Logika, pesan, dan log
+audit dipusatkan di `App\Services\ClosureActions` dan dipakai web + API (A1/A6).
+
+| Method | URI | Keterangan |
+| --- | --- | --- |
+| GET | `/admin/closures?month=YYYY-MM` | Daftar tanggal tutup cabang aktif (filter bulan opsional) |
+| POST | `/admin/closures` | Tambah tanggal tutup (201) |
+| DELETE | `/admin/closures/{closure}` | Hapus tanggal tutup |
+
+Body `POST /admin/closures`:
+
+```json
+{ "date": "2026-12-24", "room_id": null, "reason": "Libur Natal" }
+```
+
+- `date` wajib `Y-m-d`; `room_id` opsional (null = seluruh cabang); `reason` maks 120 karakter.
+- Tanggal + cakupan yang sama dua kali → **422** `errors.date` "Tanggal ini sudah ditandai tutup."
+- `room_id` milik cabang lain → **422** `errors.room_id`.
+- Mode "semua cabang" (super admin tanpa cabang aktif) → **422** "Pilih salah satu cabang di menu atas."
+- Hapus tanggal tutup cabang lain → **403** (Policy `ClosurePolicy`).
+- Log audit: `closure.create`, `closure.delete`.
+
+Contoh respons `GET`:
+
+```json
+{
+  "data": [
+    { "id": 4, "date": "2026-12-24", "reason": "Libur Natal", "room_id": null,
+      "room_name": null, "branch_id": 1, "branch_name": "PlayBook Gedangan" },
+    { "id": 5, "date": "2026-12-27", "reason": "Servis AC", "room_id": 7,
+      "room_name": "VVIP", "branch_id": 1, "branch_name": "PlayBook Gedangan" }
+  ]
+}
+```
+
+Aplikasi Android: menu **Lainnya → Hari tutup** (`ui/admin/AdminClosures*.kt`), daftar +
+form tambah (tanggal, seluruh cabang atau satu room, alasan) + hapus dengan konfirmasi.
+
+Tes: `tests/Feature/AdminClosureTest.php` (web, 6) dan
+`tests/Feature/Api/AdminClosureApiTest.php` (API, 11).

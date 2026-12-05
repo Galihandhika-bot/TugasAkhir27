@@ -1,6 +1,7 @@
 package com.example.ukomp.data
 
 import com.example.ukomp.data.model.ApiResponse
+import com.example.ukomp.data.model.AppSettings
 import com.example.ukomp.data.model.AuthResponse
 import com.example.ukomp.data.model.AvailableRoomsResponse
 import com.example.ukomp.data.model.BookingRequest
@@ -146,6 +147,10 @@ interface BookPlayService {
         @Header("Authorization") authHeader: String,
         @Query("branch_id") branchId: Int? = null
     ): Call<ApiResponse<OperatingHoursResponse>>
+
+    /** Pengaturan aplikasi (nama usaha, kontak CS, kebijakan). Publik, tanpa token. */
+    @GET("app-settings")
+    fun appSettings(): Call<ApiResponse<AppSettings>>
 
     @GET("transactions")
     fun transactions(@Header("Authorization") authHeader: String, @Query("page") page: Int = 1): Call<ApiResponse<TransactionsResponse>>

@@ -78,6 +78,22 @@ interface AdminApi : AdminAuthApi {
     @POST("admin/bookings/{booking}/resend-receipt")
     fun resendBookingReceipt(@Path("booking") booking: Int): Call<AdminBookingResponse>
 
+    @POST("admin/bookings/{booking}/reschedule")
+    fun rescheduleBooking(
+        @Path("booking") booking: Int,
+        @Body body: AdminBookingRescheduleRequest
+    ): Call<AdminBookingResponse>
+
+    @PUT("admin/bookings/{booking}/items")
+    fun updateBookingItems(
+        @Path("booking") booking: Int,
+        @Body body: AdminBookingItemsRequest
+    ): Call<AdminBookingResponse>
+
+    /** B3: booking walk-in (kasir). */
+    @POST("admin/bookings")
+    fun storeWalkInBooking(@Body body: AdminWalkInBookingRequest): Call<AdminBookingResponse>
+
     /* Bagian 5: tiket. */
 
     @GET("admin/tickets")
@@ -346,4 +362,15 @@ interface AdminApi : AdminAuthApi {
         @Query("room_id") roomId: Int? = null,
         @Query("status") status: String? = null
     ): Call<ResponseBody>
+
+    // Tanggal tutup — docs/api-admin.md bagian 20.
+
+    @GET("admin/closures")
+    fun closures(@Query("month") month: String? = null): Call<AdminClosuresResponse>
+
+    @POST("admin/closures")
+    fun storeClosure(@Body body: AdminClosureRequest): Call<AdminClosureResponse>
+
+    @DELETE("admin/closures/{closure}")
+    fun deleteClosure(@Path("closure") closure: Int): Call<AdminClosureResponse>
 }

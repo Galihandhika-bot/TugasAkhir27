@@ -41,7 +41,7 @@ C:\ukomp\
 | Backend | Laravel 13, PHP, MySQL, REST `/api/v1` | Diterapkan |
 | Auth API | Sanctum | Diterapkan |
 | Pembayaran Backend | Midtrans Snap + webhook SHA-512 | Diterapkan (sandbox) |
-| Pengujian | PHPUnit (470 tes / 2.312 asersi), Android unit test (21 tes) | Diterapkan |
+| Pengujian | PHPUnit (507 tes / 2.467 asersi), Android unit test (21 tes) | Diterapkan |
 
 ## Cara menjalankan
 
@@ -87,8 +87,7 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 |---------|--------|-----|
 | Persyaratan produk | `PRD.md` | Ringkasan produk, alur user, aturan bisnis, roadmap |
 | Setup backend & operasional | `bookplay-backend/docs/setup.md` | Instalasi, foto room, reset kata sandi, multi-cabang, OTP admin, Android, deploy |
-| Laporan QA lengkap | `bookplay-backend/docs/qa-full-2026-11-30.md` | Hasil pengujian semua alur (30 Nov 2026) |
-| Laporan QA E2E | `bookplay-backend/docs/qa-e2e-2026-11-30.md` | Pengujian ujung-ke-ujung |
+| Laporan QA lengkap | `bookplay-backend/docs/qa-full-2026-11-30.md` | Hasil pengujian semua alur (30 Nov 2026) || Laporan QA E2E | `bookplay-backend/docs/qa-e2e-2026-11-30.md` | Pengujian ujung-ke-ujung |
 | Audit UI/UX | `bookplay-backend/docs/ui-ux-audit.md` | Daftar perbaikan UI admin + Android |
 | Design system | `bookplay-backend/docs/design-system.md` | Token warna, spasi, radius, tipografi, state komponen |
 | Playbook UI/UX | `docs/prompts/ui-ux-overhaul-playbook.md` | Panduan perbaikan visual & UX |
@@ -96,12 +95,17 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 | Verifikasi fitur mobile | `docs/verifikasi-fitur-mobile.md` | Cara menguji aplikasi Android terhadap backend |
 | Brand & ikon | `docs/brand/README.md` | Logo, ikon peluncur Android, skrip pembuatan ulang |
 | Rencana admin mobile | `docs/rencana-admin-mobile.md` | Lingkup, aturan A1–A8, DoD, milestone, uji negatif |
-| Kontrak admin API | `docs/api-admin.md` | Payload, status code, scope cabang, 79 route admin |
+| Kontrak admin API | `docs/api-admin.md` | Payload, status code, scope cabang, 80 route admin |
 | Tahap pengerjaan | `docs/tahap-pengerjaan.md` | Riwayat tiap tahap + bukti untuk BAB 4 |
 | Bukti 8 uji negatif | `docs/bukti-uji-negatif.md` | Pemetaan uji, perintah, hasil, regresi web, uji Android |
 | Sisa pekerjaan | `docs/sisa-pekerjaan.md` | Daftar task belum selesai (G6/G7, celah fitur, housekeeping) |
+| Pemetaan menu → endpoint | `docs/pemetaan-menu-endpoint.md` | 15 menu admin → layar Compose → endpoint API (bahan BAB 4) |
+| Diagram arsitektur | `docs/diagram-arsitektur.md` + `docs/diagrams/arsitektur-bookplay.svg` | Gambar 1 backend, 3 klien, 2 layanan eksternal (bahan BAB 4) |
 | Draf BAB 4–5 | `docs/draf-bab-4-5.md` | Kerangka laporan implementasi + pengujian |
-| Tangkapan layar | `docs/screenshots/admin/` | 15 layar admin (01-dashboard … 15-transaksi) |
+| Lampiran tangkapan layar | `docs/lampiran-screenshots.md` | 15 layar admin + caption + endpoint (Gambar A.1–A.15) |
+| Lampiran bukti uji | `docs/lampiran-bukti-uji.md` | Ringkasan 507 tes, 8 uji negatif, bukti perangkat, cara reproduksi |
+| Batasan sistem | `docs/batasan-sistem.md` | 20 batasan fungsional/teknis/pengujian + alasan (bahan BAB 5) |
+| Tangkapan layar | `docs/screenshots/admin/` + `docs/screenshots/shoot-admin.py` | 15 layar admin (01-dashboard … 15-transaksi) + skrip adb untuk mengulang |
 | Referensi REST API | `docs/api.md` | Endpoint pelanggan dan admin |
 | Dokumentasi Android | `docs/android.md` | Struktur, build, konfigurasi, cache offline |
 

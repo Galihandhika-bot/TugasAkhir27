@@ -35,6 +35,7 @@
                 ['label' => 'Check-in', 'url' => route('admin.check-in.index'), 'icon' => 'qr-code', 'active' => 'admin.check-in.*'],
                 ['label' => 'Tiket', 'url' => route('admin.tickets.index'), 'icon' => 'ticket', 'active' => 'admin.tickets.*'],
                 ['label' => 'Transaksi', 'url' => route('admin.transactions.index'), 'icon' => 'credit-card', 'active' => 'admin.transactions.*'],
+                ['label' => 'Hari libur', 'url' => route('admin.closures.index'), 'icon' => 'calendar-check', 'active' => 'admin.closures.*'],
             ],
             'Katalog' => [
                 ['label' => 'Ruangan', 'url' => route('admin.rooms.index'), 'icon' => 'monitor', 'active' => 'admin.rooms.*'],
@@ -55,6 +56,7 @@
             $navGroups['Cabang'] = [
                 ['label' => 'Cabang', 'url' => route('admin.branches.index'), 'icon' => 'layers', 'active' => 'admin.branches.*'],
                 ['label' => 'Staf', 'url' => route('admin.staff.index'), 'icon' => 'users', 'active' => 'admin.staff.*'],
+                ['label' => 'Pengaturan aplikasi', 'url' => route('admin.settings.edit'), 'icon' => 'settings', 'active' => 'admin.settings.*'],
             ];
         }
         $initials = collect(explode(' ', trim(auth()->user()->name)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') ?: 'A';

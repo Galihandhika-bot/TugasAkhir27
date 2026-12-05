@@ -2,6 +2,7 @@ package com.example.ukomp.ui.admin
 
 import androidx.activity.compose.BackHandler
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,13 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,10 +55,33 @@ fun AdminBookingsScreen(
     onMarkPaid: () -> Unit,
     onCancel: () -> Unit,
     onResendReceipt: () -> Unit,
+    onRescheduleOpen: () -> Unit,
+    onRescheduleClose: () -> Unit,
+    onReschedule: (String, String) -> Unit,
+    onItemsOpen: () -> Unit,
+    onItemsClose: () -> Unit,
+    onItemQuantity: (Int, Int) -> Unit,
+    onItemsSave: () -> Unit,
+    onWalkInOpen: () -> Unit,
+    onWalkInClose: () -> Unit,
+    onWalkInQuantity: (Int, Int) -> Unit,
+    onWalkInSubmit: (String, String, String, String, Int, Int, Boolean, Boolean) -> Unit,
     onDismissMessages: () -> Unit
 ) {
-    // Back sistem menutup detail dulu, bukan keluar aplikasi.
-    BackHandler(enabled = state.selected != null) { onCloseDetail() }
+    // Back sistem menutup form/detail dulu, bukan keluar aplikasi.
+    BackHandler(enabled = state.selected != null || state.walkInOpen) {
+        if (state.walkInOpen) onWalkInClose() else onCloseDetail()
+    }
+
+    if (state.walkInOpen) {
+        WalkInForm(
+            state = state,
+            onBack = onWalkInClose,
+            onQuantity = onWalkInQuantity,
+            onSubmit = onWalkInSubmit
+        )
+        return
+    }
 
     if (state.selected != null) {
         BookingDetailPanel(
@@ -64,6 +91,13 @@ fun AdminBookingsScreen(
             onMarkPaid = onMarkPaid,
             onCancel = onCancel,
             onResendReceipt = onResendReceipt,
+            onRescheduleOpen = onRescheduleOpen,
+            onRescheduleClose = onRescheduleClose,
+            onReschedule = onReschedule,
+            onItemsOpen = onItemsOpen,
+            onItemsClose = onItemsClose,
+            onItemQuantity = onItemQuantity,
+            onItemsSave = onItemsSave,
             onDismissMessages = onDismissMessages
         )
         return
@@ -82,6 +116,11 @@ fun AdminBookingsScreen(
         TextButton(onClick = onRefresh, enabled = !state.loading) {
             Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
         }
+    }
+
+    Spacer(Modifier.height(4.dp))
+    OutlinedButton(onClick = onWalkInOpen, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+        Text("Booking baru (walk-in)", fontSize = 13.sp)
     }
 
     Spacer(Modifier.height(8.dp))
@@ -195,6 +234,13 @@ private fun BookingDetailPanel(
     onMarkPaid: () -> Unit,
     onCancel: () -> Unit,
     onResendReceipt: () -> Unit,
+    onRescheduleOpen: () -> Unit,
+    onRescheduleClose: () -> Unit,
+    onReschedule: (String, String) -> Unit,
+    onItemsOpen: () -> Unit,
+    onItemsClose: () -> Unit,
+    onItemQuantity: (Int, Int) -> Unit,
+    onItemsSave: () -> Unit,
     onDismissMessages: () -> Unit
 ) {
     val booking = state.selected ?: return
@@ -237,10 +283,10 @@ private fun BookingDetailPanel(
             DetailLine("Total", rupiah(booking.total_amount))
             DetailLine("Pembayaran", bookingPaymentLabel(booking.payment_status))
             DetailLine("Metode", booking.payment_method ?: "-")
-            DetailLine("Dibayar", booking.paid_at ?: "-")
+            DetailLine("Dibayar", formatWaktu(booking.paid_at))
             DetailLine("Tiket", bookingTicketLabel(booking.ticket_status))
-            DetailLine("Check-in", booking.checked_in_at ?: "-")
-            DetailLine("Check-out", booking.checked_out_at ?: "-")
+            DetailLine("Check-in", formatWaktu(booking.checked_in_at))
+            DetailLine("Check-out", formatWaktu(booking.checked_out_at))
 
             if (booking.items.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
@@ -280,6 +326,27 @@ private fun BookingDetailPanel(
         modifier = Modifier.fillMaxWidth()
     ) { Text("Kirim ulang struk", fontSize = 13.sp) }
 
+    // B1/B2: hanya selama tiket belum dipindai dan booking masih berjalan.
+    val canEdit = booking.status != "cancelled" &&
+        booking.status != "completed" &&
+        booking.checked_in_at == null
+
+    if (canEdit) {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onRescheduleOpen,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Ubah jadwal", fontSize = 13.sp) }
+
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onItemsOpen,
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Ubah F&B", fontSize = 13.sp) }
+    }
+
     if (booking.can_cancel) {
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
@@ -308,6 +375,95 @@ private fun BookingDetailPanel(
             },
             dismissButton = {
                 TextButton(onClick = { confirmCancel = false }) { Text("Tidak") }
+            }
+        )
+    }
+
+    // B1: pindahkan jadwal (durasi tetap).
+    if (state.rescheduleOpen) {
+        var date by remember(booking.id) { mutableStateOf(booking.booking_date.orEmpty()) }
+        var time by remember(booking.id) { mutableStateOf(booking.start_time?.take(5).orEmpty()) }
+
+        AlertDialog(
+            onDismissRequest = onRescheduleClose,
+            title = { Text("Ubah jadwal") },
+            text = {
+                Column {
+                    Text(
+                        "Durasi ${booking.duration_hours ?: 0} jam tetap. Jadwal harus di dalam jam operasional.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = date,
+                        onValueChange = { date = it },
+                        label = { Text("Tanggal (YYYY-MM-DD)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = time,
+                        onValueChange = { time = it },
+                        label = { Text("Jam mulai (HH:MM)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onReschedule(date, time) }) { Text("Pindahkan") }
+            },
+            dismissButton = {
+                TextButton(onClick = onRescheduleClose) { Text("Batal") }
+            }
+        )
+    }
+
+    // B2: ubah F&B (0 = hapus item).
+    if (state.itemsOpen) {
+        AlertDialog(
+            onDismissRequest = onItemsClose,
+            title = { Text("Ubah F&B") },
+            text = {
+                when {
+                    state.itemsLoading -> Text("Memuat item F&B…", fontSize = 12.sp)
+                    state.fnbOptions.isEmpty() -> Text("Belum ada item F&B aktif di cabang ini.", fontSize = 12.sp)
+                    else -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                        state.fnbOptions.forEach { item ->
+                            val qty = state.itemQuantities[item.id] ?: 0
+
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name, fontSize = 12.sp)
+                                    Text(
+                                        "${rupiah(item.price)} · stok ${item.quantity ?: 0}" +
+                                            if (item.is_available) "" else " · tidak tersedia",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { onItemQuantity(item.id, qty - 1) }, enabled = qty > 0) {
+                                    Text("−", fontSize = 16.sp)
+                                }
+                                Text("$qty", fontSize = 12.sp)
+                                TextButton(
+                                    onClick = { onItemQuantity(item.id, qty + 1) },
+                                    enabled = qty < 100 && item.is_available
+                                ) {
+                                    Text("+", fontSize = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onItemsSave, enabled = !state.itemsLoading) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = onItemsClose) { Text("Batal") }
             }
         )
     }
@@ -401,4 +557,171 @@ private fun bookingTicketLabel(status: String?): String = when (status) {
     "used" -> "Tiket terpakai"
     null, "" -> "-"
     else -> status
+}
+
+/**
+ * B3: form booking walk-in untuk kasir.
+ *
+ * Tanggal/jam berupa teks (`YYYY-MM-DD`, `HH:MM`) supaya konsisten dengan dialog
+ * "Ubah jadwal"; nilai awalnya hari ini dan jam sekarang.
+ */
+@Composable
+private fun WalkInForm(
+    state: AdminBookingsUiState,
+    onBack: () -> Unit,
+    onQuantity: (Int, Int) -> Unit,
+    onSubmit: (String, String, String, String, Int, Int, Boolean, Boolean) -> Unit
+) {
+    val calendar = remember { java.util.Calendar.getInstance() }
+    val today = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(calendar.time)
+    }
+    val nowTime = remember {
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(calendar.time)
+    }
+
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(today) }
+    var time by remember { mutableStateOf(nowTime) }
+    var duration by remember { mutableStateOf("1") }
+    var roomId by remember { mutableStateOf(0) }
+    var paid by remember { mutableStateOf(true) }
+    var checkIn by remember { mutableStateOf(false) }
+
+    if (roomId == 0 && state.walkInRooms.isNotEmpty()) {
+        roomId = state.walkInRooms.first().id
+    }
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
+        Spacer(Modifier.weight(1f))
+        Text("Booking walk-in", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (state.walkInLoading) {
+        Text("Memuat ruangan & F&B…", fontSize = 12.sp)
+        return
+    }
+
+    OutlinedTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = { Text("Nama pelanggan") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(6.dp))
+    OutlinedTextField(
+        value = phone,
+        onValueChange = { phone = it },
+        label = { Text("Telepon / WA (opsional)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(6.dp))
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = date,
+            onValueChange = { date = it },
+            label = { Text("Tanggal") },
+            singleLine = true,
+            modifier = Modifier.weight(1.4f)
+        )
+        OutlinedTextField(
+            value = time,
+            onValueChange = { time = it },
+            label = { Text("Jam") },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = duration,
+            onValueChange = { input -> duration = input.filter { it.isDigit() }.take(2) },
+            label = { Text("Durasi") },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    Spacer(Modifier.height(10.dp))
+    Text("Ruangan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (state.walkInRooms.isEmpty()) {
+        Text("Belum ada ruangan di cabang ini.", fontSize = 12.sp)
+    } else {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            state.walkInRooms.forEach { room ->
+                FilterChip(
+                    selected = roomId == room.id,
+                    onClick = { roomId = room.id },
+                    label = { Text(room.name, fontSize = 11.sp) }
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    Text("Pembayaran", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = paid, onClick = { paid = true }, label = { Text("Lunas di kasir", fontSize = 11.sp) })
+        FilterChip(
+            selected = !paid,
+            onClick = { paid = false; checkIn = false },
+            label = { Text("Belum dibayar", fontSize = 11.sp) }
+        )
+    }
+
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = paid) { checkIn = !checkIn },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = paid && checkIn, onCheckedChange = { checkIn = it && paid }, enabled = paid)
+        Text("Langsung check-in", fontSize = 12.sp)
+    }
+
+    if (state.walkInFnb.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        Text("F&B (opsional)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.walkInFnb.forEach { item ->
+            val qty = state.walkInQuantities[item.id] ?: 0
+
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, fontSize = 12.sp)
+                    Text(
+                        "${rupiah(item.price)} · stok ${item.quantity ?: 0}",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { onQuantity(item.id, qty - 1) }, enabled = qty > 0) { Text("−", fontSize = 16.sp) }
+                Text("$qty", fontSize = 12.sp)
+                TextButton(
+                    onClick = { onQuantity(item.id, qty + 1) },
+                    enabled = qty < 100 && item.is_available
+                ) {
+                    Text("+", fontSize = 16.sp)
+                }
+            }
+        }
+    }
+
+    if (state.error != null) {
+        Spacer(Modifier.height(8.dp))
+        NoticeLine(state.error, success = false)
+    }
+
+    Spacer(Modifier.height(12.dp))
+    Button(
+        onClick = { onSubmit(name, phone, date, time, duration.toIntOrNull() ?: 1, roomId, paid, checkIn) },
+        enabled = !state.busy,
+        modifier = Modifier.fillMaxWidth().height(46.dp)
+    ) {
+        Text(if (state.busy) "Menyimpan…" else "Simpan booking", fontWeight = FontWeight.SemiBold)
+    }
+    Spacer(Modifier.height(16.dp))
 }

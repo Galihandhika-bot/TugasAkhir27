@@ -33,7 +33,25 @@ object AdminApiClient {
                 val isChallenge = CHALLENGE_PATHS.any { request.url.encodedPath.endsWith(it) }
                 val token = if (isChallenge) store.challengeToken() else store.token()
 
-                val authorized = request.newBuilder().apply {
+                // Super admin memilih cabang di menu "Lainnya". Server hanya membaca
+                // pilihan itu dari `branch_id` di request (bukan dari token), jadi
+                // sertakan pada setiap permintaan admin selain auth. Tanpa ini
+                // check-in ditolak "Pilih salah satu cabang di menu atas…".
+                val session = store.current()
+                val branchId = if (session?.isSuperAdmin == true) session.branchId else 0
+                val needsBranch = branchId > 0 &&
+                    !isChallenge &&
+                    !request.url.encodedPath.contains("/admin/auth/")
+
+                val targetUrl = if (needsBranch && request.url.queryParameter("branch_id") == null) {
+                    request.url.newBuilder()
+                        .addQueryParameter("branch_id", branchId.toString())
+                        .build()
+                } else {
+                    request.url
+                }
+
+                val authorized = request.newBuilder().url(targetUrl).apply {
                     // Wajib: tanpa `Accept: application/json`, endpoint POST tanpa body
                     // (mis. check-out tiket) dibalas redirect HTML oleh Laravel dan
                     // Gson gagal parse ("malformed JSON at line 1 column 1").

@@ -127,7 +127,7 @@ Role khusus petugas lokasi belum dibuat. Saat ini fungsi operasional (scan, chec
 | Pembayaran | Midtrans Snap + webhook SHA-512 | Diterapkan |
 | Email | Invoice (queue) + OTP (langsung) | Diterapkan |
 | Scheduler | `bookings:auto-checkout` tiap menit | Diterapkan |
-| Testing | PHPUnit feature tests (253 tes) | Diterapkan |
+| Testing | PHPUnit feature tests (496 tes) | Diterapkan |
 
 ## Mobile Application Requirements
 
@@ -321,8 +321,13 @@ Role khusus petugas lokasi belum dibuat. Saat ini fungsi operasional (scan, chec
 - Status: diterapkan.
 
 ### 16. Pengaturan Sistem
-- Pengaturan pajak, deposit, kebijakan pembatalan, dsb. belum ada.
-- Status: belum diterapkan.
+- Halaman **Pengaturan aplikasi** (super admin): nama usaha, telepon/WhatsApp CS, email CS,
+  teks kebijakan pembatalan dan kebijakan check-in. Tersimpan di tabel `settings` dan
+  dikirim ke aplikasi pelanggan lewat `GET /api/v1/app-settings` (publik) untuk dialog
+  **Tentang PlayBook** di Profil.
+- Aturan yang mengubah perhitungan uang (pajak, service charge, deposit, buffer time)
+  **belum ada** karena menunggu keputusan bisnis pemilik usaha.
+- Status: **sebagian diterapkan** (informasi & kebijakan); pajak/deposit belum.
 
 ## Main User Flow
 
@@ -441,7 +446,7 @@ Role khusus petugas lokasi belum dibuat. Saat ini fungsi operasional (scan, chec
 
 | Jenis | Hasil |
 |---|---|
-| PHPUnit backend | **253 tes lulus** (1348 assertions) |
+| PHPUnit backend | **496 tes lulus** (2.430 assertions) |
 | Unit test Android | **12 tes lulus** |
 | Uji alur API + web admin | **38/38 pemeriksaan lulus** |
 | Uji UI perangkat | Beranda, Transaksi, Tiket, Profil sesuai |

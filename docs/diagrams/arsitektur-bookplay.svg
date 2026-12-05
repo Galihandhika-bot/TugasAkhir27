@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="900" fill="#FFFFFF"/>
+
+  <text x="46" y="48" font-size="24" font-weight="700" fill="#1E1E1E">Arsitektur BookPlay</text>
+  <text x="46" y="74" font-size="14" fill="#5A5A5A">Satu backend Laravel, tiga klien, dua layanan eksternal — data dipisah per cabang (branch_id)</text>
+
+  <!-- ================= CLIENTS ================= -->
+  <g>
+    <!-- Pelanggan -->
+    <rect x="46" y="100" width="344" height="132" rx="12" fill="#F5F5F5" stroke="#C9C9C9"/>
+    <text x="66" y="128" font-size="15" font-weight="700" fill="#1E1E1E">Aplikasi Pelanggan (Android)</text>
+    <text x="66" y="152" font-size="12.5" fill="#3C3C3C">Kotlin · Jetpack Compose · MVVM</text>
+    <text x="66" y="172" font-size="12.5" fill="#3C3C3C">Retrofit/OkHttp + token Sanctum</text>
+    <text x="66" y="192" font-size="12.5" fill="#3C3C3C">Room (cache katalog + antrean offline)</text>
+    <text x="66" y="212" font-size="12.5" fill="#3C3C3C">Midtrans UIKit (Snap) · QR tiket</text>
+
+    <!-- Admin Android -->
+    <rect x="428" y="100" width="344" height="132" rx="12" fill="#F5F5F5" stroke="#C9C9C9"/>
+    <text x="448" y="128" font-size="15" font-weight="700" fill="#1E1E1E">Aplikasi Admin (Android)</text>
+    <text x="448" y="152" font-size="12.5" fill="#3C3C3C">Compose · 15 layar operasional</text>
+    <text x="448" y="172" font-size="12.5" fill="#3C3C3C">Kata sandi + TOTP (Google Authenticator)</text>
+    <text x="448" y="192" font-size="12.5" fill="#3C3C3C">CameraX + ML Kit (scan QR)</text>
+    <text x="448" y="212" font-size="12.5" fill="#3C3C3C">AdminApiClient (Accept: application/json)</text>
+
+    <!-- Web admin -->
+    <rect x="810" y="100" width="344" height="132" rx="12" fill="#F5F5F5" stroke="#C9C9C9"/>
+    <text x="830" y="128" font-size="15" font-weight="700" fill="#1E1E1E">Web Admin (browser)</text>
+    <text x="830" y="152" font-size="12.5" fill="#3C3C3C">Laravel Blade · Tailwind · design system</text>
+    <text x="830" y="172" font-size="12.5" fill="#3C3C3C">Sesi web + OTP email (2 langkah)</text>
+    <text x="830" y="192" font-size="12.5" fill="#3C3C3C">Chart.js (laporan) · DomPDF (export)</text>
+    <text x="830" y="212" font-size="12.5" fill="#3C3C3C">Pemilih cabang (semua / satu cabang)</text>
+  </g>
+
+  <!-- ================= ARROWS KE BACKEND ================= -->
+  <g stroke="#1E1E1E" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <line x1="218" y1="232" x2="218" y2="316"/>
+    <line x1="600" y1="232" x2="600" y2="316"/>
+    <line x1="982" y1="232" x2="982" y2="316"/>
+  </g>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1E1E1E"/>
+    </marker>
+    <marker id="arrowLight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#5A5A5A"/>
+    </marker>
+  </defs>
+  <text x="226" y="270" font-size="11.5" fill="#5A5A5A">JSON/HTTPS · Bearer token</text>
+  <text x="608" y="270" font-size="11.5" fill="#5A5A5A">JSON/HTTPS · ability “admin”</text>
+  <text x="990" y="270" font-size="11.5" fill="#5A5A5A">HTTP · sesi + CSRF</text>
+
+  <!-- ================= BACKEND ================= -->
+  <rect x="46" y="320" width="1108" height="238" rx="14" fill="#1E1E1E"/>
+  <text x="72" y="352" font-size="16" font-weight="700" fill="#FFFFFF">Backend Laravel 13 · PHP · MySQL</text>
+  <text x="72" y="374" font-size="12.5" fill="#C7C7C7">REST API /api/v1 + web admin Blade dalam satu aplikasi</text>
+
+  <!-- middleware chips -->
+  <g font-size="11.5" fill="#1E1E1E">
+    <rect x="72" y="390" width="118" height="26" rx="13" fill="#E8E8E8"/>
+    <text x="88" y="407">auth:sanctum</text>
+    <rect x="198" y="390" width="80" height="26" rx="13" fill="#E8E8E8"/>
+    <text x="216" y="407">admin</text>
+    <rect x="286" y="390" width="104" height="26" rx="13" fill="#E8E8E8"/>
+    <text x="300" y="407">admin.2fa</text>
+    <rect x="398" y="390" width="132" height="26" rx="13" fill="#E8E8E8"/>
+    <text x="412" y="407">api.branch.scope</text>
+  </g>
+
+  <g font-size="12.5" fill="#E8E8E8">
+    <text x="72" y="446">Route → Controller → FormRequest → Service → Policy → Eloquent</text>
+    <text x="72" y="470">Idempotency (idempotency_keys) · lockForUpdate untuk stok &amp; check-in</text>
+    <text x="72" y="494">Scheduler: bookings:auto-checkout tiap menit · Queue: email invoice (PDF)</text>
+    <text x="72" y="518">Audit: activity_logs (login, pembayaran, izin scan, check-in/out, cabang, staf)</text>
+    <text x="72" y="542">Pemisahan data: BranchContext + policy per entitas (lintas cabang → 403)</text>
+  </g>
+
+  <!-- ================= ARROWS KE DB & EKSTERNAL ================= -->
+  <g stroke="#5A5A5A" stroke-width="2" fill="none" marker-end="url(#arrowLight)">
+    <line x1="240" y1="558" x2="240" y2="636"/>
+    <line x1="600" y1="636" x2="600" y2="562"/>
+    <line x1="982" y1="636" x2="982" y2="562"/>
+  </g>
+  <text x="248" y="600" font-size="11.5" fill="#5A5A5A">Eloquent / SQL</text>
+  <text x="608" y="600" font-size="11.5" fill="#5A5A5A">Snap token ↓ · webhook SHA-512 ↑</text>
+  <text x="990" y="600" font-size="11.5" fill="#5A5A5A">OTP &amp; invoice ↑</text>
+
+  <!-- ================= DATABASE ================= -->
+  <rect x="46" y="636" width="386" height="120" rx="12" fill="#FFFFFF" stroke="#1E1E1E" stroke-width="2"/>
+  <text x="68" y="666" font-size="15" font-weight="700" fill="#1E1E1E">MySQL — satu database</text>
+  <text x="68" y="690" font-size="12.5" fill="#3C3C3C">users · branches · rooms · fnb · bundles</text>
+  <text x="68" y="710" font-size="12.5" fill="#3C3C3C">bookings · transactions · tickets · reviews</text>
+  <text x="68" y="730" font-size="12.5" fill="#3C3C3C">operating_hours · activity_logs · branch_id di tabel transaksi</text>
+
+  <!-- ================= MIDTRANS ================= -->
+  <rect x="452" y="636" width="296" height="120" rx="12" fill="#FFFFFF" stroke="#1E1E1E" stroke-width="2"/>
+  <text x="474" y="666" font-size="15" font-weight="700" fill="#1E1E1E">Midtrans Snap</text>
+  <text x="474" y="690" font-size="12.5" fill="#3C3C3C">QRIS · e-wallet · VA · kartu · paylater</text>
+  <text x="474" y="710" font-size="12.5" fill="#3C3C3C">Webhook diverifikasi signature SHA-512</text>
+  <text x="474" y="730" font-size="12.5" fill="#5A5A5A">(lingkungan sandbox)</text>
+
+  <!-- ================= EMAIL & GOOGLE ================= -->
+  <rect x="770" y="636" width="384" height="120" rx="12" fill="#FFFFFF" stroke="#1E1E1E" stroke-width="2"/>
+  <text x="792" y="666" font-size="15" font-weight="700" fill="#1E1E1E">Email &amp; Google Identity</text>
+  <text x="792" y="690" font-size="12.5" fill="#3C3C3C">SMTP: OTP 6 digit (TTL 10 menit) + invoice</text>
+  <text x="792" y="710" font-size="12.5" fill="#3C3C3C">Google Sign-In: id_token diverifikasi server</text>
+  <text x="792" y="730" font-size="12.5" fill="#5A5A5A">(saat uji: MAIL_MAILER=log)</text>
+
+  <!-- footer -->
+  <text x="46" y="800" font-size="12" fill="#5A5A5A">Keterangan: tiga klien memakai backend yang sama; aplikasi pelanggan memakai token Sanctum ability customer, aplikasi admin ability admin + TOTP, web admin memakai sesi.</text>
+  <text x="46" y="822" font-size="12" fill="#5A5A5A">Semua permintaan data dibatasi BranchContext di server, sehingga admin cabang A tidak dapat membaca atau mengubah data cabang B (403).</text>
+  <text x="46" y="856" font-size="11" fill="#8A8A8A">Sumber: routes/api.php (80 route admin), app/Http/Middleware, docs/pemetaan-menu-endpoint.md — BookPlay 2026-12-04</text>
+</svg>

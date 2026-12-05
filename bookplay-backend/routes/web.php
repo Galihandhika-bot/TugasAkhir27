@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\BookingController;
 use App\Http\Controllers\Admin\BranchController;
 use App\Http\Controllers\Admin\BundleController;
 use App\Http\Controllers\Admin\CheckInController;
+use App\Http\Controllers\Admin\ClosureController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FnbCategoryController;
 use App\Http\Controllers\Admin\FnbItemController;
@@ -17,9 +18,11 @@ use App\Http\Controllers\Admin\RoomCategoryController;
 use App\Http\Controllers\Admin\RoomController;
 use App\Http\Controllers\Admin\RoomFacilityController;
 use App\Http\Controllers\Admin\RoomPhotoController;
+use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\Admin\TransactionController;
+use App\Http\Controllers\Admin\WalkInBookingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Models\Transaction;
 use Illuminate\Http\Request;
@@ -112,6 +115,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('/staff/{user}', [StaffController::class, 'update'])->name('staff.update');
         Route::post('/staff/{user}/reset-two-factor', [StaffController::class, 'resetTwoFactor'])
             ->name('staff.reset-two-factor');
+        Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
+        Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::get('/closures', [ClosureController::class, 'index'])->name('closures.index');
+        Route::post('/closures', [ClosureController::class, 'store'])->name('closures.store');
+        Route::delete('/closures/{closure}', [ClosureController::class, 'destroy'])->name('closures.destroy');
         Route::get('/', DashboardController::class)->name('dashboard');
         Route::get('/dashboard', DashboardController::class)->name('dashboard.view');
         Route::resource('rooms', RoomController::class)->except(['show']);
@@ -149,11 +157,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
         Route::post('/tickets/{ticket}/check-out', [TicketController::class, 'checkOut'])->name('tickets.check-out');
         Route::get('/bookings', [BookingController::class, 'index'])->name('bookings.index');
+        // Rute walk-in harus di atas /bookings/{booking} agar tidak tertangkap wildcard.
+        Route::get('/bookings/walk-in', [WalkInBookingController::class, 'create'])->name('bookings.walk-in.create');
+        Route::post('/bookings/walk-in', [WalkInBookingController::class, 'store'])->name('bookings.walk-in.store');
         Route::get('/bookings/{booking}', [BookingController::class, 'show'])->name('bookings.show');
         Route::patch('/bookings/{booking}/status', [BookingController::class, 'updateStatus'])->name('bookings.status');
         Route::patch('/bookings/{booking}/payment', [BookingController::class, 'updatePayment'])->name('bookings.payment');
         Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel'])->name('bookings.cancel');
         Route::post('/bookings/{booking}/resend-receipt', [BookingController::class, 'resendReceipt'])->name('bookings.resend-receipt');
+        Route::post('/bookings/{booking}/reschedule', [BookingController::class, 'reschedule'])->name('bookings.reschedule');
+        Route::put('/bookings/{booking}/items', [BookingController::class, 'updateItems'])->name('bookings.items');
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::get('/users/{user}', [UserController::class, 'show'])->name('users.show');
         Route::patch('/users/{user}/role', [UserController::class, 'updateRole'])->name('users.role');

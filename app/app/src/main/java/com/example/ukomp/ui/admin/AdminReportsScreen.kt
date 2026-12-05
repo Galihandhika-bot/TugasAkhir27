@@ -1,15 +1,14 @@
 package com.example.ukomp.ui.admin
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -101,7 +100,12 @@ fun AdminReportsScreen(
 
     Spacer(Modifier.height(8.dp))
     Text("Status booking", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // FlowRow: kelima chip muat dalam dua baris, sehingga "Dibatalkan" tidak
+    // terpotong di tepi kanan seperti pada Row yang hanya bisa digeser.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         FilterChip(selected = state.status == null, onClick = { onStatusChange(null) }, label = { Text("Semua", fontSize = 11.sp) })
         listOf("pending", "confirmed", "completed", "cancelled").forEach { status ->
             FilterChip(
@@ -237,7 +241,7 @@ private fun EmptyCard(message: String) {
 @Composable
 private fun RevenueRow(row: AdminRevenueByDate) {
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(row.date, fontSize = 12.sp)
             Text(rupiahReport(row.amount), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }

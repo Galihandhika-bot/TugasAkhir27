@@ -1049,3 +1049,402 @@ uji perangkat E6 + E8 lulus.
 
 Gerbang: `php artisan test` **470 hijau / 2.312 asersi**, `./gradlew assembleDebug` sukses.
 
+
+## Tahap 8.15 — E7 header tetap + bahan BAB 4 (C1, C2, C8) (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup utang UI E7 dan menyiapkan bahan gambar/tabel untuk BAB 4 tanpa menunggu perangkat |
+| Status | **Selesai (kode + dokumen)** — uji mata di HP masuk A9 |
+
+**E7 — tombol "← Kembali ke menu" jadi header tetap**
+
+- Sebelumnya tombol berada di dalam `Column(...verticalScroll)` milik `AdminShell`, sehingga
+  pada layar panjang (Laporan, Log aktivitas) tombol tergulung keluar layar; satu-satunya
+  jalan keluar adalah back sistem.
+- Perubahan `app/.../ui/admin/AdminShell.kt`:
+  - Tab `MORE` tidak lagi memakai scroller induk (`Box` + cabang `if (tab == AdminTab.MORE)`),
+    jadi tombol tidak ikut tergulir.
+  - Komponen baru `SubScreen(onBack) { ... }`: baris tombol + `HorizontalDivider` tetap di atas,
+    isi layar bergulir sendiri dengan padding 20 dp.
+  - 10 layar operasional (Laporan, Log aktivitas, Ruangan, Kategori ruangan, F&B, Bundling,
+    Jam operasional, Pengguna, Cabang, Transaksi) memakai `SubScreen`.
+  - Menu "Lainnya" diberi scroller sendiri agar tetap bisa digulir.
+  - Komentar `BackHandler` diperbarui (back sistem tetap menutup layar, bukan keluar aplikasi).
+- Verifikasi: `./gradlew :app:compileDebugKotlin` dan `:app:assembleDebug`
+  **BUILD SUCCESSFUL** (18 s, 39 task). Uji mata di perangkat belum → **A9**.
+
+**Temuan A6 — label tombol terpotong di kartu cabang**
+
+- Pemeriksaan visual `13-cabang.png` menunjukkan tombol keempat terpotong menjadi "Non…";
+  penyebabnya `Row` berisi empat `OutlinedButton` ("Jadikan aktif", "Ubah", "Email tes",
+  "Nonaktifkan") tanpa pembungkusan baris.
+- Perbaikan `AdminBranchesScreen.kt`: baris tombol diganti `FlowRow` (spacing 6 dp / 4 dp)
+  sehingga label turun ke baris berikutnya, bukan terpotong. `assembleDebug` sukses.
+- Sekaligus: `04-tiket.png` terbukti duplikat layar Cabang (beda piksel rata-rata 0,01)
+  dan dihapus; tangkapan layar Tiket yang benar belum ada → A6.
+
+**C1 — diagram arsitektur**
+
+- `docs/diagrams/arsitektur-bookplay.svg` (1200×900) + `arsitektur-bookplay.png` (render 2×
+  lewat Chrome headless). Tata letak diperiksa dengan membaca hasil render: tiga kotak klien,
+  kotak backend gelap berisi 4 pill middleware, panah berlabel, tiga kotak layanan/data —
+  tidak ada teks terpotong atau tumpang tindih.
+- `docs/diagram-arsitektur.md`: keterangan lapis, tiga poin untuk sidang (tiga mekanisme auth,
+  pemisahan cabang di server, konsistensi transaksi), dan sumber mermaid untuk diedit.
+
+**C2 — tabel 15 menu → layar → endpoint**
+
+- `docs/pemetaan-menu-endpoint.md`: 15 baris menu + login; komponen Compose dan endpoint
+  sebenarnya. Angka diverifikasi `php artisan route:list --path=api/v1/admin` → **80**
+  (7 auth + 73 operasional). Satu endpoint (`GET /branches`) dipakai dua menu sehingga
+  jumlah baris 74 − 1 = 73.
+
+**C8 — catatan kedaluwarsa**
+
+- `docs/api-admin.md`: status header → "implementasi selesai (G1–G5)"; paragraf
+  "Yang belum ada" diberi penunjuk ke §19.1; keterbatasan nomor baris diperjelas.
+- `docs/README.md`: 79 → 80 route admin; dua baris indeks baru (pemetaan menu, diagram).
+- `docs/bukti-uji-negatif.md`: susunan 21 tes Android dijelaskan (13 unit murni + 8 langkah
+  `ApiFeatureTest` yang butuh backend hidup, sehingga tanpa server 8 langkah itu gagal).
+
+**Cek angka**
+
+- `php artisan test` → **470 lulus / 2.312 asersi** (34,15 s).
+- `./gradlew :app:assembleDebug` → sukses.
+- `@Test` Android: **21** di `src/test` (13 unit murni + 8 langkah `ApiFeatureTest`).
+  Selisih "22" pada pemeriksaan sebelumnya berasal dari `ExampleInstrumentedTest` di
+  `src/androidTest` yang butuh perangkat, jadi **angka dokumen (21) tetap benar**.
+
+## Tahap 8.16 — Uji perangkat Poco M3 Pro: A9 + E9, temuan E10 (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup A9 (header tetap) dan E9 (check-out dari layar) langsung di perangkat |
+| Perangkat | M2103K19PG (Poco M3 Pro 5G), Android 11 / SDK 30, MIUI 12.5, `adb reverse tcp:8000` |
+| Status | **Selesai** — A9 dan E9 lulus; muncul temuan baru **E10** |
+
+**A9 — header tetap (lulus)**
+
+- Lainnya → Laporan → dua kali gulir. Bounds `← Kembali ke menu` tetap `y = 328`
+  sebelum dan sesudah gulir (`uiautomator dump`), sedangkan isi bergeser dari KPI ke
+  daftar okupansi.
+- Pemeriksaan gambar: tombol menempel di bawah header, tidak ada teks bertumpuk;
+  kartu pertama tergulir di bawah bar (wajar untuk sticky header).
+- Bukti: `docs/screenshots/devices/03-M2103K19PG-laporan-header-tetap.png`.
+
+**E9 — check-out dari layar (lulus)**
+
+- Data uji dibuat sesuai `docs/skrip-demo-60-detik.md` §2: booking `BK-1986520772`
+  (REGULAR, 00:54–02:54, lunas, tiket 170), lalu `checked_in_at` diisi supaya tiket
+  muncul di tahap **Sedang bermain**.
+- Aksi di HP: Tiket → kartu tiket → **Check-out sekarang** → **Check-out**.
+- Logcat: `POST /api/v1/admin/tickets/170/check-out` **0-byte body** → **200 OK** (487 ms),
+  lanjut `GET /admin/tickets/170` dan `GET /admin/tickets?page=1` keduanya 200.
+- UI: baris Check-out terisi `2026-12-05T02:54:00+07:00`, notice “Tiket sudah check-out.”;
+  `activity_logs` mencatat `checkout` “Check-out tiket BK-1986520772.”
+- Ini kebalikan dari bug §4r (dulu 302 → HTML → “Unauthenticated.”), jadi perbaikan
+  `expectsJson()` + `Accept: application/json` terbukti di perangkat.
+
+**E10 — pemilih cabang super admin tidak terbawa (temuan)**
+
+- Super admin (token `branch_id = 0`) memilih **Ganti → PlayBook Gedangan**; baris menu
+  berubah, tetapi Scan tetap ditolak “Pilih salah satu cabang di menu atas sebelum
+  melakukan check-in.” dan label topbar tetap “Semua cabang”.
+- Sebab: `SetApiActiveBranch` membaca `branch_id` dari **request** untuk super admin,
+  sedangkan klien hanya mengirimnya di `GET /dashboard/summary`. `POST /branch/switch`
+  hanya mengubah pilihan lokal.
+- Dampak: super admin tidak bisa check-in dan daftar booking/tiket/transaksi tetap
+  gabungan; admin cabang tidak terpengaruh.
+- Tercatat sebagai **E10** di `docs/sisa-pekerjaan.md` (belum diperbaiki).
+
+## Tahap 8.17 — Perbaikan E10: cabang aktif super admin terbawa ke semua request (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup E10 (temuan Tahap 8.16): super admin yang memilih satu cabang tetap tidak bisa check-in dan daftar transaksi tetap gabungan |
+| Akar masalah | `SetApiActiveBranch` hanya membaca `branch_id` dari **request** untuk super admin; klien hanya mengirimnya di `GET /dashboard/summary`, dan `POST /branch/switch` tidak mengubah token (`branch_id` tetap 0) |
+| Status | **Selesai** — diverifikasi di perangkat |
+
+**Perubahan klien**
+
+1. `AdminSessionStore`: tambah `activeBranchId()`, `activeBranchName()`, dan
+   `saveActiveBranch(branchId, name)`; nama cabang direset saat login baru
+   (`save(token, data)`).
+2. `AdminApiClient`: interceptor menambahkan `branch_id` ke URL setiap request admin
+   bila `session.isSuperAdmin && branchId > 0`, kecuali endpoint `admin/auth/*` dan bila
+   parameter sudah dikirim pemanggil (mis. dashboard).
+3. `AdminShell`: cabang aktif diangkat ke state shell + `AdminSessionStore`; topbar
+   menampilkan **nama cabang** (bukan lagi selalu “Semua cabang”); pemilih cabang dan
+   tombol “Jadikan aktif” memakai helper `chooseBranch(...)` sehingga pilihan tersimpan.
+
+**Bukti perangkat (Poco M3 Pro, build `assembleDebug` lalu `adb install -r`)**
+
+| Langkah | Hasil |
+|---|---|
+| Ganti → PlayBook Gedangan | topbar `Galih Sugeng · PlayBook Gedangan` |
+| Booking / Tiket / Transaksi | `…?page=1&branch_id=1` → 200 (semua) |
+| Scan `BK-1558783305` | “Tiket siap check-in.” (sebelumnya ditolak) |
+| Check-in sekarang | sukses; `activity_logs` `checkin` “Check-in BK-1558783305 (DELUXE).” |
+| Ganti → Semua cabang | request tanpa `branch_id`, topbar “Semua cabang” |
+
+Gerbang: `:app:compileDebugKotlin` + `:app:assembleDebug` **BUILD SUCCESSFUL**.
+Backend tidak berubah, jadi `php artisan test` tetap 470 hijau / 2.312 asersi.
+
+## Tahap 8.18 — A6: 15 tangkapan layar ulang + 3 perbaikan tampilan (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | A6: menyimpan 15 tangkapan layar final (build pasca-E7/FlowRow/E10) untuk lampiran BAB 4 |
+| Perangkat | Poco M3 Pro 5G (M2103K19PG), Android 11, cabang aktif PlayBook Gedangan |
+| Status | **Selesai** — 15/15 diambil, 4 berkas diperiksa dengan model penglihatan |
+
+**Skrip pengambil gambar**
+
+`docs/screenshots/shoot-admin.py`: membuka tiap layar lewat `adb`, memastikan judul yang
+diharapkan muncul di `uiautomator dump`, baru menyimpan `screencap`. Bisa diulang
+(`python docs/screenshots/shoot-admin.py [nomor…]`) sehingga lampiran bisa diperbarui
+tanpa langkah manual. Skrip juga membuka panel admin dari Profil → “Buka panel admin”.
+
+**Temuan dari pemeriksaan gambar → langsung diperbaiki**
+
+| # | Temuan | Perbaikan |
+|---|---|---|
+| E11 | Tiket/booking menampilkan timestamp ISO mentah (`2026-12-05T01:13:26+07:00`) | `ui/admin/AdminFormat.kt` (`formatWaktu`) dipakai di kartu tiket, detail tiket, dan detail booking → `05-12-2026 01:13` |
+| E12 | Chip **Dibatalkan** terpotong di tepi kanan (baris chip hanya bisa digeser) | `AdminReportsScreen`: baris chip diganti `FlowRow` → 4 chip + 1 chip dalam dua baris |
+| E13 | “Pendapatan per hari”: tanggal dan nominal menempel (`2026-12-01Rp22.000`) | `RevenueRow`: `Row.fillMaxWidth()` supaya `SpaceBetween` bekerja |
+
+**Verifikasi**
+
+- `:app:compileDebugKotlin` + `:app:assembleDebug` **BUILD SUCCESSFUL**, lalu
+  `adb install -r` dan ambil 15 layar ulang.
+- Model penglihatan: `04-tiket.png` → waktu sudah `05-12-2026 01:13` /
+  `Check-out 05-12-2026 02:54`; `11-laporan.png` → chip “Dibatalkan” utuh (2 baris) dan
+  tanggal–nominal terpisah kiri/kanan; `13-cabang.png` → tombol “Nonaktifkan” utuh
+  (turun baris), tidak ada teks terpotong.
+- Semua 15 berkas lolos pemeriksaan teks `uiautomator` sebelum disimpan.
+
+**Berkas**
+
+- `docs/screenshots/admin/01-dashboard.png` … `15-transaksi.png` (15 berkas, 1080×2400).
+- `docs/screenshots/README.md` diperbarui (tanggal, perangkat, cara mengulang, catatan
+  `04-tiket.png` lama yang salah).
+
+## Tahap 8.19 — Pengaturan Sistem (informasi & kebijakan) + bersih-bersih teks usang (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup celah PRD Admin §16 pada bagian yang tidak memerlukan keputusan bisnis, dan menghapus teks “menyusul” yang masih tampil di aplikasi admin |
+| Status | **Selesai** — backend + web admin + aplikasi pelanggan |
+
+**Cakupan yang dipilih**
+
+PRD §16 menyebut empat hal: pajak, deposit, kebijakan pembatalan, dan pengaturan lain.
+Pajak/deposit/service charge mengubah total transaksi, struk, dan laporan sehingga tetap
+menunggu keputusan bisnis (`docs/batasan-sistem.md` butir 2–3). Yang dikerjakan: **informasi
+usaha, kontak CS, dan teks kebijakan** — tidak menyentuh perhitungan uang.
+
+**Backend**
+
+| Berkas | Isi |
+|---|---|
+| `database/migrations/2026_12_05_000000_create_settings_table.php` | tabel `settings` (key unik, value teks) |
+| `app/Models/Setting.php` | model key/value |
+| `app/Services/AppSettings.php` | nilai bawaan + `all()/get()/put()`; hanya kunci yang dikenal yang disimpan. **Tanpa cache di memori** — percobaan pertama memakai cache instance dan membuat halaman menampilkan nilai lama pada tes; pembacaan langsung lebih aman untuk tabel 5 baris |
+| `resources/views/admin/settings/edit.blade.php` | form dua kartu + kotak “Belum termasuk” (pajak/deposit/buffer) |
+| `app/Http/Controllers/Admin/SettingController.php` | `edit`/`update`, hanya super admin (403 untuk admin cabang) |
+| `routes/web.php` + `resources/views/layouts/admin.blade.php` | `GET/PUT /admin/settings`, menu **Pengaturan aplikasi** pada grup Cabang (super admin) |
+| `app/Http/Controllers/Api/PlayBookController@appSettings` + `routes/api.php` | `GET /api/v1/app-settings` **publik** untuk aplikasi pelanggan |
+
+**Aplikasi pelanggan**
+
+- `data/model/AppSettings.kt`, `BookPlayService.appSettings()`, `BookPlayRepository.appSettings()`.
+- `UiState.appSettings` dimuat sekali saat ViewModel dibuat lewat `Thread` + `mainHandler`
+  (percobaan pertama memakai `viewModelScope.launch` dan gagal `NetworkOnMainThreadException`
+  karena Retrofit `.execute()` sinkron).
+- Profil → baris **Tentang PlayBook** kini bisa diketuk dan membuka dialog berisi nama usaha,
+  kontak CS, kebijakan pembatalan, dan kebijakan check-in.
+
+**Bersih-bersih (E14)**
+
+- Menu Lainnya tidak lagi menampilkan “Menu katalog, laporan, dan pengguna menyusul pada
+  G4–G6.” (semua menu sudah aktif) dan komponen `Placeholder` yang tidak terpakai dihapus.
+
+**Pengujian**
+
+- `tests/Feature/AdminSettingsTest.php` (5 tes): tamu diarahkan ke login, super admin lihat +
+  ubah (tersimpan di tabel + tampil lagi), admin cabang 403, nama usaha kosong/email salah
+  ditolak, dan tautan menu hanya muncul untuk super admin.
+- `tests/Feature/Api/AppSettingsApiTest.php` (2 tes): publik mengembalikan nilai bawaan dan
+  mengikuti nilai yang tersimpan.
+- Suite penuh: **477 lulus / 2.335 asersi** (sebelumnya 470/2.312).
+- Perangkat (Poco M3 Pro): baris Profil berubah menjadi “PlayBook / Kebijakan, kontak CS,
+  versi 1.0”, dialog menampilkan `Telepon/WA: 0812-3456-7890`, `Email: cs@playbook.local`,
+  serta kedua teks kebijakan — bukti `docs/screenshots/devices/06-M2103K19PG-tentang-playbook.png`.
+
+## Tahap 8.20 — B1/B2/B4: ubah jadwal, ubah F&B, hari libur (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup tiga celah operasional yang tidak butuh keputusan bisnis: CS menerima telepon geser jam, kasir menambah minum, dan cabang libur pada tanggal tertentu |
+| Status | **Selesai** (backend + web; B1/B2 juga di aplikasi admin dan diuji di perangkat) |
+
+**B1 — ubah jadwal booking oleh admin**
+
+- `BookingActions::reschedule()`: harus sebelum check-in, tanggal/jam tidak di masa lalu,
+  tidak melewati tengah malam, di dalam jam operasional cabang, unit room tersedia
+  (overlap dihitung tanpa booking itu sendiri), dan tanggal tidak sedang ditutup.
+  Durasi tidak diubah supaya harga room/paket tidak dihitung ulang. Menulis
+  `booking_reschedules` dengan `created_by` admin + `activity_logs` `booking.reschedule`.
+- Endpoint: web `POST /admin/bookings/{id}/reschedule`, API `POST /api/v1/admin/bookings/{id}/reschedule`.
+- Web: kartu **Ubah jadwal** pada detail booking (disabled bila tiket sudah check-in).
+- Android: tombol **Ubah jadwal** di detail Booking + dialog tanggal/jam; hasil di perangkat:
+  `POST .../bookings/172/reschedule` **200 OK** (641 ms), DB `start_time` 10:00 → 15:00,
+  baris `booking_reschedules` 10:00→15:00 oleh admin, UI menampilkan 15:00–17:00.
+
+**B2 — tambah/kurangi/hapus F&B pada booking yang sudah ada**
+
+- `BookingActions::updateItems()`: stok dicek untuk penambahan dan dikembalikan untuk
+  pengurangan, total dihitung ulang (`room + bundle + F&B`), transaksi ikut diperbarui.
+  Bila pembayaran sudah **paid** dan total **naik**, transaksi kembali `pending` dan tiket
+  `unpaid` karena selisihnya harus ditagih (refund belum ada, jadi penurunan total tidak
+  mengubah status). Item yang sudah check-in tidak bisa diubah.
+- Endpoint: web `PUT /admin/bookings/{id}/items`, API `PUT /api/v1/admin/bookings/{id}/items`.
+- Payload booking API admin diperbaiki: item kini menyertakan `fnb_item_id`, `unit_price`
+  (sebelumnya `$item->price` yang tidak ada sehingga harga tampil 0) dan `subtotal`.
+- Android: tombol **Ubah F&B** + dialog stepper; tombol “+” dinonaktifkan untuk item
+  `is_available = false` (temuan saat uji: server sudah menolak, UI harus ikut).
+- Hasil di perangkat: `PUT .../bookings/172/items` **200 OK**; total 28.000 → 32.000,
+  dua baris item (Mie Goreng 1×, Aqua 600 ml 1×), `transactions.amount` ikut 32.000.
+
+**B4 — hari libur / penutupan per tanggal**
+
+- Migrasi `closures` (`branch_id`, `room_id` nullable, `date`, `reason`; unik per cabang+room+tanggal).
+- `ClosureService` dipakai di empat jalur: cek ketersediaan pelanggan, pembuatan booking,
+  reschedule admin, dan (nanti) booking walk-in.
+- Web: menu **Operasional → Hari libur** (tambah/hapus, admin cabang hanya cabangnya,
+  mode “Semua cabang” diminta memilih cabang), `activity_logs` `closure.create`/`closure.delete`.
+
+**Pengujian**
+
+- `tests/Feature/AdminBookingEditTest.php` (7 tes): reschedule sukses + bukti reschedule row,
+  tolak setelah check-in / di luar jam operasional / slot penuh, tambah-kurangi-hapus F&B
+  dengan stok & total, tolak melebihi stok, dan pembayaran kembali `pending` saat total naik.
+- `tests/Feature/AdminClosureTest.php` (6 tes): CRUD hari libur, duplikat ditolak, admin
+  cabang tidak bisa menghapus milik cabang lain, libur memblokir ketersediaan + booking
+  pelanggan, libur room hanya menyembunyikan room itu, dan libur memblokir reschedule.
+- Suite penuh: **490 lulus / 2.395 asersi** (sebelumnya 484/2.369).
+
+**Belum (sisa B)**
+
+- **B3 booking walk-in oleh admin**: butuh kolom telepon pelanggan (tabel `users` belum punya
+  `phone`) dan layar/form baru; belum dikerjakan.
+- **B5 bukti pembayaran transfer manual**: butuh unggah berkas di aplikasi pelanggan;
+  relevan hanya bila tidak memakai Midtrans; belum dikerjakan.
+
+## Tahap 8.21 — B3: booking walk-in oleh admin (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Pelanggan yang datang langsung bisa dicatat di sistem (sebelumnya hanya bisa lewat aplikasi) |
+| Status | **Selesai** — backend + web + API + aplikasi admin; teruji di perangkat |
+
+**Data**
+
+- Migrasi `2026_12_05_020000_add_phone_to_users_table.php`: kolom `users.phone`
+  (tamu tanpa akun tetap bisa dihubungi/dicari kembali).
+- `User` menerima `phone` di fillable.
+
+**Logika (`App\Services\WalkInBooking`)**
+
+- Satu transaksi DB: validasi jam operasional & larangan lewat tengah malam, hari libur
+  (`ClosureService`), status/penutupan room, sisa unit (booking aktif + sesi berjalan),
+  stok F&B (dikurangi), lalu membuat booking + item + transaksi + tiket sekaligus.
+- Pelanggan: dicocokkan lewat **email** atau **telepon**; kalau tidak ada, dibuat akun tamu
+  (`walkin+xxxx@walkin.playbook.local`, `role=user`, `status=active`, `email_verified_at` diisi)
+  sehingga booking tetap punya pemilik dan muncul di riwayat.
+- Pembayaran: `paid` → booking `confirmed`, transaksi `paid` + `paid_at`, tiket `paid`;
+  `pending` → booking `pending`, tiket `unpaid`. `check_in_now` hanya berlaku bila lunas.
+- Total = `room_price_per_hour × durasi + F&B`. Bundling belum didukung di jalur walk-in
+  (dicatat sebagai batasan).
+- `activity_logs` `booking.walkin`.
+
+**Antarmuka**
+
+- Web: tombol **Booking walk-in** di daftar booking → `admin/bookings/walk-in`
+  (`GET` form, `POST` simpan, redirect ke detail booking). Rute walk-in diletakkan **di atas**
+  `/bookings/{booking}` agar tidak tertangkap wildcard.
+- API: `POST /api/v1/admin/bookings` → **201** dengan payload booking.
+- Android: tombol **Booking baru (walk-in)** di layar Booking + form (nama, telepon, tanggal,
+  jam, durasi, pilihan ruangan, lunas/belum, check-in langsung, stepper F&B).
+
+**Pengujian**
+
+- `tests/Feature/AdminWalkInBookingTest.php` (6 tes): booking lunas + pelanggan baru (stok,
+  total, transaksi, tiket, phone, activity log), booking pending tanpa check-in, check-in
+  langsung, pelanggan lama dipakai ulang lewat email (+phone terisi), slot penuh & hari libur
+  ditolak, dan endpoint API admin **201**.
+- Suite penuh: **496 lulus / 2.430 asersi**; route admin API **83** total (7 auth + 76).
+- Perangkat (Poco M3 Pro): form tersimpan → `POST /api/v1/admin/bookings?branch_id=1`
+  **201 Created** (637 ms); DB: `BK-TA3ZDYOIAO`, `confirmed`, total Rp19.000, pelanggan
+  “Tamu Uji B3” + `phone 081200001111`, transaksi `paid`, tiket `paid`, tanpa check-in.
+
+**B5 tidak dikerjakan (keputusan pemilik)**
+
+Bukti pembayaran manual hanya relevan untuk transfer di luar gateway; alur pembayaran produk
+ini memakai **Midtrans** (Snap + webhook), jadi tidak ada unggah bukti bayar.
+
+## Tahap 8.22 — Paritas mobile: menu Hari tutup di aplikasi admin (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup satu-satunya menu operasional web yang belum ada di aplikasi admin, supaya staf tidak perlu membuka laptop hanya untuk menandai tanggal libur |
+| Status | **Selesai** (backend + aplikasi, diuji di perangkat Poco M3) |
+
+**Backend**
+
+- `App\Services\ClosureActions` (baru): aturan duplikat (per cabang + room + tanggal),
+  pembuatan + `activity_logs` `closure.create`, penghapusan + `closure.delete`, dan bentuk
+  payload JSON. Dipakai **web dan API** supaya tidak bercabang (A1/A6). Aturan yang tadinya
+  ditulis langsung di `Admin\ClosureController` dipindah ke service ini.
+- `App\Http\Requests\Admin\StoreClosureRequest` (baru): validasi bersama
+  (`date` wajib `Y-m-d`, `room_id` opsional harus ada, `reason` maks 120).
+- `App\Policies\ClosurePolicy` (baru): `viewAny`/`create` untuk admin, `delete` hanya cabang
+  sendiri (super admin semua).
+- API baru: `GET /api/v1/admin/closures?month=YYYY-MM`, `POST /api/v1/admin/closures`,
+  `DELETE /api/v1/admin/closures/{closure}`. Ditolak 422 untuk duplikat, room cabang lain,
+  dan mode “semua cabang”; 403 untuk hapus cabang lain (lihat `docs/api-admin.md` bagian 20).
+- Route admin API menjadi **86**.
+
+**Aplikasi**
+
+- `data/admin/AdminClosureRepository.kt` + 3 endpoint di `AdminApi` + model
+  `AdminClosure`/`AdminClosureRequest`.
+- `ui/admin/AdminClosuresViewModel.kt`: daftar, form tambah (tanggal, cakupan, alasan),
+  normalisasi tanggal (`2026-12-24`, `24-12-2026`, `20261224`), hapus, pesan server.
+- `ui/admin/AdminClosuresScreen.kt`: daftar kartu (tanggal, cakupan, alasan, tombol Hapus +
+  dialog konfirmasi) dan form tambah dengan radio “Seluruh cabang” atau satu room.
+- Menu **Lainnya → Hari tutup** di `AdminShell` + `BackHandler` (form/daftar ditutup lebih
+  dulu, bukan keluar aplikasi).
+
+**Temuan saat uji perangkat (dan perbaikannya)**
+
+1. **Crash** `IllegalStateException: Vertically scrollable component was measured with an
+   infinity maximum height constraints` — form menambahkan `verticalScroll` di dalam
+   `SubScreen` yang sudah scrollable. Perbaikan: hapus scroll bersarang.
+2. **Radio room tidak bisa dipilih** karena hanya bulatan `RadioButton` yang bisa diketuk.
+   Perbaikan: seluruh baris dibuat `clickable` (target sentuh lebih besar).
+
+**Pengujian**
+
+- `tests/Feature/Api/AdminClosureApiTest.php` (11 tes / 37 asersi): daftar ter-scope cabang,
+  filter bulan, tambah seluruh cabang, tambah per room, duplikat 422, room cabang lain 422,
+  format tanggal salah 422, mode semua cabang 422, hapus sendiri 200, hapus cabang lain 403,
+  dan pelanggan 403.
+- `tests/Feature/AdminClosureTest.php` (6 tes) tetap hijau setelah controller memakai service.
+- Suite penuh: **507 lulus / 2.467 asersi**.
+- Perangkat (M2103K19PG, Android 11): tambah “24-12-2026” (format Indonesia) → 201,
+  tersimpan `2026-12-24` dan tampil `24-12-2026`; tambah ulang tanggal sama → pesan
+  “Tanggal ini sudah ditandai tutup.”; tambah `27-12-2026` untuk room VVIP → kartu menampilkan
+  `VVIP`; hapus lewat dialog → “Tanggal tutup dihapus.”, DB `closures` kembali 0. Bukti:
+  `docs/screenshots/admin/16-hari-tutup.png`.

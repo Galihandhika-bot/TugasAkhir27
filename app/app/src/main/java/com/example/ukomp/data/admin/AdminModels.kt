@@ -169,9 +169,11 @@ data class AdminBookingBranch(
 
 data class AdminBookingItem(
     val id: Int = 0,
+    val fnb_item_id: Int = 0,
     val name: String? = null,
     val quantity: Int = 0,
-    val price: Long = 0
+    val price: Long = 0,
+    val subtotal: Long = 0
 )
 
 data class AdminBooking(
@@ -230,6 +232,36 @@ data class AdminBookingStatusRequest(
 data class AdminBookingPaymentRequest(
     val payment_status: String,
     val payment_method: String
+)
+
+/** B1: ubah jadwal (tanggal + jam mulai; durasi tetap). */
+data class AdminBookingRescheduleRequest(
+    val booking_date: String,
+    val start_time: String
+)
+
+/** B2: satu baris F&B pada booking; `quantity = 0` menghapus item. */
+data class AdminBookingItemRequest(
+    val fnb_item_id: Int,
+    val quantity: Int
+)
+
+data class AdminBookingItemsRequest(
+    val items: List<AdminBookingItemRequest>
+)
+
+/** B3: booking walk-in yang dibuat kasir. */
+data class AdminWalkInBookingRequest(
+    val customer_name: String,
+    val customer_phone: String? = null,
+    val room_id: Int,
+    val booking_date: String,
+    val start_time: String,
+    val duration_hours: Int,
+    val payment_status: String = "paid",
+    val payment_method: String = "cash_at_counter",
+    val check_in_now: Boolean = false,
+    val items: List<AdminBookingItemRequest> = emptyList()
 )
 
 /*
@@ -879,4 +911,39 @@ data class AdminActivityLogsResponse(
 data class AdminMessageResponse(
     val success: Boolean? = null,
     val message: String? = null
+)
+
+/**
+ * Tanggal tutup (B4) — docs/api-admin.md bagian 20.
+ *
+ * `room_id` null berarti seluruh cabang tutup pada tanggal itu; bila terisi
+ * hanya room tersebut yang tutup. Booking pada tanggal tutup ditolak server.
+ */
+data class AdminClosure(
+    val id: Int = 0,
+    val date: String? = null,
+    val reason: String? = null,
+    val room_id: Int? = null,
+    val room_name: String? = null,
+    val branch_id: Int? = null,
+    val branch_name: String? = null
+)
+
+data class AdminClosuresResponse(
+    val success: Boolean? = null,
+    val message: String? = null,
+    val data: List<AdminClosure>? = null
+)
+
+data class AdminClosureResponse(
+    val success: Boolean? = null,
+    val message: String? = null,
+    val data: AdminClosure? = null
+)
+
+/** Body tambah tanggal tutup (`date` = `Y-m-d`). */
+data class AdminClosureRequest(
+    val date: String,
+    val room_id: Int? = null,
+    val reason: String? = null
 )

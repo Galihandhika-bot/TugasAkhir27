@@ -16,6 +16,7 @@ use App\Models\OperatingHour;
 use App\Models\Room;
 use App\Models\RoomCategory;
 use App\Models\RoomFacility;
+use App\Services\AppSettings;
 use App\Models\Ticket;
 use App\Models\Transaction;
 use Illuminate\Http\JsonResponse;
@@ -101,6 +102,19 @@ class PlayBookController extends Controller
             ]);
         }
 
+        // B4: tanggal yang ditutup cabang/room tidak menawarkan slot.
+        $closures = app(\App\Services\ClosureService::class);
+        if ($reason = $closures->blockReason($branch->id, null, $validated['booking_date'])) {
+            throw ValidationException::withMessages(['booking_date' => $reason]);
+        }
+
+        $closedRoomIds = \App\Models\Closure::query()
+            ->where('branch_id', $branch->id)
+            ->whereNotNull('room_id')
+            ->whereDate('date', $validated['booking_date'])
+            ->pluck('room_id')
+            ->all();
+
         $runningCounts = Ticket::query()
             ->join('bookings', 'bookings.id', '=', 'tickets.booking_id')
             ->where('bookings.branch_id', $branch->id)
@@ -116,6 +130,7 @@ class PlayBookController extends Controller
             ->with(['category', 'photos'])
             ->where('status', 'Available')
             ->where('is_closed', false)
+            ->when($closedRoomIds !== [], fn ($query) => $query->whereNotIn('id', $closedRoomIds))
             ->withCount(['bookings as active_bookings_count' => function ($query) use ($validated, $startTime, $endTime): void {
                 $query->where('booking_date', $validated['booking_date'])
                     ->whereNotIn('status', ['cancelled', 'completed'])
@@ -205,9 +220,17 @@ class PlayBookController extends Controller
             ->get()]);
     }
 
-    public function profile(Request $request): JsonResponse
+    /**
+     * Pengaturan aplikasi untuk halaman "Tentang PlayBook" di aplikasi pelanggan.
+     * Publik (tanpa token) karena teks kebijakan juga perlu tampil sebelum login.
+     */
+    public function appSettings(AppSettings $settings): JsonResponse
     {
-        $validated = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:255']]);
+        return response()->json(['data' => $settings->all()]);
+    }
+
+    public function profile(Request $request): JsonResponse
+    {        $validated = $request->validate(['name' => ['sometimes', 'required', 'string', 'max:255']]);
         $user = $request->user();
         if (array_key_exists('name', $validated)) {
             $user->update(['name' => $validated['name']]);
@@ -428,6 +451,14 @@ class PlayBookController extends Controller
             if ($room->is_closed || $room->status !== 'Available') {
                 throw ValidationException::withMessages(['room_id' => 'Ruangan tidak tersedia.']);
             }
+
+            // B4: cabang/room yang ditutup pada tanggal ini tidak bisa dibooking.
+            $closureReason = app(\App\Services\ClosureService::class)
+                ->blockReason($branch->id, (int) $room->id, $validated['booking_date']);
+            if ($closureReason !== null) {
+                throw ValidationException::withMessages(['booking_date' => $closureReason]);
+            }
+
             $operatingHour = OperatingHour::query()
                 ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
                 ->where('day_of_week', Carbon::createFromFormat('Y-m-d', $validated['booking_date'])->dayOfWeek)
