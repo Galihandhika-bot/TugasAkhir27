@@ -71,7 +71,7 @@ tangkapan layar browser belum disimpan.
 php artisan test
 ```
 
-Hasil: **507 lulus / 2.467 asersi**.
+Hasil: **511 lulus / 2.489 asersi**.
 
 ## Uji lapisan data Android (A7)
 

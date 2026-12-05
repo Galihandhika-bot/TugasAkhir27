@@ -24,6 +24,7 @@ sesi admin super admin dengan cabang aktif **PlayBook Gedangan**.
 | `14-pengguna.png` | Pengguna (akun, peran, status) | Lainnya → Pengguna |
 | `15-transaksi.png` | Transaksi (daftar pembayaran) | Lainnya → Transaksi |
 | `16-hari-tutup.png` | Hari tutup (tanggal libur per cabang/room) | Lainnya → Hari tutup |
+| `17-pengaturan-aplikasi.png` | Pengaturan aplikasi (super admin) | Lainnya → Pengaturan aplikasi |
 
 Semua berkas **1080 × 2400**.
 

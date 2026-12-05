@@ -947,3 +947,23 @@ data class AdminClosureRequest(
     val room_id: Int? = null,
     val reason: String? = null
 )
+
+/**
+ * Pengaturan aplikasi (PRD Admin §16) — docs/api-admin.md bagian 21.
+ *
+ * Berlaku untuk semua cabang dan hanya super admin. Nilai ini juga yang tampil
+ * di dialog “Tentang PlayBook” pada aplikasi pelanggan.
+ */
+data class AdminAppSettings(
+    val business_name: String = "",
+    val contact_phone: String? = null,
+    val contact_email: String? = null,
+    val cancellation_policy: String? = null,
+    val checkin_policy: String? = null
+)
+
+data class AdminAppSettingsResponse(
+    val success: Boolean? = null,
+    val message: String? = null,
+    val data: AdminAppSettings? = null
+)

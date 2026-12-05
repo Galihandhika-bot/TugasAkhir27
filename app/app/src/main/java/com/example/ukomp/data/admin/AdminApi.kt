@@ -364,7 +364,6 @@ interface AdminApi : AdminAuthApi {
     ): Call<ResponseBody>
 
     // Tanggal tutup — docs/api-admin.md bagian 20.
-
     @GET("admin/closures")
     fun closures(@Query("month") month: String? = null): Call<AdminClosuresResponse>
 
@@ -373,4 +372,12 @@ interface AdminApi : AdminAuthApi {
 
     @DELETE("admin/closures/{closure}")
     fun deleteClosure(@Path("closure") closure: Int): Call<AdminClosureResponse>
+
+    // Pengaturan aplikasi (super admin) — docs/api-admin.md bagian 21.
+
+    @GET("admin/settings")
+    fun appSettings(): Call<AdminAppSettingsResponse>
+
+    @PUT("admin/settings")
+    fun updateAppSettings(@Body body: AdminAppSettings): Call<AdminAppSettingsResponse>
 }

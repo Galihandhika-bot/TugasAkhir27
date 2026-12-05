@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateAppSettingsRequest;
 use App\Services\AppSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,32 +25,17 @@ class SettingController extends Controller
 
     public function edit(Request $request): View
     {
-        $this->authorizeSuperAdmin($request);
+        abort_unless($request->user()?->isSuperAdmin(), 403);
 
         return view('admin.settings.edit', ['settings' => $this->settings->all()]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(UpdateAppSettingsRequest $request): RedirectResponse
     {
-        $this->authorizeSuperAdmin($request);
-
-        $validated = $request->validate([
-            'business_name' => ['required', 'string', 'max:80'],
-            'contact_phone' => ['nullable', 'string', 'max:30'],
-            'contact_email' => ['nullable', 'email', 'max:120'],
-            'cancellation_policy' => ['nullable', 'string', 'max:1000'],
-            'checkin_policy' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $this->settings->put($validated);
+        $this->settings->put($request->validated());
 
         return redirect()
             ->route('admin.settings.edit')
             ->with('status', 'Pengaturan aplikasi disimpan.');
-    }
-
-    private function authorizeSuperAdmin(Request $request): void
-    {
-        abort_unless($request->user()?->isSuperAdmin(), 403);
     }
 }

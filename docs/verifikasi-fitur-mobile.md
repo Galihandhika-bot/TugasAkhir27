@@ -595,3 +595,18 @@ Menu **Lainnya → Hari tutup** baru (Tahap 8.22). Build `assembleDebug` + `adb 
    Perbaikan: seluruh baris dibuat `clickable`.
 
 Bukti: `docs/screenshots/admin/16-hari-tutup.png`.
+
+### 4u. Pengaturan aplikasi dari HP (super admin) — 2026-12-05, M2103K19PG
+
+Menu baru **Lainnya → Pengaturan aplikasi** (hanya muncul untuk super admin), Tahap 8.23.
+
+| Uji | Hasil |
+|---|---|
+| Buka menu | form terisi nilai tersimpan: `PlayBook`, `0812-3456-7890`, `cs@playbook.local`, dua teks kebijakan |
+| Ubah nama usaha → Simpan | **200**; pesan “Pengaturan aplikasi disimpan.”, DB `settings.business_name` = nilai baru |
+| Kosongkan nama usaha → Simpan | ditolak di aplikasi: “Nama usaha wajib diisi.” (tanpa request) |
+| Kembalikan nama `PlayBook` → Simpan | tersimpan, DB kembali `PlayBook` (data uji tidak tertinggal) |
+
+Catatan: setelah Simpan, satu kali muncul dialog sistem “Simpan sandi ke Google?”
+(bukan bagian aplikasi) — dipilih **Lain kali**.
+Bukti: `docs/screenshots/admin/17-pengaturan-aplikasi.png`.

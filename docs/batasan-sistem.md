@@ -32,7 +32,7 @@ Setiap butir disertai **alasan** dan **dampak bila tidak dikerjakan**, bukan han
 
 | # | Hal | Bukti/penjelasan |
 |---|---|---|
-| 16 | Uji otomatis backend **507 tes / 2.467 asersi** hijau, tetapi cakupan tidak 100% | Fokus pada aturan bisnis (stok, jadwal, izin scan, isolasi cabang) dan endpoint admin |
+| 16 | Uji otomatis backend **511 tes / 2.489 asersi** hijau, tetapi cakupan tidak 100% | Fokus pada aturan bisnis (stok, jadwal, izin scan, isolasi cabang) dan endpoint admin |
 | 17 | 21 tes Android = **13 unit murni + 8 langkah `ApiFeatureTest`** yang memanggil API nyata | Tanpa backend hidup, 8 langkah itu gagal; cara menjalankan ada di `docs/bukti-uji-negatif.md` |
 | 18 | Uji perangkat memakai `adb`/`uiautomator`, bukan framework instrumentasi | `ExampleInstrumentedTest` baru berupa kerangka; verifikasi layar dilakukan lewat dump UI + tangkapan layar |
 | 19 | Tidak ada uji beban/performance test | Beban realistis 2 cabang jauh di bawah kapasitas; disebut sebagai pekerjaan lanjutan |

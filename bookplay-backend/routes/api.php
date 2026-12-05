@@ -162,6 +162,9 @@ Route::middleware(['auth:sanctum', 'admin', 'admin.2fa', 'api.branch.scope'])->p
     Route::get('/transactions/{transaction}', [AdminController::class, 'transaction'])->name('transactions.show');
     Route::patch('/transactions/{transaction}/status', [AdminController::class, 'updateTransactionStatus'])->name('transactions.status');
 
+    Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
+    Route::put('/settings', [AdminController::class, 'updateSettings'])->name('settings.update');
+
     Route::get('/closures', [AdminController::class, 'closures'])->name('closures');
     Route::post('/closures', [AdminController::class, 'storeClosure'])->name('closures.store');
     Route::delete('/closures/{closure}', [AdminController::class, 'deleteClosure'])->name('closures.destroy');

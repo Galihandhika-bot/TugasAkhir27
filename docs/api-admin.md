@@ -727,7 +727,7 @@ selain `auth/*`.
 **Status 2026-12-04 — bagian 19/19.1 di atas sudah kedaluwarsa, dipakai sebagai riwayat
 perencanaan saja.** Kondisi sekarang:
 
-- Seluruh endpoint bertanda "Baru" di dokumen ini sudah ada dan ber-tes: **86 route**
+- Seluruh endpoint bertanda "Baru" di dokumen ini sudah ada dan ber-tes: **88 route**
   `/api/v1/admin/*` (dashboard, booking, tiket, transaksi, katalog, operasional, cabang &
   staf, tanggal tutup). Rincian per bagian ada di tabel masing-masing, termasuk `POST /staff`
   di bagian 15 dan `closures` di bagian 20.
@@ -786,3 +786,38 @@ form tambah (tanggal, seluruh cabang atau satu room, alasan) + hapus dengan konf
 
 Tes: `tests/Feature/AdminClosureTest.php` (web, 6) dan
 `tests/Feature/Api/AdminClosureApiTest.php` (API, 11).
+
+## 21. Pengaturan aplikasi (super admin)
+
+Paritas halaman web `admin/settings` (PRD Admin §16). Nilainya tampil di aplikasi
+pelanggan (dialog **Tentang PlayBook**) lewat endpoint publik `GET /api/v1/app-settings`.
+Aturan validasi dipakai bersama web dan API (`App\Http\Requests\Admin\UpdateAppSettingsRequest`),
+penyimpanan tetap di `App\Services\AppSettings` (tabel `settings` key/value).
+
+| Method | URI | Keterangan |
+| --- | --- | --- |
+| GET | `/admin/settings` | Nilai sekarang (default dipakai bila baris belum ada) |
+| PUT | `/admin/settings` | Simpan nama usaha, kontak CS, dua teks kebijakan |
+
+Body `PUT /admin/settings`:
+
+```json
+{
+  "business_name": "PlayBook",
+  "contact_phone": "0812-3456-7890",
+  "contact_email": "cs@playbook.local",
+  "cancellation_policy": "Batal minimal 2 jam sebelum main.",
+  "checkin_policy": "Tunjukkan QR tiket di kasir."
+}
+```
+
+- `business_name` wajib (maks 80), `contact_email` harus email (maks 120), dua kebijakan
+  maks 1000 karakter.
+- Hanya **super admin**; admin cabang → **403** (pengaturan berlaku untuk semua cabang).
+- Pajak/service charge, deposit, dan buffer time **tidak** ada di sini karena masih menunggu
+  keputusan bisnis (lihat `docs/batasan-sistem.md`).
+- Aplikasi Android: menu **Lainnya → Pengaturan aplikasi** (hanya muncul untuk super admin),
+  form lima kolom + tombol Simpan.
+
+Tes: `tests/Feature/AdminSettingsTest.php` (web, 5) dan
+`tests/Feature/Api/AdminSettingsApiTest.php` (API, 4).

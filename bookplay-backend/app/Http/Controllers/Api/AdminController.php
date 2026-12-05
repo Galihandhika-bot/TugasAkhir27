@@ -22,6 +22,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Http\Requests\Admin\RescheduleBookingRequest;
 use App\Http\Requests\Admin\StoreClosureRequest;
+use App\Http\Requests\Admin\UpdateAppSettingsRequest;
 use App\Http\Requests\Admin\StoreStaffRequest;
 use App\Http\Requests\Admin\StoreWalkInBookingRequest;
 use App\Http\Requests\Admin\UpdateBookingItemsRequest;
@@ -53,6 +54,7 @@ use App\Services\BranchActions;
 use App\Services\ReportSummary;
 use App\Services\StaffActions;
 use App\Services\ClosureActions;
+use App\Services\AppSettings;
 
 class AdminController extends Controller
 {
@@ -68,6 +70,7 @@ class AdminController extends Controller
         private readonly ReportSummary $reports,
         private readonly BranchActions $branchActions,
         private readonly ClosureActions $closures,
+        private readonly AppSettings $appSettings,
     ) {
     }
 
@@ -829,6 +832,25 @@ class AdminController extends Controller
         $operatingHour->update($this->hours->normalize($validated, $request->boolean('is_open')));
 
         return response()->json(['data' => $this->hoursPayload($operatingHour->fresh())]);
+    }
+
+    /** Bagian 21: pengaturan aplikasi (super admin) — paritas halaman web Settings. */
+    public function settings(): JsonResponse
+    {
+        abort_unless(request()->user()?->isSuperAdmin(), 403);
+
+        return response()->json(['data' => $this->appSettings->all()]);
+    }
+
+    /** Bagian 21: simpan pengaturan aplikasi (nama usaha, kontak CS, kebijakan). */
+    public function updateSettings(UpdateAppSettingsRequest $request): JsonResponse
+    {
+        $this->appSettings->put($request->validated());
+
+        return response()->json([
+            'data' => $this->appSettings->all(),
+            'message' => 'Pengaturan aplikasi disimpan.',
+        ]);
     }
 
     /** Bagian 11b: tanggal tutup cabang/room — paritas halaman web Closures. */

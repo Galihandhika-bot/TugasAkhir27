@@ -1414,7 +1414,7 @@ ini memakai **Midtrans** (Snap + webhook), jadi tidak ada unggah bukti bayar.
 - API baru: `GET /api/v1/admin/closures?month=YYYY-MM`, `POST /api/v1/admin/closures`,
   `DELETE /api/v1/admin/closures/{closure}`. Ditolak 422 untuk duplikat, room cabang lain,
   dan mode “semua cabang”; 403 untuk hapus cabang lain (lihat `docs/api-admin.md` bagian 20).
-- Route admin API menjadi **86**.
+- Route admin API menjadi **88**.
 
 **Aplikasi**
 
@@ -1442,9 +1442,49 @@ ini memakai **Midtrans** (Snap + webhook), jadi tidak ada unggah bukti bayar.
   format tanggal salah 422, mode semua cabang 422, hapus sendiri 200, hapus cabang lain 403,
   dan pelanggan 403.
 - `tests/Feature/AdminClosureTest.php` (6 tes) tetap hijau setelah controller memakai service.
-- Suite penuh: **507 lulus / 2.467 asersi**.
+- Suite penuh: **511 lulus / 2.489 asersi**.
 - Perangkat (M2103K19PG, Android 11): tambah “24-12-2026” (format Indonesia) → 201,
   tersimpan `2026-12-24` dan tampil `24-12-2026`; tambah ulang tanggal sama → pesan
   “Tanggal ini sudah ditandai tutup.”; tambah `27-12-2026` untuk room VVIP → kartu menampilkan
   `VVIP`; hapus lewat dialog → “Tanggal tutup dihapus.”, DB `closures` kembali 0. Bukti:
   `docs/screenshots/admin/16-hari-tutup.png`.
+
+## Tahap 8.23 — Paritas mobile: Pengaturan aplikasi untuk super admin (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menu web terakhir yang belum bisa dijalankan dari HP: super admin mengubah nama usaha, kontak CS, dan teks kebijakan langsung dari aplikasi |
+| Status | **Selesai** (backend + aplikasi, diuji di perangkat Poco M3) |
+
+**Backend**
+
+- `App\Http\Requests\Admin\UpdateAppSettingsRequest` (baru): aturan validasi dipakai web +
+  API (`business_name` wajib ≤ 80, `contact_email` email ≤ 120, dua kebijakan ≤ 1000),
+  `authorize()` hanya super admin.
+- `Admin\SettingController` memakai request itu (validasi inline dihapus).
+- API baru: `GET /api/v1/admin/settings`, `PUT /api/v1/admin/settings` — memakai
+  `App\Services\AppSettings` yang sama dengan web, jadi tidak ada logika ganda.
+  Endpoint publik `GET /api/v1/app-settings` otomatis ikut berubah (dipakai dialog
+  “Tentang PlayBook” di aplikasi pelanggan).
+- Route admin API menjadi **88**.
+
+**Aplikasi**
+
+- `data/admin/AdminSettingsRepository.kt`, model `AdminAppSettings`, dua endpoint di `AdminApi`.
+- `ui/admin/AdminSettingsViewModel.kt` + `ui/admin/AdminSettingsScreen.kt`: lima kolom
+  (nama usaha, telepon/WA, email, kebijakan pembatalan, kebijakan check-in) + Simpan.
+- Menu **Lainnya → Pengaturan aplikasi** hanya untuk super admin (`AdminShell`), ikut
+  `BackHandler`.
+
+**Pengujian**
+
+- `tests/Feature/Api/AdminSettingsApiTest.php` (4 tes): super admin baca, super admin ubah
+  dan endpoint publik ikut berubah, nama usaha kosong/email salah 422, admin cabang 403
+  untuk baca dan tulis.
+- `tests/Feature/AdminSettingsTest.php` (5 tes) tetap hijau setelah validasi pindah ke request.
+- Suite penuh: **511 lulus / 2.489 asersi**.
+- Perangkat (M2103K19PG): layar memuat nilai tersimpan (`PlayBook`, `0812-3456-7890`,
+  `cs@playbook.local`); ubah nama → **“Pengaturan aplikasi disimpan.”** dan DB
+  `settings.business_name` ikut berubah; nama dikosongkan → ditolak “Nama usaha wajib diisi.”;
+  nama dikembalikan `PlayBook` → tersimpan lagi. Bukti:
+  `docs/screenshots/admin/17-pengaturan-aplikasi.png`.

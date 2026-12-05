@@ -41,7 +41,7 @@ C:\ukomp\
 | Backend | Laravel 13, PHP, MySQL, REST `/api/v1` | Diterapkan |
 | Auth API | Sanctum | Diterapkan |
 | Pembayaran Backend | Midtrans Snap + webhook SHA-512 | Diterapkan (sandbox) |
-| Pengujian | PHPUnit (507 tes / 2.467 asersi), Android unit test (21 tes) | Diterapkan |
+| Pengujian | PHPUnit (511 tes / 2.489 asersi), Android unit test (21 tes) | Diterapkan |
 
 ## Cara menjalankan
 
@@ -103,7 +103,7 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 | Diagram arsitektur | `docs/diagram-arsitektur.md` + `docs/diagrams/arsitektur-bookplay.svg` | Gambar 1 backend, 3 klien, 2 layanan eksternal (bahan BAB 4) |
 | Draf BAB 4–5 | `docs/draf-bab-4-5.md` | Kerangka laporan implementasi + pengujian |
 | Lampiran tangkapan layar | `docs/lampiran-screenshots.md` | 15 layar admin + caption + endpoint (Gambar A.1–A.15) |
-| Lampiran bukti uji | `docs/lampiran-bukti-uji.md` | Ringkasan 507 tes, 8 uji negatif, bukti perangkat, cara reproduksi |
+| Lampiran bukti uji | `docs/lampiran-bukti-uji.md` | Ringkasan 511 tes, 8 uji negatif, bukti perangkat, cara reproduksi |
 | Batasan sistem | `docs/batasan-sistem.md` | 20 batasan fungsional/teknis/pengujian + alasan (bahan BAB 5) |
 | Tangkapan layar | `docs/screenshots/admin/` + `docs/screenshots/shoot-admin.py` | 15 layar admin (01-dashboard … 15-transaksi) + skrip adb untuk mengulang |
 | Referensi REST API | `docs/api.md` | Endpoint pelanggan dan admin |

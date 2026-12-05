@@ -261,6 +261,7 @@ private fun MoreTab(
     var showBundles by remember { mutableStateOf(false) }
     var showHours by remember { mutableStateOf(false) }
     var showClosures by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var showUsers by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
     var showLogs by remember { mutableStateOf(false) }
@@ -272,6 +273,7 @@ private fun MoreTab(
     val bundlesViewModel: AdminBundlesViewModel = viewModel()
     val hoursViewModel: AdminOperatingHoursViewModel = viewModel()
     val closuresViewModel: AdminClosuresViewModel = viewModel()
+    val settingsViewModel: AdminSettingsViewModel = viewModel()
     val usersViewModel: AdminUsersViewModel = viewModel()
     val reportsViewModel: AdminReportsViewModel = viewModel()
     val logsViewModel: AdminActivityLogsViewModel = viewModel()
@@ -282,7 +284,7 @@ private fun MoreTab(
     // keluar dari aplikasi.
     BackHandler(
         enabled = showLogs || showReports || showBranches || showUsers ||
-            showHours || showClosures || showBundles || showFnb || showCategories || showRooms ||
+            showHours || showClosures || showSettings || showBundles || showFnb || showCategories || showRooms ||
             showTransactions
     ) {
         when {
@@ -290,6 +292,7 @@ private fun MoreTab(
             showReports -> showReports = false
             showBranches -> showBranches = false
             showUsers -> showUsers = false
+            showSettings -> showSettings = false
             showHours -> showHours = false
             showClosures -> showClosures = false
             showBundles -> showBundles = false
@@ -443,6 +446,25 @@ private fun MoreTab(
                 onSave = hoursViewModel::save,
                 onDelete = hoursViewModel::delete,
                 onDismissMessages = hoursViewModel::dismissMessages
+            )
+        }
+        return
+    }
+
+    if (showSettings) {
+        val settingsState by settingsViewModel.state.collectAsState()
+
+        SubScreen(onBack = { showSettings = false }) {
+            AdminSettingsScreen(
+                state = settingsState,
+                onRefresh = settingsViewModel::refresh,
+                onNameChange = settingsViewModel::setName,
+                onPhoneChange = settingsViewModel::setPhone,
+                onEmailChange = settingsViewModel::setEmail,
+                onCancellationPolicyChange = settingsViewModel::setCancellationPolicy,
+                onCheckinPolicyChange = settingsViewModel::setCheckinPolicy,
+                onSave = settingsViewModel::save,
+                onDismissMessages = settingsViewModel::dismissMessages
             )
         }
         return
@@ -730,7 +752,19 @@ private fun MoreTab(
             }
 
             Spacer(Modifier.height(8.dp))
+
+            Card(onClick = { showSettings = true }, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("Pengaturan aplikasi", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Nama usaha, kontak CS, kebijakan", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("›", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
+
+        Spacer(Modifier.height(8.dp))
 
         Card(onClick = { showBranches = true }, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
