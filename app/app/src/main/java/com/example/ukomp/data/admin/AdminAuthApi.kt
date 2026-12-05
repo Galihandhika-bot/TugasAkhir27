@@ -28,4 +28,8 @@ interface AdminAuthApi {
 
     @POST("admin/auth/logout")
     fun logout(): Call<AdminEnvelope<Unit>>
+
+    /** Mencabut semua token perangkat lain sekaligus (fitur keamanan akun staf). */
+    @POST("admin/auth/logout-all")
+    fun logoutAll(): Call<AdminEnvelope<Unit>>
 }

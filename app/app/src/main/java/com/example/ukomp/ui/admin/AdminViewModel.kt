@@ -146,6 +146,17 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Cabut token di semua perangkat (ponsel hilang / ganti perangkat). */
+    fun logoutAll() {
+        _state.value = _state.value.copy(loading = true)
+
+        viewModelScope.launch {
+            repository.logoutAll {
+                _state.value = AdminUiState()
+            }
+        }
+    }
+
     private fun loadSetup() {
         repository.loadSetup { data, error ->
             _state.value = if (data != null) {

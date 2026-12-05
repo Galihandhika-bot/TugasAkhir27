@@ -1522,3 +1522,36 @@ ini memakai **Midtrans** (Snap + webhook), jadi tidak ada unggah bukti bayar.
   ubah ke **Super admin** → DB `role=super_admin`, `branch_id=NULL`, blok Cabang otomatis
   hilang; **Hapus pengguna** → akun uji hilang, sisa 3 akun admin asli.
   Bukti: `docs/screenshots/admin/18-peran-staf.png`.
+
+## Tahap 8.25 — Paritas A2/A3: kode pemulihan (ternyata sudah ada) + cabut semua sesi (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup dua butir terakhir daftar A (keamanan akun staf) |
+| Status | **A2 tidak perlu dikerjakan** (sudah paritas); **A3 selesai** |
+
+**A2 — kode pemulihan 2FA: sudah paritas**
+
+Diperiksa ulang: halaman web `admin/two-factor/recovery-codes` hanya menampilkan kode
+**sekali**, tepat setelah aktivasi (`AdminAuthController::showRecoveryCodes` membaca sesi
+`SESSION_RECOVERY_CODES`). Aplikasi sudah melakukan hal yang sama:
+`AdminAuthRepository.confirmSetup` meneruskan `data.recovery_codes` dari
+`POST /api/v1/admin/auth/setup`, lalu `AdminApp` menampilkan dialog “Simpan kode pemulihan”
+dengan tombol “Sudah saya simpan”. Login memakai kode pemulihan juga sudah ada
+(`POST /admin/auth/recovery` + kolom “Ponsel hilang? Pakai kode pemulihan”).
+Jadi **tidak ada celah**; catatan sebelumnya dikoreksi.
+
+**A3 — keluar dari semua perangkat**
+
+- Endpoint `POST /api/v1/admin/auth/logout-all` (sudah ada di server) kini dipakai aplikasi:
+  `AdminAuthApi.logoutAll`, `AdminAuthRepository.logoutAll`, `AdminViewModel.logoutAll`.
+- Menu **Lainnya → Keluar dari semua perangkat** dengan dialog konfirmasi
+  (“Cabut semua sesi”); setelah sukses sesi lokal dibersihkan dan layar login admin muncul.
+- Catatan: fitur ini **tidak ada di web**, jadi ini kelebihan aplikasi, bukan paritas.
+
+**Pengujian**
+
+- Perangkat (M2103K19PG, super admin): sebelum uji 3 token aktif →
+  tekan **Cabut semua sesi** → layar login admin muncul, `personal_access_tokens` untuk akun
+  itu **0**, `activity_logs` mencatat `admin.logout_all`.
+- Backend tidak berubah (511 tes tetap hijau).

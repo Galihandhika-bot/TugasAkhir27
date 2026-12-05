@@ -68,6 +68,7 @@ private enum class AdminTab(val label: String) {
 fun AdminShell(
     session: AdminSession,
     onLogout: () -> Unit,
+    onLogoutAll: () -> Unit,
     onClose: () -> Unit
 ) {
     var tab by remember { mutableStateOf(AdminTab.DASHBOARD) }
@@ -157,6 +158,7 @@ fun AdminShell(
                 MoreTab(
                     session = session,
                     onLogout = onLogout,
+                    onLogoutAll = onLogoutAll,
                     onClose = onClose,
                     transactionsViewModel = transactionsViewModel,
                     activeBranchId = activeBranchId,
@@ -249,6 +251,7 @@ fun AdminShell(
 private fun MoreTab(
     session: AdminSession,
     onLogout: () -> Unit,
+    onLogoutAll: () -> Unit,
     onClose: () -> Unit,
     transactionsViewModel: AdminTransactionsViewModel,
     activeBranchId: Int,
@@ -812,6 +815,31 @@ private fun MoreTab(
         )
 
         Spacer(Modifier.height(20.dp))
+        var confirmLogoutAll by remember { mutableStateOf(false) }
+
+        OutlinedButton(onClick = { confirmLogoutAll = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Keluar dari semua perangkat")
+        }
+        if (confirmLogoutAll) {
+            AlertDialog(
+                onDismissRequest = { confirmLogoutAll = false },
+                title = { Text("Keluar dari semua perangkat?") },
+                text = {
+                    Text(
+                        "Semua sesi admin akun ini di perangkat mana pun akan dicabut, termasuk sesi di HP ini. " +
+                            "Pakai bila ponsel atau kata sandi dicurigai bocor.",
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmLogoutAll = false; onLogoutAll() }) { Text("Cabut semua sesi") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmLogoutAll = false }) { Text("Batal") }
+                }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
             Text("Keluar dari akun admin")
         }

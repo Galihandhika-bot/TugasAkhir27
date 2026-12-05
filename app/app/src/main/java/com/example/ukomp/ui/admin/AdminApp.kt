@@ -34,7 +34,7 @@ fun AdminApp(
     val session = state.session
 
     if (session != null) {
-        AdminShell(session = session, onLogout = vm::logout, onClose = onClose)
+        AdminShell(session = session, onLogout = vm::logout, onLogoutAll = vm::logoutAll, onClose = onClose)
     } else {
         AdminLoginScreen(
             state = state,

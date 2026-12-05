@@ -95,6 +95,17 @@ class AdminAuthRepository(context: Context) {
         }
     }
 
+    /**
+     * Cabut semua token staf ini di semua perangkat, lalu bersihkan sesi lokal.
+     * Dipakai saat ponsel hilang atau akun dipakai di perangkat lain.
+     */
+    fun logoutAll(done: (String?) -> Unit) {
+        api.logoutAll().deliverAdmin { _, error ->
+            store.clear()
+            done(error)
+        }
+    }
+
     private fun persist(data: AdminTokenData): AdminSession {
         store.clearChallenge()
         store.save(data.token, data)
