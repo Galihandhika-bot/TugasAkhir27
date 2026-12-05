@@ -21,6 +21,10 @@ data class AdminUsersUiState(
     /** null = daftar; otherwise detail pengguna. */
     val editing: AdminUserDetail? = null,
     val busy: Boolean = false,
+    /** Draf peran/cabang staf pada layar detail (hanya untuk akun admin). */
+    val staffRole: String = "admin",
+    val staffBranchId: Int? = null,
+    val savingStaff: Boolean = false,
     val branches: List<AdminBranchSummary> = emptyList(),
     val creating: Boolean = false,
     val createName: String = "",
@@ -74,6 +78,8 @@ class AdminUsersViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = _state.value.copy(
                     busy = false,
                     editing = user ?: _state.value.editing,
+                    staffRole = user?.role ?: _state.value.staffRole,
+                    staffBranchId = user?.branch_id,
                     error = error
                 )
             }
@@ -124,8 +130,52 @@ class AdminUsersViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun resetTwoFactor() {
+    fun setStaffRole(role: String) {
+        _state.value = _state.value.copy(
+            staffRole = role,
+            // Super admin tidak punya cabang; pilihan cabang dibuang supaya tidak terkirim.
+            staffBranchId = if (role == "super_admin") null else _state.value.staffBranchId,
+            error = null
+        )
+    }
+
+    fun setStaffBranch(branchId: Int) {
+        _state.value = _state.value.copy(staffBranchId = branchId, error = null)
+    }
+
+    /** Simpan peran/cabang staf lewat `PATCH /admin/staff/{user}` (aturan server yang menilai). */
+    fun saveStaff() {
         val user = _state.value.editing ?: return
+        if (_state.value.savingStaff) return
+
+        val role = _state.value.staffRole
+        val branchId = _state.value.staffBranchId
+
+        if (role == "admin" && branchId == null) {
+            _state.value = _state.value.copy(error = "Pilih cabang untuk admin cabang.")
+            return
+        }
+
+        _state.value = _state.value.copy(savingStaff = true, error = null, notice = null)
+
+        viewModelScope.launch {
+            repository.updateStaff(user.id, role, if (role == "super_admin") null else branchId) { _, message, error ->
+                _state.value = _state.value.copy(
+                    savingStaff = false,
+                    notice = if (error == null) message ?: "Peran staf diperbarui." else null,
+                    error = error
+                )
+
+                if (error == null) {
+                    load()
+                    // Muat ulang detail supaya riwayat booking dan cabang ikut segar.
+                    openDetail(user.id)
+                }
+            }
+        }
+    }
+
+    fun resetTwoFactor() {        val user = _state.value.editing ?: return
         if (_state.value.busy) return
 
         _state.value = _state.value.copy(busy = true, error = null, notice = null)

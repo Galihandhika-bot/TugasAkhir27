@@ -49,8 +49,19 @@ class AdminUserRepository(context: android.content.Context) {
         }
     }
 
-    fun resetTwoFactor(id: Int, done: (String?, String?) -> Unit) {
-        api.resetStaffTwoFactor(id).deliverAdmin { response, error ->
+    /** Ubah peran/cabang staf admin (`PATCH /admin/staff/{user}`); super admin saja. */
+    fun updateStaff(
+        id: Int,
+        role: String,
+        branchId: Int?,
+        done: (AdminUserDetail?, String?, String?) -> Unit
+    ) {
+        api.updateStaff(id, AdminStaffUpdateRequest(role, branchId)).deliverAdmin { response, error ->
+            done(response?.data, response?.message, error)
+        }
+    }
+
+    fun resetTwoFactor(id: Int, done: (String?, String?) -> Unit) {        api.resetStaffTwoFactor(id).deliverAdmin { response, error ->
             done(response?.message, error)
         }
     }

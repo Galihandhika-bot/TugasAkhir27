@@ -412,6 +412,7 @@ private fun MoreTab(
         SubScreen(onBack = { usersViewModel.closeDetail(); showUsers = false }) {
             AdminUsersScreen(
                 state = usersState,
+                isSuperAdmin = session.isSuperAdmin,
                 onRefresh = usersViewModel::refresh,
                 onQueryChange = usersViewModel::setQuery,
                 onOpen = usersViewModel::openDetail,
@@ -420,6 +421,9 @@ private fun MoreTab(
                 onSetStatus = usersViewModel::setStatus,
                 onDelete = usersViewModel::delete,
                 onResetTwoFactor = usersViewModel::resetTwoFactor,
+                onStaffRole = usersViewModel::setStaffRole,
+                onStaffBranch = usersViewModel::setStaffBranch,
+                onSaveStaff = usersViewModel::saveStaff,
                 onCreateOpen = usersViewModel::openCreate,
                 onCreateClose = usersViewModel::closeCreate,
                 onCreateName = usersViewModel::setCreateName,

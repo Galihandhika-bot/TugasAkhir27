@@ -610,3 +610,16 @@ Menu baru **Lainnya → Pengaturan aplikasi** (hanya muncul untuk super admin), 
 Catatan: setelah Simpan, satu kali muncul dialog sistem “Simpan sandi ke Google?”
 (bukan bagian aplikasi) — dipilih **Lain kali**.
 Bukti: `docs/screenshots/admin/17-pengaturan-aplikasi.png`.
+
+### 4v. Peran & cabang staf dari HP (A1) — 2026-12-05, M2103K19PG
+
+| Uji | Hasil |
+|---|---|
+| Buka Pengguna → akun staf (`Galih Budi`, admin cabang) | blok **Peran staf** tampil: chip `Admin cabang`/`Super admin` + chip Cabang + tombol **Simpan peran & cabang** |
+| Staf uji #50 (Sedati) dipindah ke **PlayBook Gedangan** → Simpan | `PATCH /admin/staff/50` sukses; DB `branch_id` 2 → 1; log “Peran uji.staf.a1@playbook.local diubah menjadi admin.” |
+| Ubah ke **Super admin** → Simpan | DB `role=super_admin`, `branch_id=NULL`; chip Cabang otomatis hilang dari layar |
+| Hapus akun uji lewat layar | akun terhapus, tersisa 3 akun admin asli |
+
+Catatan: tombol **+ Staf** dan blok peran staf hanya tampil untuk super admin (admin cabang
+melihat keterangan “Peran staf diatur super admin”), sesuai `BranchPolicy` di server.
+Bukti: `docs/screenshots/admin/18-peran-staf.png`.

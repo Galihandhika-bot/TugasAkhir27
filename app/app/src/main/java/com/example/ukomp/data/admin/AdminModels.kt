@@ -756,6 +756,12 @@ data class AdminStaffRequest(
     val branch_id: Int? = null
 )
 
+/** Body ubah peran/cabang staf yang sudah ada (`PATCH /admin/staff/{user}`). */
+data class AdminStaffUpdateRequest(
+    val role: String,
+    val branch_id: Int? = null
+)
+
 /** Respons tambah staf: kata sandi sementara hanya dikirim sekali. */
 data class AdminStaffCreatedResponse(
     val success: Boolean? = null,

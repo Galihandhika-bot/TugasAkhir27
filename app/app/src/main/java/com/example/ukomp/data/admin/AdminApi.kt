@@ -341,6 +341,9 @@ interface AdminApi : AdminAuthApi {
     @POST("admin/staff")
     fun storeStaff(@Body body: AdminStaffRequest): Call<AdminStaffCreatedResponse>
 
+    @PATCH("admin/staff/{user}")
+    fun updateStaff(@Path("user") user: Int, @Body body: AdminStaffUpdateRequest): Call<AdminUserResponse>
+
     @POST("admin/staff/{id}/reset-two-factor")
     fun resetStaffTwoFactor(@Path("id") id: Int): Call<AdminMessageResponse>
 

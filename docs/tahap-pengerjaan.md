@@ -1488,3 +1488,37 @@ ini memakai **Midtrans** (Snap + webhook), jadi tidak ada unggah bukti bayar.
   `settings.business_name` ikut berubah; nama dikosongkan → ditolak “Nama usaha wajib diisi.”;
   nama dikembalikan `PlayBook` → tersimpan lagi. Bukti:
   `docs/screenshots/admin/17-pengaturan-aplikasi.png`.
+
+## Tahap 8.24 — Paritas A1: ubah peran & cabang staf dari aplikasi (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup celah A1: peran/cabang staf admin tadinya hanya bisa diubah dari web; HP hanya bisa membuat staf + reset 2FA |
+| Status | **Selesai** (aplikasi saja; backend & 15 tes sudah ada) |
+
+**Aplikasi**
+
+- `PATCH /api/v1/admin/staff/{user}` dipanggil dari HP (`AdminApi.updateStaff`,
+  `AdminUserRepository.updateStaff`, model `AdminStaffUpdateRequest`).
+- Layar **Pengguna → detail akun staf** kini punya blok **Peran staf**: chip
+  `Admin cabang` / `Super admin`, chip **Cabang** (muncul hanya untuk admin cabang), dan
+  tombol **Simpan peran & cabang**. Akun pelanggan tetap memakai chip peran lama.
+- Draf peran/cabang disimpan di ViewModel (`staffRole`, `staffBranchId`) dan diisi ulang
+  setiap detail dibuka; setelah simpan, daftar + detail dimuat ulang supaya cabang dan
+  riwayat ikut segar.
+- Tombol **+ Staf** dan blok peran staf hanya tampil untuk **super admin** (server memang
+  menolak admin cabang dengan 403 lewat `BranchPolicy`); admin cabang melihat keterangan
+  “Peran staf diatur super admin”.
+
+**Pengujian**
+
+- Backend tidak berubah: `tests/Feature/Api/AdminStaffApiTest.php` (15 tes) tetap hijau —
+  termasuk promosi ke super admin, perpindahan cabang, tolak ubah peran sendiri, dan
+  super admin terakhir tidak boleh diturunkan.
+- Suite penuh: **511 lulus / 2.489 asersi**.
+- Perangkat (M2103K19PG, super admin): Pengguna → cari staf uji #50 (admin cabang Sedati) →
+  pindah ke **PlayBook Gedangan** → **Simpan** → `PATCH /admin/staff/50` sukses, DB
+  `branch_id` 2 → 1, `activity_logs` “Peran uji.staf.a1@playbook.local diubah menjadi admin.”;
+  ubah ke **Super admin** → DB `role=super_admin`, `branch_id=NULL`, blok Cabang otomatis
+  hilang; **Hapus pengguna** → akun uji hilang, sisa 3 akun admin asli.
+  Bukti: `docs/screenshots/admin/18-peran-staf.png`.

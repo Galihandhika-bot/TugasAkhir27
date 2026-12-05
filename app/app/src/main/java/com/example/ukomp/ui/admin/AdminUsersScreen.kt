@@ -45,6 +45,8 @@ import com.example.ukomp.data.admin.AdminUserSummary
 @Composable
 fun AdminUsersScreen(
     state: AdminUsersUiState,
+    /** Hanya super admin yang boleh menambah staf dan mengubah peran/cabang staf. */
+    isSuperAdmin: Boolean,
     onRefresh: () -> Unit,
     onQueryChange: (String) -> Unit,
     onOpen: (Int) -> Unit,
@@ -53,6 +55,9 @@ fun AdminUsersScreen(
     onSetStatus: (String) -> Unit,
     onDelete: (Int) -> Unit,
     onResetTwoFactor: () -> Unit,
+    onStaffRole: (String) -> Unit,
+    onStaffBranch: (Int) -> Unit,
+    onSaveStaff: () -> Unit,
     onCreateOpen: () -> Unit,
     onCreateClose: () -> Unit,
     onCreateName: (String) -> Unit,
@@ -102,6 +107,10 @@ fun AdminUsersScreen(
             onSetStatus = onSetStatus,
             onDelete = onDelete,
             onResetTwoFactor = onResetTwoFactor,
+            onStaffRole = onStaffRole,
+            onStaffBranch = onStaffBranch,
+            onSaveStaff = onSaveStaff,
+            isSuperAdmin = isSuperAdmin,
             onDismissMessages = onDismissMessages
         )
         return
@@ -118,7 +127,9 @@ fun AdminUsersScreen(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onCreateOpen, enabled = !state.busy) { Text("+ Staf", fontSize = 13.sp) }
+            if (isSuperAdmin) {
+                TextButton(onClick = onCreateOpen, enabled = !state.busy) { Text("+ Staf", fontSize = 13.sp) }
+            }
             TextButton(onClick = onRefresh, enabled = !state.loading) {
                 Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
             }
@@ -217,9 +228,14 @@ private fun UserDetail(
     onSetStatus: (String) -> Unit,
     onDelete: (Int) -> Unit,
     onResetTwoFactor: () -> Unit,
+    onStaffRole: (String) -> Unit,
+    onStaffBranch: (Int) -> Unit,
+    onSaveStaff: () -> Unit,
+    isSuperAdmin: Boolean,
     onDismissMessages: () -> Unit
 ) {
     var confirmDelete by remember(user.id) { mutableStateOf(false) }
+    val isStaff = user.role != "user"
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
@@ -266,15 +282,62 @@ private fun UserDetail(
     }
 
     Spacer(Modifier.height(10.dp))
-    Text("Peran", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("user", "admin").forEach { role ->
-            FilterChip(
-                selected = user.role == role,
-                onClick = { onSetRole(role) },
-                enabled = !state.busy,
-                label = { Text(roleLabel(role), fontSize = 11.sp) }
-            )
+
+    if (isStaff && isSuperAdmin) {
+        // Akun staf: peran & cabang diatur lewat `PATCH /admin/staff/{user}` (sama seperti
+        // halaman Staf di web). Menurunkan staf menjadi pelanggan tetap lewat web.
+        Text("Peran staf", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("admin", "super_admin").forEach { role ->
+                FilterChip(
+                    selected = state.staffRole == role,
+                    onClick = { onStaffRole(role) },
+                    enabled = !state.savingStaff,
+                    label = { Text(roleLabel(role), fontSize = 11.sp) }
+                )
+            }
+        }
+
+        if (state.staffRole == "admin") {
+            Spacer(Modifier.height(6.dp))
+            Text("Cabang", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.branches.forEach { branch ->
+                    FilterChip(
+                        selected = state.staffBranchId == branch.id,
+                        onClick = { onStaffBranch(branch.id) },
+                        enabled = !state.savingStaff,
+                        label = { Text(branch.name, fontSize = 11.sp) }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onSaveStaff,
+            enabled = !state.savingStaff,
+            modifier = Modifier.fillMaxWidth().height(44.dp)
+        ) {
+            Text(if (state.savingStaff) "Menyimpan…" else "Simpan peran & cabang", fontSize = 13.sp)
+        }
+    } else if (isStaff) {
+        Text(
+            "Peran staf diatur super admin. Hubungi super admin untuk memindahkan cabang atau mengubah peran.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        Text("Peran", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("user", "admin").forEach { role ->
+                FilterChip(
+                    selected = user.role == role,
+                    onClick = { onSetRole(role) },
+                    enabled = !state.busy,
+                    label = { Text(roleLabel(role), fontSize = 11.sp) }
+                )
+            }
         }
     }
 
