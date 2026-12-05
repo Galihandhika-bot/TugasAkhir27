@@ -78,8 +78,25 @@ class AdminController extends Controller
     {
         Gate::authorize('viewAny', Room::class);
 
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:available,maintenance,unavailable,Available,Maintenance,Unavailable'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $search = trim((string) ($validated['q'] ?? $validated['search'] ?? ''));
+        $status = isset($validated['status']) ? strtolower((string) $validated['status']) : '';
+
         $rooms = $this->branch->scope(Room::query())
             ->with(['category', 'photos'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('name', 'like', "%{$search}%")
+                        ->orWhere('type', 'like', "%{$search}%");
+                });
+            })
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->orderBy('type')
             ->paginate(50);
         $rooms->getCollection()->transform(fn (Room $room) => $this->roomPayload($room));
@@ -1379,6 +1396,9 @@ class AdminController extends Controller
         $search = trim((string) ($request->query('q') ?? $request->query('search') ?? ''));
 
         $users = User::query()
+            // Direktori pelanggan bersifat global, tetapi admin cabang tidak perlu
+            // melihat daftar akun staf (sama seperti halaman web Pengguna).
+            ->when(! $request->user()->isSuperAdmin(), fn ($query) => $query->where('role', 'user'))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('name', 'like', '%'.$search.'%')

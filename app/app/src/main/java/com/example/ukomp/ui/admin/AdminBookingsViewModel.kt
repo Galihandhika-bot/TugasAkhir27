@@ -22,6 +22,8 @@ data class AdminBookingsUiState(
     val total: Int = 0,
     /** Kosong = semua status. */
     val statusFilter: String = "",
+    /** Pencarian kode booking / nama / email pelanggan. */
+    val query: String = "",
     val error: String? = null,
     val notice: String? = null,
     val selected: AdminBooking? = null,
@@ -72,6 +74,14 @@ class AdminBookingsViewModel(app: Application) : AndroidViewModel(app) {
         if (status == _state.value.statusFilter) return
 
         _state.value = _state.value.copy(statusFilter = status, selected = null)
+        load(page = 1)
+    }
+
+    /** Pencarian dikirim ke server (`q`), jadi hasil tetap benar walau data berhalaman. */
+    fun setQuery(query: String) {
+        if (query == _state.value.query) return
+
+        _state.value = _state.value.copy(query = query, selected = null)
         load(page = 1)
     }
 
@@ -338,6 +348,7 @@ class AdminBookingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repository.list(
                 status = _state.value.statusFilter,
+                query = _state.value.query,
                 page = page
             ) { bookings, currentPage, lastPage, total, error ->
                 if (error != null) {

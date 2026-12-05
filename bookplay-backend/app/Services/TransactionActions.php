@@ -29,9 +29,11 @@ class TransactionActions
     /** Filter daftar transaksi cabang aktif (query string mengikuti web admin). */
     public function filteredQuery(Request $request): Builder
     {
+        // Web memakai `search`, aplikasi mobile mengirim `q` — keduanya harus jalan.
+        $search = trim((string) ($request->query('q') ?? $request->query('search') ?? ''));
+
         return $this->branch->scopeRelation(Transaction::query(), 'booking')
-            ->when($request->filled('search'), function ($query) use ($request): void {
-                $search = (string) $request->string('search');
+            ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($q) use ($search): void {
                     $q->whereHas('booking', function ($bq) use ($search): void {
                         $bq->where('booking_code', 'like', "%{$search}%")

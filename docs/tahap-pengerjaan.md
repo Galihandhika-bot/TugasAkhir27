@@ -1555,3 +1555,66 @@ Jadi **tidak ada celah**; catatan sebelumnya dikoreksi.
   tekan **Cabut semua sesi** → layar login admin muncul, `personal_access_tokens` untuk akun
   itu **0**, `activity_logs` mencatat `admin.logout_all`.
 - Backend tidak berubah (511 tes tetap hijau).
+
+## Tahap 8.26 — Paritas B: pencarian & filter daftar di aplikasi (2026-12-05)
+
+| | |
+|---|---|
+| Tujuan | Menutup butir B: daftar Booking, Tiket, Transaksi, Pengguna, dan Ruangan di HP kini punya pencarian/filter yang sama dengan web |
+| Status | **Selesai** (1 bug server ditemukan lewat uji ini) |
+
+**Booking**
+
+- Kolom **Cari kode booking, nama, atau email** di atas chip status; nilai dikirim sebagai `q`
+  (server juga mencocokkan nama pelanggan, lebih luas daripada web yang hanya email).
+- Hasil di perangkat: “34 booking” → “1 booking” saat mencari `BK-TA3Z`.
+
+**Tiket**
+
+- Tambah **pencarian** (`q`), **tanggal kunjungan** (satu kolom → `date_from`+`date_to` hari
+  yang sama), dan chip **status pembayaran** (`unpaid/paid/used`) di samping chip tahap.
+- Hasil di perangkat: 34 → **3 tiket** untuk `2026-12-06`, lalu **1 tiket** setelah chip
+  **Lunas** ditekan.
+
+**Transaksi**
+
+- Tambah **rentang tanggal bayar**, chip **metode** (`cash_at_counter`, `gopay`, `midtrans`),
+  dan **pencarian**; label dibuat eksplisit (“Dari/Sampai tgl bayar”) + catatan bahwa filter
+  tanggal memakai `paid_at` sehingga transaksi belum lunas tidak ikut.
+- **Bug server ditemukan**: `TransactionActions::filteredQuery()` hanya membaca `search`,
+  padahal API memvalidasi `q` — akibatnya pencarian dari HP tidak menyaring apa pun.
+  Perbaikan: `q` dan `search` sama-sama dipakai (`AdminTransactionApiTest` +1 tes).
+- Hasil di perangkat: 34 → **3 transaksi** (05-12-2026), chip **Tunai di kasir** tetap 3
+  (sesuai DB), pencarian `ZZZ` → **0**.
+
+**Pengguna**
+
+- Tidak ada filter peran/status di web (nama `role`/`status` pada halaman web adalah form
+  ubah per baris), jadi tidak ditambah di HP. Yang diperbaiki justru **aturan cakupan**:
+  `GET /admin/users` untuk admin cabang kini hanya mengembalikan `role=user`, sama seperti
+  web, sehingga daftar staf tidak lagi terlihat oleh admin cabang (`AdminUserApiTest` +2 tes).
+
+**Ruangan**
+
+- `GET /admin/rooms` menerima `q`/`search` (nama atau tipe) dan `status`; status tak dikenal
+  ditolak **422** supaya tidak diam-diam mengembalikan semua data.
+- Aplikasi: kolom **Cari room** + chip status (Semua/Tersedia/Perbaikan/Tidak tersedia).
+- Hasil di perangkat: 6 → **2 room** saat mencari `VVIP`, dan chip **Perbaikan** → 0 room.
+  Pesan kosong dibedakan: “Belum ada room di cabang ini” vs “Tidak ada room yang cocok dengan
+  pencarian/filter”.
+
+**Pesan kosong yang lebih jujur**
+
+Kartu kosong di Booking dan Tiket kini membedakan “belum ada data” dari “tidak ada yang cocok
+dengan filter”, supaya staf tidak menyimpulkan cabangnya kosong padahal filternya menyala.
+
+**Pengujian**
+
+- Backend: **515 lulus / 2.505 asersi** (sebelumnya 511/2.489). Tes baru:
+  `AdminTransactionApiTest::test_search_parameter_q_filters_transactions`,
+  `AdminRoomApiTest::test_list_supports_search_and_status_filters`,
+  `AdminUserApiTest::test_branch_admin_list_excludes_staff_accounts`,
+  `AdminUserApiTest::test_super_admin_list_still_includes_staff_accounts`.
+- Perangkat (M2103K19PG): angka-angka di atas; bukti
+  `docs/screenshots/admin/19-filter-transaksi.png`, `20-filter-tiket.png`,
+  `21-filter-ruangan.png`.

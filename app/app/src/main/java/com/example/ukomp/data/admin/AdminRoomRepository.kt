@@ -19,8 +19,17 @@ class AdminRoomRepository(context: Context) {
 
     private val api = AdminApiClient.create(appContext)
 
-    fun list(page: Int = 1, done: (List<AdminRoom>, Int, Int, Int, String?) -> Unit) {
-        api.rooms(page = page).deliverAdmin { response, error ->
+    fun list(
+        query: String? = null,
+        status: String? = null,
+        page: Int = 1,
+        done: (List<AdminRoom>, Int, Int, Int, String?) -> Unit
+    ) {
+        api.rooms(
+            q = query?.takeIf { it.isNotBlank() },
+            status = status?.takeIf { it.isNotBlank() },
+            page = page
+        ).deliverAdmin { response, error ->
             val paginated = response?.data
 
             when {

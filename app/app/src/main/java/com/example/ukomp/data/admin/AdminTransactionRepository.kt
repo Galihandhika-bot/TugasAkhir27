@@ -14,11 +14,19 @@ class AdminTransactionRepository(context: Context) {
 
     fun list(
         paymentStatus: String? = null,
+        paymentMethod: String? = null,
+        dateFrom: String? = null,
+        dateTo: String? = null,
+        query: String? = null,
         page: Int = 1,
         done: (List<AdminTransaction>, Int, Int, Int, String?) -> Unit
     ) {
         api.transactions(
             paymentStatus = paymentStatus?.takeIf { it.isNotBlank() },
+            paymentMethod = paymentMethod?.takeIf { it.isNotBlank() },
+            dateFrom = dateFrom?.takeIf { it.isNotBlank() },
+            dateTo = dateTo?.takeIf { it.isNotBlank() },
+            q = query?.takeIf { it.isNotBlank() },
             page = page
         ).deliverAdmin { response, error ->
             val paginated = response?.data

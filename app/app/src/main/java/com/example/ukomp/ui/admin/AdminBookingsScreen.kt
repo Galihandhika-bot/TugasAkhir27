@@ -48,6 +48,7 @@ fun AdminBookingsScreen(
     state: AdminBookingsUiState,
     onRefresh: () -> Unit,
     onFilter: (String) -> Unit,
+    onQueryChange: (String) -> Unit,
     onLoadMore: () -> Unit,
     onOpen: (Int) -> Unit,
     onCloseDetail: () -> Unit,
@@ -125,6 +126,16 @@ fun AdminBookingsScreen(
 
     Spacer(Modifier.height(8.dp))
 
+    OutlinedTextField(
+        value = state.query,
+        onValueChange = onQueryChange,
+        label = { Text("Cari kode booking, nama, atau email") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(8.dp))
+
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(
             selected = state.statusFilter.isBlank(),
@@ -158,10 +169,10 @@ fun AdminBookingsScreen(
 
         state.bookings.isEmpty() -> EmptyCard(
             title = "Tidak ada booking",
-            description = if (state.statusFilter.isBlank()) {
+            description = if (state.statusFilter.isBlank() && state.query.isBlank()) {
                 "Belum ada booking di cabang ini."
             } else {
-                "Tidak ada booking dengan status ini. Coba filter lain."
+                "Tidak ada booking yang cocok dengan pencarian/filter. Coba kata kunci atau filter lain."
             }
         )
 

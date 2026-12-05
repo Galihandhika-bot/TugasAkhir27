@@ -15,6 +15,9 @@ import kotlinx.coroutines.launch
 data class AdminRoomsUiState(
     val loading: Boolean = false,
     val rooms: List<AdminRoom> = emptyList(),
+    /** Pencarian nama/tipe room dan filter status (paritas halaman web). */
+    val query: String = "",
+    val statusFilter: String = "",
     val error: String? = null,
     val notice: String? = null,
     /** null = daftar; otherwise editor untuk room ini (id 0 = room baru). */
@@ -38,6 +41,20 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         if (_state.value.loading) return
 
+        load()
+    }
+
+    fun setQuery(query: String) {
+        if (query == _state.value.query) return
+
+        _state.value = _state.value.copy(query = query)
+        load()
+    }
+
+    fun setStatus(status: String) {
+        if (status == _state.value.statusFilter) return
+
+        _state.value = _state.value.copy(statusFilter = status)
         load()
     }
 
@@ -206,7 +223,10 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(loading = true, error = null)
 
         viewModelScope.launch {
-            repository.list() { rooms, _, _, _, error ->
+            repository.list(
+                query = _state.value.query,
+                status = _state.value.statusFilter
+            ) { rooms, _, _, _, error ->
                 _state.value = _state.value.copy(
                     loading = false,
                     rooms = rooms,

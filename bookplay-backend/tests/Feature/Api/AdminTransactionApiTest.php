@@ -130,6 +130,27 @@ class AdminTransactionApiTest extends TestCase
         $this->assertCount(0, $paid);
     }
 
+    public function test_search_parameter_q_filters_transactions(): void
+    {
+        $this->transaction($this->gedangan, 'BK-CARI-1', 'paid');
+        $this->transaction($this->gedangan, 'BK-LAIN-2', 'paid');
+
+        $token = $this->token($this->admin(), $this->gedangan->id);
+
+        $codes = collect(
+            $this->asAdmin($token)->getJson('/api/v1/admin/transactions?q=CARI')->assertOk()->json('data.data')
+        )->pluck('booking.booking_code');
+
+        // Aplikasi mengirim `q`; web mengirim `search` — keduanya harus menyaring.
+        $this->assertSame(['BK-CARI-1'], $codes->all());
+
+        $codesWeb = collect(
+            $this->asAdmin($token)->getJson('/api/v1/admin/transactions?search=LAIN')->assertOk()->json('data.data')
+        )->pluck('booking.booking_code');
+
+        $this->assertSame(['BK-LAIN-2'], $codesWeb->all());
+    }
+
     public function test_detail_payload_is_complete(): void
     {
         $transaction = $this->transaction($this->gedangan, 'BK-TRX-C', 'paid');

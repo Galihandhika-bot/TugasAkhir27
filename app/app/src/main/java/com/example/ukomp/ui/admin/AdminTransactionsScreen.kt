@@ -47,6 +47,10 @@ fun AdminTransactionsScreen(
     state: AdminTransactionsUiState,
     onRefresh: () -> Unit,
     onFilter: (String) -> Unit,
+    onMethodChange: (String) -> Unit,
+    onDateFromChange: (String) -> Unit,
+    onDateToChange: (String) -> Unit,
+    onQueryChange: (String) -> Unit,
     onLoadMore: () -> Unit,
     onOpen: (Int) -> Unit,
     onCloseDetail: () -> Unit,
@@ -99,6 +103,62 @@ fun AdminTransactionsScreen(
             )
         }
     }
+
+    Spacer(Modifier.height(6.dp))
+
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            "" to "Semua metode",
+            "cash_at_counter" to "Tunai di kasir",
+            "gopay" to "GoPay",
+            "midtrans" to "Midtrans"
+        ).forEach { (value, label) ->
+            FilterChip(
+                selected = state.methodFilter == value,
+                onClick = { onMethodChange(value) },
+                label = { Text(label, fontSize = 12.sp) }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(6.dp))
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = state.dateFrom,
+            onValueChange = onDateFromChange,
+            label = { Text("Dari tgl bayar") },
+            placeholder = { Text("YYYY-MM-DD") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = state.dateTo,
+            onValueChange = onDateToChange,
+            label = { Text("Sampai tgl bayar") },
+            placeholder = { Text("YYYY-MM-DD") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    Text(
+        "Filter tanggal memakai tanggal bayar; transaksi yang belum lunas tidak ikut.",
+        fontSize = 10.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    Spacer(Modifier.height(6.dp))
+
+    OutlinedTextField(
+        value = state.query,
+        onValueChange = onQueryChange,
+        label = { Text("Cari kode booking, nama, atau email") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
 
     Spacer(Modifier.height(10.dp))
 

@@ -105,6 +105,38 @@ class AdminRoomApiTest extends TestCase
         $this->asAdmin($token)->getJson('/api/v1/admin/rooms/'.$other->id)->assertStatus(403);
     }
 
+    public function test_list_supports_search_and_status_filters(): void
+    {
+        Room::factory()->create([
+            'name' => 'REGULAR A', 'type' => 'regular', 'status' => 'available',
+            'branch_id' => $this->gedangan->id,
+        ]);
+        Room::factory()->create([
+            'name' => 'VVIP Servis', 'type' => 'vvip', 'status' => 'maintenance',
+            'branch_id' => $this->gedangan->id,
+        ]);
+
+        $token = $this->token($this->admin(), $this->gedangan->id);
+
+        // Cari berdasarkan nama/tipe (paritas kolom "Cari room" di web).
+        $found = collect(
+            $this->asAdmin($token)->getJson('/api/v1/admin/rooms?q=vvip')->assertOk()->json('data.data')
+        )->pluck('name');
+        $this->assertSame(['VVIP Servis'], $found->all());
+
+        // Filter status (paritas dropdown Status di web).
+        $available = collect(
+            $this->asAdmin($token)->getJson('/api/v1/admin/rooms?status=available')->assertOk()->json('data.data')
+        )->pluck('name');
+        $this->assertTrue($available->contains('REGULAR A'));
+        $this->assertFalse($available->contains('VVIP Servis'));
+
+        // Status tidak dikenal ditolak agar tidak diam-diam mengembalikan semua.
+        $this->asAdmin($token)
+            ->getJson('/api/v1/admin/rooms?status=rusak')
+            ->assertStatus(422);
+    }
+
     public function test_admin_can_create_room_bound_to_own_branch(): void
     {
         $category = RoomCategory::factory()->create(['name' => 'VIP X']);

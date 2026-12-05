@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +45,9 @@ fun AdminTicketsScreen(
     state: AdminTicketsUiState,
     onRefresh: () -> Unit,
     onStage: (String) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onStatusChange: (String) -> Unit,
+    onVisitDateChange: (String) -> Unit,
     onLoadMore: () -> Unit,
     onOpen: (Int) -> Unit,
     onCloseDetail: () -> Unit,
@@ -80,6 +84,28 @@ fun AdminTicketsScreen(
 
     Spacer(Modifier.height(8.dp))
 
+    OutlinedTextField(
+        value = state.query,
+        onValueChange = onQueryChange,
+        label = { Text("Cari kode tiket/booking atau nama") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(6.dp))
+
+    OutlinedTextField(
+        value = state.visitDate,
+        onValueChange = onVisitDateChange,
+        label = { Text("Tanggal kunjungan (YYYY-MM-DD)") },
+        placeholder = { Text("kosongkan = semua tanggal") },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(8.dp))
+
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(
             "all" to "Semua",
@@ -90,6 +116,23 @@ fun AdminTicketsScreen(
             FilterChip(
                 selected = state.stage == value || (state.stage.isBlank() && value == "all"),
                 onClick = { onStage(if (value == "all") "" else value) },
+                label = { Text(label, fontSize = 12.sp) }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(6.dp))
+
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            "" to "Semua status",
+            "unpaid" to "Belum bayar",
+            "paid" to "Lunas",
+            "used" to "Terpakai"
+        ).forEach { (value, label) ->
+            FilterChip(
+                selected = state.statusFilter == value,
+                onClick = { onStatusChange(value) },
                 label = { Text(label, fontSize = 12.sp) }
             )
         }
@@ -124,7 +167,13 @@ fun AdminTicketsScreen(
                 Text("Tidak ada tiket", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (state.stage.isBlank()) "Belum ada tiket di cabang ini." else "Tidak ada tiket pada tahap ini.",
+                    if (state.stage.isBlank() && state.statusFilter.isBlank() &&
+                        state.query.isBlank() && state.visitDate.isBlank()
+                    ) {
+                        "Belum ada tiket di cabang ini."
+                    } else {
+                        "Tidak ada tiket yang cocok dengan pencarian/filter."
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

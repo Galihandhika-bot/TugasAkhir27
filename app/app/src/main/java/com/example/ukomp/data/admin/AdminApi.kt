@@ -101,6 +101,8 @@ interface AdminApi : AdminAuthApi {
         @Query("stage") stage: String? = null,
         @Query("status") status: String? = null,
         @Query("q") q: String? = null,
+        @Query("date_from") dateFrom: String? = null,
+        @Query("date_to") dateTo: String? = null,
         @Query("page") page: Int? = null
     ): Call<AdminTicketsResponse>
 
@@ -116,6 +118,9 @@ interface AdminApi : AdminAuthApi {
     fun transactions(
         @Query("payment_status") paymentStatus: String? = null,
         @Query("payment_method") paymentMethod: String? = null,
+        @Query("date_from") dateFrom: String? = null,
+        @Query("date_to") dateTo: String? = null,
+        @Query("q") q: String? = null,
         @Query("page") page: Int? = null
     ): Call<AdminTransactionsResponse>
 
@@ -131,7 +136,11 @@ interface AdminApi : AdminAuthApi {
     /* Bagian 7: ruangan & foto. */
 
     @GET("admin/rooms")
-    fun rooms(@Query("page") page: Int? = null): Call<AdminRoomsResponse>
+    fun rooms(
+        @Query("q") q: String? = null,
+        @Query("status") status: String? = null,
+        @Query("page") page: Int? = null
+    ): Call<AdminRoomsResponse>
 
     @GET("admin/rooms/{room}")
     fun room(@Path("room") room: Int): Call<AdminRoomResponse>

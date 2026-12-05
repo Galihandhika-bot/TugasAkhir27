@@ -55,6 +55,8 @@ import java.io.File
 fun AdminRoomsScreen(
     state: AdminRoomsUiState,
     onRefresh: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onStatusChange: (String) -> Unit,
     onCreate: () -> Unit,
     onEdit: (Int) -> Unit,
     onCloseEditor: () -> Unit,
@@ -122,6 +124,33 @@ fun AdminRoomsScreen(
         Text("Tambah room", fontWeight = FontWeight.SemiBold)
     }
 
+    Spacer(Modifier.height(8.dp))
+
+    OutlinedTextField(
+        value = state.query,
+        onValueChange = onQueryChange,
+        label = { Text("Cari room (nama atau tipe)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(6.dp))
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            "" to "Semua",
+            "available" to "Tersedia",
+            "maintenance" to "Perbaikan",
+            "unavailable" to "Tidak tersedia"
+        ).forEach { (value, label) ->
+            FilterChip(
+                selected = state.statusFilter == value,
+                onClick = { onStatusChange(value) },
+                label = { Text(label, fontSize = 11.sp) }
+            )
+        }
+    }
+
     Spacer(Modifier.height(10.dp))
 
     when {
@@ -134,7 +163,11 @@ fun AdminRoomsScreen(
 
         state.rooms.isEmpty() -> Card(Modifier.fillMaxWidth()) {
             Text(
-                "Belum ada room di cabang ini. Tambahkan room pertama.",
+                if (state.query.isNotBlank() || state.statusFilter.isNotBlank()) {
+                    "Tidak ada room yang cocok dengan pencarian/filter. Kosongkan filter untuk melihat semua room."
+                } else {
+                    "Belum ada room di cabang ini. Tambahkan room pertama."
+                },
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp)

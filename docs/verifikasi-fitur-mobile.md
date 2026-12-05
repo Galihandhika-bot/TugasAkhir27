@@ -623,3 +623,22 @@ Bukti: `docs/screenshots/admin/17-pengaturan-aplikasi.png`.
 Catatan: tombol **+ Staf** dan blok peran staf hanya tampil untuk super admin (admin cabang
 melihat keterangan “Peran staf diatur super admin”), sesuai `BranchPolicy` di server.
 Bukti: `docs/screenshots/admin/18-peran-staf.png`.
+
+### 4w. Pencarian & filter daftar (B) — 2026-12-05, M2103K19PG
+
+| Layar | Uji | Hasil |
+|---|---|---|
+| Booking | cari `BK-TA3Z` | 34 booking → **1 booking** |
+| Tiket | tanggal kunjungan `2026-12-06` | 34 → **3 tiket** |
+| Tiket | lanjut chip **Lunas** | 3 → **1 tiket** |
+| Transaksi | rentang tgl bayar `2026-12-05`..`2026-12-05` | 34 → **3 transaksi** |
+| Transaksi | chip **Tunai di kasir** | tetap 3 (sesuai DB: 3 transaksi tunai pada tanggal itu) |
+| Transaksi | cari `ZZZ` | **0** (dulu tidak menyaring — bug server `q` sudah diperbaiki) |
+| Ruangan | cari `VVIP` | 6 → **2 room** |
+| Ruangan | chip **Perbaikan** | **0 room** + pesan “Tidak ada room yang cocok dengan pencarian/filter” |
+
+Catatan: filter tanggal transaksi memakai `paid_at` (tanggal bayar), jadi transaksi yang belum
+lunas tidak muncul saat filter tanggal aktif — sekarang tertulis di layar.
+
+Bukti: `docs/screenshots/admin/19-filter-transaksi.png`, `20-filter-tiket.png`,
+`21-filter-ruangan.png`.

@@ -309,6 +309,11 @@ booking) supaya aplikasi bisa menandai ketidakcocokan tanpa menghitung ulang.
 
 ---
 
+**Pencarian transaksi:** `q` (aplikasi) dan `search` (web) sama-sama diterima dan menyaring
+`booking_code`, nama pelanggan, dan email. Rentang tanggal memakai `date_from`/`date_to`
+(alias web: `start_date`/`end_date`) dan **berdasarkan `paid_at`** — transaksi yang belum
+lunas tidak ikut saat filter tanggal dipakai.
+
 ## 7. Ruangan
 
 | Method | Endpoint | Status |
@@ -354,6 +359,12 @@ Payload (`StoreRoomRequest` / `UpdateRoomRequest`):
 - Foto milik room lain lewat `{photo}` → `404`; room cabang lain → `403` (Policy).
 
 ---
+
+**Filter daftar ruangan (paritas web)**
+
+`GET /admin/rooms` menerima `q` (atau `search`) untuk nama/tipe dan `status`
+(`available|maintenance|unavailable`, huruf besar juga diterima). Status lain → **422**.
+Contoh: `GET /admin/rooms?q=vvip&status=available`.
 
 ## 8. Kategori ruangan & fasilitas
 
@@ -525,6 +536,9 @@ Perbaikan G5 (paritas web):
 | PATCH | `/users/{user}/role` | Sudah — `AdminUserApiTest` |
 | PATCH | `/users/{user}/status` | Sudah — `AdminUserApiTest` |
 | DELETE | `/users/{user}` | Sudah — `AdminUserApiTest` (ikut hapus booking) |
+
+Cakupan daftar: **admin cabang hanya melihat akun `role=user`** (sama seperti halaman web
+Pengguna); super admin melihat semua akun termasuk staf.
 
 Payload role: `{ "role": "user|admin|super_admin" }`.
 Payload status: `{ "status": "pending|active|inactive" }`.

@@ -18,6 +18,13 @@ data class AdminTransactionsUiState(
     val total: Int = 0,
     /** Kosong = semua status pembayaran. */
     val statusFilter: String = "",
+    /** Kosong = semua metode bayar; nilai lain mis. `cash_at_counter`, `gopay`. */
+    val methodFilter: String = "",
+    /** Rentang tanggal `YYYY-MM-DD` (dibayar pada). */
+    val dateFrom: String = "",
+    val dateTo: String = "",
+    /** Pencarian kode booking, nama, atau email pelanggan. */
+    val query: String = "",
     val error: String? = null,
     val notice: String? = null,
     val selected: AdminTransaction? = null,
@@ -49,6 +56,34 @@ class AdminTransactionsViewModel(app: Application) : AndroidViewModel(app) {
         if (status == _state.value.statusFilter) return
 
         _state.value = _state.value.copy(statusFilter = status, selected = null)
+        load(page = 1)
+    }
+
+    fun setMethod(method: String) {
+        if (method == _state.value.methodFilter) return
+
+        _state.value = _state.value.copy(methodFilter = method, selected = null)
+        load(page = 1)
+    }
+
+    fun setDateFrom(date: String) {
+        if (date == _state.value.dateFrom) return
+
+        _state.value = _state.value.copy(dateFrom = date.trim(), selected = null)
+        load(page = 1)
+    }
+
+    fun setDateTo(date: String) {
+        if (date == _state.value.dateTo) return
+
+        _state.value = _state.value.copy(dateTo = date.trim(), selected = null)
+        load(page = 1)
+    }
+
+    fun setQuery(query: String) {
+        if (query == _state.value.query) return
+
+        _state.value = _state.value.copy(query = query, selected = null)
         load(page = 1)
     }
 
@@ -112,6 +147,10 @@ class AdminTransactionsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repository.list(
                 paymentStatus = _state.value.statusFilter,
+                paymentMethod = _state.value.methodFilter,
+                dateFrom = _state.value.dateFrom,
+                dateTo = _state.value.dateTo,
+                query = _state.value.query,
                 page = page
             ) { transactions, currentPage, lastPage, total, error ->
                 if (error != null) {

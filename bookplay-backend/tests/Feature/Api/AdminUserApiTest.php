@@ -91,6 +91,40 @@ class AdminUserApiTest extends TestCase
         $this->assertFalse($emails->contains('budi@example.test'));
     }
 
+    public function test_branch_admin_list_excludes_staff_accounts(): void
+    {
+        $admin = $this->admin();
+        User::factory()->create([
+            'name' => 'Pelanggan Satu', 'role' => 'user', 'status' => 'active',
+            'email' => 'pelanggan.satu@example.test',
+        ]);
+
+        $response = $this->asAdmin($this->token($admin, $this->gedangan->id))
+            ->getJson('/api/v1/admin/users')
+            ->assertOk();
+
+        $roles = collect($response->json('data'))->pluck('role')->unique()->values()->all();
+
+        // Sama seperti halaman web Pengguna: admin cabang hanya melihat pelanggan.
+        $this->assertSame(['user'], $roles);
+        $this->assertFalse(collect($response->json('data'))->pluck('email')->contains('admin.users@example.test'));
+    }
+
+    public function test_super_admin_list_still_includes_staff_accounts(): void
+    {
+        $this->admin();
+        $super = User::factory()->create([
+            'email' => 'super.users@example.test', 'role' => 'super_admin', 'status' => 'active',
+        ]);
+
+        $emails = collect(
+            $this->asAdmin($this->token($super))->getJson('/api/v1/admin/users')->assertOk()->json('data')
+        )->pluck('email');
+
+        $this->assertTrue($emails->contains('admin.users@example.test'));
+        $this->assertTrue($emails->contains('super.users@example.test'));
+    }
+
     public function test_detail_loads_bookings_scoped_to_admin_branch(): void
     {
         $customer = User::factory()->create([

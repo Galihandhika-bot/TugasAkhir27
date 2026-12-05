@@ -16,6 +16,8 @@ class AdminTicketRepository(context: Context) {
         stage: String? = null,
         status: String? = null,
         query: String? = null,
+        dateFrom: String? = null,
+        dateTo: String? = null,
         page: Int = 1,
         done: (List<AdminTicket>, Int, Int, Int, String?) -> Unit
     ) {
@@ -23,6 +25,8 @@ class AdminTicketRepository(context: Context) {
             stage = stage?.takeIf { it.isNotBlank() },
             status = status?.takeIf { it.isNotBlank() },
             q = query?.takeIf { it.isNotBlank() },
+            dateFrom = dateFrom?.takeIf { it.isNotBlank() },
+            dateTo = dateTo?.takeIf { it.isNotBlank() },
             page = page
         ).deliverAdmin { response, error ->
             val paginated = response?.data

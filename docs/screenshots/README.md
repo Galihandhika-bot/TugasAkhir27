@@ -26,6 +26,9 @@ sesi admin super admin dengan cabang aktif **PlayBook Gedangan**.
 | `16-hari-tutup.png` | Hari tutup (tanggal libur per cabang/room) | Lainnya → Hari tutup |
 | `17-pengaturan-aplikasi.png` | Pengaturan aplikasi (super admin) | Lainnya → Pengaturan aplikasi |
 | `18-peran-staf.png` | Detail akun staf (ubah peran & cabang) | Pengguna → akun staf |
+| `19-filter-transaksi.png` | Transaksi + filter tanggal/metode/cari | Lainnya → Transaksi |
+| `20-filter-tiket.png` | Tiket + cari, tanggal kunjungan, status | Tab Tiket |
+| `21-filter-ruangan.png` | Ruangan + cari & filter status | Lainnya → Ruangan |
 
 Semua berkas **1080 × 2400**.
 

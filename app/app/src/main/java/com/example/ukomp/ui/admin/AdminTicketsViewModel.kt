@@ -18,6 +18,12 @@ data class AdminTicketsUiState(
     val total: Int = 0,
     /** Kosong = semua tahap; nilai lain: ready/playing/done. */
     val stage: String = "",
+    /** Pencarian kode tiket/booking atau nama pelanggan. */
+    val query: String = "",
+    /** Kosong = semua status pembayaran; nilai lain: unpaid/paid/used. */
+    val statusFilter: String = "",
+    /** Tanggal kunjungan `YYYY-MM-DD`; kosong = semua tanggal. */
+    val visitDate: String = "",
     val error: String? = null,
     val notice: String? = null,
     val selected: AdminTicket? = null,
@@ -53,6 +59,28 @@ class AdminTicketsViewModel(app: Application) : AndroidViewModel(app) {
         if (stage == _state.value.stage) return
 
         _state.value = _state.value.copy(stage = stage, selected = null)
+        load(page = 1)
+    }
+
+    fun setQuery(query: String) {
+        if (query == _state.value.query) return
+
+        _state.value = _state.value.copy(query = query, selected = null)
+        load(page = 1)
+    }
+
+    fun setStatus(status: String) {
+        if (status == _state.value.statusFilter) return
+
+        _state.value = _state.value.copy(statusFilter = status, selected = null)
+        load(page = 1)
+    }
+
+    fun setVisitDate(date: String) {
+        val clean = date.trim()
+        if (clean == _state.value.visitDate) return
+
+        _state.value = _state.value.copy(visitDate = clean, selected = null)
         load(page = 1)
     }
 
@@ -116,7 +144,15 @@ class AdminTicketsViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         viewModelScope.launch {
-            repository.list(stage = _state.value.stage, page = page) { tickets, currentPage, lastPage, total, error ->
+            repository.list(
+                stage = _state.value.stage,
+                status = _state.value.statusFilter,
+                query = _state.value.query,
+                // Satu kolom tanggal = satu hari penuh (server butuh rentang from/to).
+                dateFrom = _state.value.visitDate.takeIf { it.isNotBlank() },
+                dateTo = _state.value.visitDate.takeIf { it.isNotBlank() },
+                page = page
+            ) { tickets, currentPage, lastPage, total, error ->
                 if (error != null) {
                     _state.value = _state.value.copy(
                         loading = false,
