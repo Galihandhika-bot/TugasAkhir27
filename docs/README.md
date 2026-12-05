@@ -95,7 +95,7 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 | Verifikasi fitur mobile | `docs/verifikasi-fitur-mobile.md` | Cara menguji aplikasi Android terhadap backend |
 | Brand & ikon | `docs/brand/README.md` | Logo, ikon peluncur Android, skrip pembuatan ulang |
 | Rencana admin mobile | `docs/rencana-admin-mobile.md` | Lingkup, aturan A1–A8, DoD, milestone, uji negatif |
-| Kontrak admin API | `docs/api-admin.md` | Payload, status code, scope cabang, 80 route admin |
+| Kontrak admin API | `docs/api-admin.md` | Payload, status code, scope cabang, 88 route admin |
 | Tahap pengerjaan | `docs/tahap-pengerjaan.md` | Riwayat tiap tahap + bukti untuk BAB 4 |
 | Bukti 8 uji negatif | `docs/bukti-uji-negatif.md` | Pemetaan uji, perintah, hasil, regresi web, uji Android |
 | Sisa pekerjaan | `docs/sisa-pekerjaan.md` | Daftar task belum selesai (G6/G7, celah fitur, housekeeping) |

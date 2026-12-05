@@ -42,7 +42,7 @@ Gerbang yang belum lulus: **G5 selesai**, **G6 (pengujian/regresi)** dan
 | # | Task |
 |---|---|
 | C1 | ~~**Diagram arsitektur**~~ **SELESAI 2026-12-05** — `docs/diagram-arsitektur.md` + `docs/diagrams/arsitektur-bookplay.svg` (+ PNG 2×), tata letak sudah diperiksa |
-| C2 | ~~**Tabel 15 menu → layar → endpoint**~~ **SELESAI 2026-12-05** — `docs/pemetaan-menu-endpoint.md` (7 auth + 73 operasional = 80 route, dari `route:list`) |
+| C2 | ~~**Tabel 15 menu → layar → endpoint**~~ **SELESAI 2026-12-05** — `docs/pemetaan-menu-endpoint.md` (7 auth + 81 operasional = 88 route, dari `route:list`; diperbarui 2026-12-05) |
 | C3 | ~~Lampiran **15 screenshot**~~ **SELESAI 2026-12-05** — `docs/lampiran-screenshots.md`: 15 gambar + caption + endpoint pemanggil (Gambar A.1–A.15) |
 | C4 | ~~Lampiran **bukti uji**~~ **SELESAI 2026-12-05** — `docs/lampiran-bukti-uji.md`: ringkasan angka, tabel 8 uji negatif, bukti perangkat, perintah reproduksi, daftar “belum diuji” |
 | C5 | **Skrip + video demo 60 detik** (hasil B3–B4) |

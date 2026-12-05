@@ -2,14 +2,14 @@
 
 Bahan **C2** untuk BAB 4–5. Path kode di bawah ini relatif terhadap `bookplay-backend/` kecuali yang diawali
 `app/app/` (modul Android). Disusun dari kode, bukan dari rencana:
-`routes/api.php` (76 route admin + 7 route auth), `app/Http/Controllers/Admin/*`,
+`routes/api.php` (81 route admin operasional + 7 route auth), `app/Http/Controllers/Admin/*`,
 `app/app/src/main/java/com/example/ukomp/ui/admin/*Screen.kt`, dan
 `docs/screenshots/admin/` (15 tangkapan layar G6).
 
 | | |
 |---|---|
-| Diverifikasi | 2026-12-04 dengan `php artisan route:list --path=api/v1/admin` |
-| Jumlah route | **83** = 7 auth + 76 operasional |
+| Diverifikasi | 2026-12-05 dengan `php artisan route:list --path=api/v1/admin` |
+| Jumlah route | **88** = 7 auth + 81 operasional |
 | Prefix | `/api/v1/admin` (`app/Providers/RouteServiceProvider.php:33`) |
 | Middleware | `auth:sanctum` + `admin` + `admin.2fa` + `api.branch.scope` |
 
@@ -34,17 +34,16 @@ Bahan **C2** untuk BAB 4–5. Path kode di bawah ini relatif terhadap `bookplay-
 | 14 | Pengguna (`14-pengguna.png`) | `AdminUsersScreen` | `GET /users`, `GET|DELETE /users/{id}`, `PATCH /users/{id}/role`, `PATCH /users/{id}/status`, `GET|POST /staff`, `PATCH /staff/{id}`, `POST /staff/{id}/reset-two-factor` | 9 |
 | 15 | Transaksi (`15-transaksi.png`) | `AdminTransactionsScreen` | `GET /transactions`, `GET /transactions/{id}`, `PATCH /transactions/{id}/status` | 3 |
 
-Catatan: menu web **Operasional → Hari libur** (`GET/POST/DELETE /admin/closures`, B4) belum punya
-layar Android; penutupan tetap berlaku di server untuk semua klien.
+| 16 | Hari tutup (`16-hari-tutup.png`) | `AdminClosuresScreen` | `GET|POST /closures`, `DELETE /closures/{id}` | 3 |
+| 17 | Pengaturan aplikasi (`17-pengaturan-aplikasi.png`) | `AdminSettingsScreen` (super admin) | `GET|PUT /settings` | 2 |
 
-Catatan: halaman **Pengaturan aplikasi** (nama usaha, kontak CS, teks kebijakan) hanya ada di
-**web admin** (`GET/PUT /admin/settings`, super admin) — tidak punya layar Android admin.
-Nilainya dibaca aplikasi pelanggan lewat `GET /api/v1/app-settings` (publik). Lihat
-`docs/tahap-pengerjaan.md` Tahap 8.19.
+Catatan: aplikasi pelanggan membaca nilai pengaturan (nama usaha, kontak CS, kebijakan) lewat
+endpoint publik `GET /api/v1/app-settings`, bukan lewat menu admin. Lihat
+`docs/tahap-pengerjaan.md` Tahap 8.19 dan 8.23.
 
 \* `GET /branches` dipakai dua tempat (pemilih cabang di menu Lainnya dan menu Cabang),
 sehingga tidak dihitung dua kali. `POST /branch/switch` hanya dipakai pemilih cabang.
-Jumlah unik = 77 − 1 = **76** route operasional.
+Jumlah unik = 82 − 1 = **81** route operasional.
 
 ## Cara membaca untuk BAB 4
 
@@ -61,5 +60,5 @@ Jumlah unik = 77 − 1 = **76** route operasional.
 ```bash
 cd bookplay-backend
 php artisan route:list --path=api/v1/admin --json | python -c "import json,sys; d=json.load(sys.stdin); print(len(d))"
-# 83  (7 auth + 76 operasional)
+# 88  (7 auth + 81 operasional)
 ```
