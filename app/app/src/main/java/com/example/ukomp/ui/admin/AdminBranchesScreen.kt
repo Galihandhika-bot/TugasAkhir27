@@ -178,7 +178,7 @@ private fun BranchCard(
                 }
                 AssistChip(
                     onClick = {},
-                    label = { Text(if (branch.is_active) "Aktif" else "Nonaktif", fontSize = 10.sp) }
+                    label = { Text(if (branch.is_active) "Aktif" else "Nonaktif", fontSize = 11.sp) }
                 )
             }
 
@@ -188,7 +188,7 @@ private fun BranchCard(
             )
             Text(
                 listOfNotNull(branch.phone, branch.email).joinToString(" · ").ifBlank { "Alamat/telepon belum diisi" },
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
@@ -199,7 +199,7 @@ private fun BranchCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (isActiveBranch) {
-                    AssistChip(onClick = {}, label = { Text("Cabang aktif", fontSize = 10.sp) })
+                    AssistChip(onClick = {}, label = { Text("Cabang aktif", fontSize = 11.sp) })
                 } else {
                     OutlinedButton(onClick = onActivate, enabled = !busy && branch.is_active, modifier = Modifier.height(36.dp)) {
                         Text("Jadikan aktif", fontSize = 11.sp)

@@ -1,0 +1,147 @@
+{
+  "url": "/admin/staff",
+  "viewport": {
+    "vw": 390,
+    "vh": 844
+  },
+  "pageScroll": {
+    "scrollHeight": 993,
+    "clientHeight": 844,
+    "scrolls": true
+  },
+  "horizontalOverflow": 0,
+  "canScrollX": 0,
+  "widest": [
+    {
+      "tag": "table",
+      "cls": "w-full min-w-[760px] text-left text-sm",
+      "right": 777,
+      "w": 760
+    },
+    {
+      "tag": "thead",
+      "cls": "bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted",
+      "right": 777,
+      "w": 760
+    },
+    {
+      "tag": "tr",
+      "cls": "",
+      "right": 777,
+      "w": 760
+    },
+    {
+      "tag": "th",
+      "cls": "px-5 py-2.5 text-right font-medium",
+      "right": 777,
+      "w": 127
+    },
+    {
+      "tag": "tbody",
+      "cls": "divide-y divide-border-subtle",
+      "right": 777,
+      "w": 760
+    },
+    {
+      "tag": "tr",
+      "cls": "align-middle",
+      "right": 777,
+      "w": 760
+    }
+  ],
+  "chain": [
+    {
+      "tag": "table",
+      "cls": "w-full min-w-[760px] text-left text-sm",
+      "w": 760,
+      "overflowX": "visible",
+      "minWidth": "760px",
+      "display": "table"
+    },
+    {
+      "tag": "div",
+      "cls": "overflow-x-auto",
+      "w": 356,
+      "overflowX": "auto",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "div",
+      "cls": "",
+      "w": 356,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "section",
+      "cls": "rounded-lg border border-border-subtle bg-surface shadow-sm",
+      "w": 358,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "main",
+      "cls": "mx-auto w-full max-w-[1400px] p-4 sm:p-6 lg:p-8",
+      "w": 390,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "div",
+      "cls": "min-w-0 flex-1",
+      "w": 390,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "div",
+      "cls": "min-h-screen lg:flex",
+      "w": 390,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    }
+  ],
+  "tableSpill": [
+    {
+      "table": "w-full min-w-[760px] text-left text-sm",
+      "w": 760
+    }
+  ],
+  "mainMaxWidth": 390,
+  "textOverflowCount": 0,
+  "textOverflows": [],
+  "smallTargets": [
+    {
+      "tag": "button",
+      "text": "",
+      "w": 28,
+      "h": 28
+    },
+    {
+      "tag": "a",
+      "text": "Cabang",
+      "w": 41,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "Staf",
+      "w": 20,
+      "h": 24
+    }
+  ],
+  "fontSizes": {
+    "14px": 25,
+    "11px": 13,
+    "10px": 5,
+    "12px": 22,
+    "20px": 1
+  },
+  "activeElement": "BODY"
+}

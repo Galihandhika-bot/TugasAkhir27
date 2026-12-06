@@ -54,6 +54,8 @@
             :value="number_format($pendingBookings)"
             hint="Belum lunas, perlu ditindaklanjuti"
             icon="clock"
+            :attention="$pendingBookings > 0"
+            :href="$pendingBookings > 0 ? route('admin.bookings.index', ['payment_status' => 'unpaid']) : null"
         />
         <x-stat
             label="Ruangan terpakai"
@@ -131,7 +133,7 @@
                         @forelse ($latestBookings as $booking)
                             <tr class="transition-colors duration-150 hover:bg-surface-sunken/60">
                                 <td class="whitespace-nowrap px-5 py-3">
-                                    <a href="{{ route('admin.bookings.show', $booking) }}" class="font-medium text-text-primary hover:text-secondary hover:underline">
+                                    <a href="{{ route('admin.bookings.show', $booking) }}" class="tap-target font-medium text-text-primary hover:text-secondary hover:underline">
                                         {{ $booking->booking_code }}
                                     </a>
                                 </td>
@@ -218,7 +220,7 @@
                     <ul class="mt-5 space-y-1.5 border-t border-border-subtle pt-4">
                         @foreach ($rooms as $room)
                             <li class="flex items-center justify-between gap-3">
-                                <a href="{{ route('admin.rooms.edit', $room) }}" class="min-w-0 truncate text-sm text-text-secondary hover:text-text-primary hover:underline">{{ $room->name }}</a>
+                                <a href="{{ route('admin.rooms.edit', $room) }}" class="tap-target min-w-0 truncate text-sm text-text-secondary hover:text-text-primary hover:underline">{{ $room->name }}</a>
                                 <x-badge :variant="$room->is_closed ? 'danger' : ($room->status === 'Available' ? 'success' : 'warning')">
                                     {{ $room->is_closed ? 'Ditutup' : ($room->status === 'Available' ? 'Tersedia' : $room->status) }}
                                 </x-badge>

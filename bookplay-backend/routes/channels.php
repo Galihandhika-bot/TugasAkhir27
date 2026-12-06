@@ -26,5 +26,7 @@ Broadcast::channel('channel.admin.transactions', function ($user) {
 });
 
 Broadcast::channel('channel.admin.tickets', function ($user) {
-    return $user->role === 'admin' && $user->status === 'active';
+    // Super admin juga memantau halaman Check-in per cabang, jadi event
+    // check-in/check-out harus sampai ke perangkat mereka juga.
+    return in_array($user->role, ['admin', 'super_admin'], true) && $user->status === 'active';
 });

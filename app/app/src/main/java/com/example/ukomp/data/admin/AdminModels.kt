@@ -113,6 +113,54 @@ data class AdminCheckInResponse(
     val booking: AdminCheckInBooking? = null
 )
 
+/**
+ * Satu baris daftar "Menunggu check-in" dari `GET /admin/check-in/ready`.
+ *
+ * Endpoint ini mengembalikan **booking** (bukan tiket), sama seperti daftar di web,
+ * sehingga booking yang baru lunas dan belum punya baris tiket tetap muncul.
+ */
+data class AdminReadyBooking(
+    val id: Int = 0,
+    val booking_code: String = "",
+    val customer: String? = null,
+    val room: String? = null,
+    val booking_date: String? = null,
+    val start_time: String? = null,
+    val payment_status: String? = null
+)
+
+data class AdminReadyResponse(
+    val success: Boolean? = null,
+    val message: String? = null,
+    val data: List<AdminReadyBooking> = emptyList()
+)
+
+/**
+ * Satu baris tabel "Ruangan sedang berjalan" dari `GET /admin/check-in/running`.
+ *
+ * Kolomnya sengaja sama dengan tabel di halaman Check-in web (ruangan, kode booking,
+ * pelanggan, tanggal, mulai, selesai, jam check-in) — backend memakai satu query yang
+ * sama, jadi daftar di aplikasi tidak bisa berbeda dari web.
+ */
+data class AdminRunningBooking(
+    /** `ticket_id` null berarti baris tidak bisa di-check-out (sama seperti tombol disabled di web). */
+    val ticket_id: Int? = null,
+    val booking_code: String = "",
+    val customer: String? = null,
+    val room: String? = null,
+    val booking_date: String? = null,
+    val start_time: String? = null,
+    val end_time: String? = null,
+    /** Jam check-in (HH:mm); null bila tiket belum tercatat check-in. */
+    val checked_in_at: String? = null
+)
+
+data class AdminRunningResponse(
+    val success: Boolean? = null,
+    val message: String? = null,
+    val data: List<AdminRunningBooking> = emptyList()
+)
+
 /*
  * Dashboard — docs/api-admin.md bagian 2.
  */
@@ -759,7 +807,10 @@ data class AdminStaffRequest(
 /** Body ubah peran/cabang staf yang sudah ada (`PATCH /admin/staff/{user}`). */
 data class AdminStaffUpdateRequest(
     val role: String,
-    val branch_id: Int? = null
+    val branch_id: Int? = null,
+    /** Wajib bila perubahan menyentuh peran super admin (aksi ini = login ulang). */
+    val password: String? = null,
+    val code: String? = null
 )
 
 /** Respons tambah staf: kata sandi sementara hanya dikirim sekali. */
@@ -903,7 +954,11 @@ data class AdminBranchRequest(
 )
 
 data class AdminBranchSwitchRequest(
-    val branch_id: Int
+    val branch_id: Int,
+    /** Ganti cabang = login ulang: kata sandi admin wajib dikirim ulang. */
+    val password: String,
+    /** Kode Google Authenticator terbaru (atau kode pemulihan sekali pakai). */
+    val code: String
 )
 
 data class AdminActivityLogsResponse(

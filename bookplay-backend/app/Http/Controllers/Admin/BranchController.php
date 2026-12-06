@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Mail\BranchNotificationMail;
 use App\Models\Branch;
+use App\Services\AdminReauth;
 use App\Services\BranchActions;
 use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
@@ -86,21 +87,49 @@ class BranchController extends Controller
     }
 
     /** Ganti cabang aktif (super admin saja). */
-    public function switch(Request $request): RedirectResponse
+    /**
+     * Ganti cabang aktif (super admin).
+     *
+     * Sengaja diperlakukan sebagai login ulang: kata sandi + kode Google
+     * Authenticator wajib dikirim ulang supaya sesi yang tertinggal di meja
+     * admin tidak bisa memindahkan data ke cabang lain hanya dengan satu klik.
+     */
+    public function switch(Request $request, AdminReauth $reauth): RedirectResponse
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);
 
         $data = $request->validate([
             'branch_id' => ['required', 'integer'],
-        ], [], ['branch_id' => 'cabang']);
+            'password' => ['required', 'string'],
+            'code' => ['required', 'string', 'max:32'],
+        ], [], [
+            'branch_id' => 'cabang',
+            'password' => 'kata sandi',
+            'code' => 'kode 2FA',
+        ]);
+
+        $user = $request->user();
+        $failure = $reauth->failure($user, $data['password'], $data['code']);
+
+        if ($failure !== null) {
+            return back()
+                ->withErrors(['password' => $failure])
+                ->withInput(['branch_id' => $data['branch_id']]);
+        }
 
         try {
-            $result = $this->actions->switch($request->user(), (int) $data['branch_id']);
+            $result = $this->actions->switch($user, (int) $data['branch_id']);
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }
 
         $request->session()->put('admin_active_branch_id', $result['branch']?->id ?? 0);
+
+        ActivityLogger::log(
+            'branch.switch',
+            "Cabang aktif diganti menjadi {$result['branch']?->name} setelah verifikasi ulang 2FA.",
+            $result['branch']
+        );
 
         return redirect()->route('admin.dashboard')->with('success', $result['message']);
     }

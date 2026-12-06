@@ -32,7 +32,7 @@
 @endphp
 
 <div class="header">
-    <div class="brand">{{ config('app.name', 'BookPlay') }}</div>
+    <div class="brand">{{ config('app.name', 'PlayBook') }}</div>
     <div class="muted">{{ $booking->branch?->name ?? 'PlayBook' }}@if ($booking->branch?->address) &middot; {{ $booking->branch->address }}@endif @if ($booking->branch?->phone) &middot; {{ $booking->branch->phone }}@endif</div>
     <div class="invoice-title">INVOICE PEMBAYARAN</div>
     <div class="invoice-number">{{ $booking->booking_code }}</div>
@@ -141,7 +141,7 @@
 
 <div class="footer">
     Invoice ini dibuat otomatis setelah pembayaran berhasil. Simpan dokumen ini sebagai bukti pembayaran.<br>
-    {{ config('app.name', 'BookPlay') }} &middot; {{ $booking->booking_code }}
+    {{ config('app.name', 'PlayBook') }} &middot; {{ $booking->booking_code }}
 </div>
 </body>
 </html>

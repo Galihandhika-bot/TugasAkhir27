@@ -109,14 +109,14 @@
                     @forelse ($bookings as $booking)
                         <tr class="transition-colors duration-150 hover:bg-surface-sunken/60">
                             <td class="whitespace-nowrap px-5 py-3">
-                                <a href="{{ route('admin.bookings.show', $booking) }}" class="font-medium text-text-primary hover:text-secondary hover:underline">{{ $booking->booking_code }}</a>
+                                <a href="{{ route('admin.bookings.show', $booking) }}" class="tap-target font-medium text-text-primary hover:text-secondary hover:underline">{{ $booking->booking_code }}</a>
                             </td>
                             @if ($isSuperAdmin ?? false)
                                 <td class="whitespace-nowrap px-3 py-3 text-text-secondary">{{ $booking->branch?->name ?? '—' }}</td>
                             @endif
                             <td class="max-w-[200px] px-3 py-3">
                                 <p class="truncate text-text-primary">{{ $booking->user?->name ?? '—' }}</p>
-                                <p class="truncate text-xs text-text-muted">{{ $booking->user?->email ?? '—' }}</p>
+                                <p class="truncate text-xs text-text-muted" title="{{ $booking->user?->email }}">{{ $booking->user?->email ?? '—' }}</p>
                             </td>
                             <td class="px-3 py-3 text-text-secondary">{{ $booking->room?->name ?? '—' }}</td>
                             <td class="whitespace-nowrap px-3 py-3">

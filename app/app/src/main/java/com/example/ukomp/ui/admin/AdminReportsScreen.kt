@@ -29,6 +29,7 @@ import com.example.ukomp.data.admin.AdminFnbTopRow
 import com.example.ukomp.data.admin.AdminOccupancyRow
 import com.example.ukomp.data.admin.AdminReportData
 import com.example.ukomp.data.admin.AdminRevenueByDate
+import com.example.ukomp.rupiah
 
 /**
  * Laporan (G5): ringkasan pendapatan/booking, okupansi, F&B terlaris, per cabang,
@@ -200,7 +201,7 @@ fun AdminReportsScreen(
 @Composable
 private fun SummaryCards(data: AdminReportData) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard("Pendapatan", rupiahReport(data.revenue_total), Modifier.weight(1f))
+        StatCard("Pendapatan", rupiah(data.revenue_total), Modifier.weight(1f))
         StatCard("Booking", "${data.bookings_count}", Modifier.weight(1f))
     }
     Spacer(Modifier.height(6.dp))
@@ -210,7 +211,7 @@ private fun SummaryCards(data: AdminReportData) {
     }
     Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard("Penjualan F&B", rupiahReport(data.fnb_total), Modifier.weight(1f))
+        StatCard("Penjualan F&B", rupiah(data.fnb_total), Modifier.weight(1f))
         StatCard("Hari", "${data.revenue_by_date?.size ?: 0}", Modifier.weight(1f))
     }
 }
@@ -243,7 +244,7 @@ private fun RevenueRow(row: AdminRevenueByDate) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(row.date, fontSize = 12.sp)
-            Text(rupiahReport(row.amount), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(rupiah(row.amount), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -270,7 +271,7 @@ private fun FnbTopRowView(row: AdminFnbTopRow) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(row.item_name, fontSize = 12.sp)
-            Text("${row.total_qty}× · ${rupiahReport(row.total_subtotal)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${row.total_qty}× · ${rupiah(row.total_subtotal)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -281,10 +282,10 @@ private fun BranchRow(row: AdminBranchReportRow) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(row.branch_name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(rupiahReport(row.revenue), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(rupiah(row.revenue), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                "${row.bookings} booking · ${row.paid} lunas · F&B ${rupiahReport(row.fnb)}",
+                "${row.bookings} booking · ${row.paid} lunas · F&B ${rupiah(row.fnb)}",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -300,4 +301,3 @@ private fun reportStatusLabel(status: String): String = when (status) {
     else -> status
 }
 
-private fun rupiahReport(value: Long): String = "Rp%,d".format(value).replace(',', '.')

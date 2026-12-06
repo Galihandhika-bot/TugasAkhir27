@@ -24,6 +24,16 @@ class SuperAdminBranchTest extends TestCase
         return Branch::query()->where('code', Branch::BUDURAN)->firstOrFail();
     }
 
+    /** Muatan ganti cabang: kata sandi + kode 2FA (aksi ini diperlakukan login ulang). */
+    private function reauthPayload(User $user, int $branchId): array
+    {
+        return [
+            'branch_id' => $branchId,
+            'password' => 'password',
+            'code' => app(\App\Services\TotpService::class)->code((string) $user->two_factor_secret),
+        ];
+    }
+
     private function superAdmin(): User
     {
         return User::factory()->create([
@@ -53,7 +63,7 @@ class SuperAdminBranchTest extends TestCase
         Room::factory()->create(['branch_id' => $this->sedati()->id, 'name' => 'Sedati Room']);
 
         $this->actingAs($super)
-            ->post(route('admin.branch.switch'), ['branch_id' => 0])
+            ->post(route('admin.branch.switch'), $this->reauthPayload($super, 0))
             ->assertRedirect(route('admin.dashboard'))
             ->assertSessionHas('admin_active_branch_id', 0);
 
@@ -69,7 +79,7 @@ class SuperAdminBranchTest extends TestCase
         $super = $this->superAdmin();
 
         $this->actingAs($super)
-            ->post(route('admin.branch.switch'), ['branch_id' => 0])
+            ->post(route('admin.branch.switch'), $this->reauthPayload($super, 0))
             ->assertRedirect(route('admin.dashboard'));
 
         $this->actingAs($super)->post(route('admin.rooms.store'), [
@@ -93,7 +103,7 @@ class SuperAdminBranchTest extends TestCase
         ]);
 
         $this->actingAs($super)
-            ->post(route('admin.branch.switch'), ['branch_id' => $inactive->id])
+            ->post(route('admin.branch.switch'), $this->reauthPayload($super, $inactive->id))
             ->assertSessionHasErrors('branch_id');
 
         $this->assertNotSame($inactive->id, session('admin_active_branch_id'));
@@ -250,7 +260,7 @@ class SuperAdminBranchTest extends TestCase
         }
 
         $this->actingAs($super)
-            ->post(route('admin.branch.switch'), ['branch_id' => 0])
+            ->post(route('admin.branch.switch'), $this->reauthPayload($super, 0))
             ->assertRedirect(route('admin.dashboard'));
 
         $response = $this->actingAs($super)->get(route('admin.reports.export-csv', [

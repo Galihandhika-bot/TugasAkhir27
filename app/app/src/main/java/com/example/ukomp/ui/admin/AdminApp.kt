@@ -12,13 +12,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ukomp.data.admin.AdminSessionSignals
 
 /**
  * Titik masuk mode admin. Dipanggil dari halaman login pelanggan.
@@ -30,6 +35,11 @@ fun AdminApp(
     vm: AdminViewModel = viewModel()
 ) {
     val state by vm.state.collectAsState()
+
+    // Token ditolak server di layar mana pun → kembali ke login dengan pesan jelas.
+    LaunchedEffect(Unit) {
+        AdminSessionSignals.expired.collect { vm.sessionExpired() }
+    }
 
     val session = state.session
 

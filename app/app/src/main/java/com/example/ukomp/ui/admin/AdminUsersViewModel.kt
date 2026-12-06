@@ -25,6 +25,9 @@ data class AdminUsersUiState(
     val staffRole: String = "admin",
     val staffBranchId: Int? = null,
     val savingStaff: Boolean = false,
+    /** Verifikasi ulang untuk perubahan peran yang menyentuh super admin. */
+    val staffPassword: String = "",
+    val staffCode: String = "",
     val branches: List<AdminBranchSummary> = emptyList(),
     val creating: Boolean = false,
     val createName: String = "",
@@ -143,6 +146,14 @@ class AdminUsersViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(staffBranchId = branchId, error = null)
     }
 
+    fun setStaffPassword(value: String) {
+        _state.value = _state.value.copy(staffPassword = value, error = null)
+    }
+
+    fun setStaffCode(value: String) {
+        _state.value = _state.value.copy(staffCode = value, error = null)
+    }
+
     /** Simpan peran/cabang staf lewat `PATCH /admin/staff/{user}` (aturan server yang menilai). */
     fun saveStaff() {
         val user = _state.value.editing ?: return
@@ -156,12 +167,29 @@ class AdminUsersViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        // Naik/turun peran super admin = login ulang (kata sandi + kode 2FA).
+        val touchesSuperAdmin = role != user.role && (role == "super_admin" || user.role == "super_admin")
+        if (touchesSuperAdmin && (_state.value.staffPassword.isBlank() || _state.value.staffCode.isBlank())) {
+            _state.value = _state.value.copy(
+                error = "Perubahan peran super admin perlu login ulang: isi kata sandi dan kode Google Authenticator Anda."
+            )
+            return
+        }
+
         _state.value = _state.value.copy(savingStaff = true, error = null, notice = null)
 
         viewModelScope.launch {
-            repository.updateStaff(user.id, role, if (role == "super_admin") null else branchId) { _, message, error ->
+            repository.updateStaff(
+                id = user.id,
+                role = role,
+                branchId = if (role == "super_admin") null else branchId,
+                password = _state.value.staffPassword.takeIf { touchesSuperAdmin },
+                code = _state.value.staffCode.takeIf { touchesSuperAdmin }
+            ) { _, message, error ->
                 _state.value = _state.value.copy(
                     savingStaff = false,
+                    staffPassword = if (error == null) "" else _state.value.staffPassword,
+                    staffCode = if (error == null) "" else _state.value.staffCode,
                     notice = if (error == null) message ?: "Peran staf diperbarui." else null,
                     error = error
                 )

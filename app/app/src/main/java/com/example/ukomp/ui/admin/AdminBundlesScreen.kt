@@ -1,9 +1,13 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ukomp.ui.admin
 
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ukomp.data.admin.AdminBundle
 import com.example.ukomp.data.admin.AdminBundleFnbItem
+import com.example.ukomp.rupiah
 
 /**
  * Bundling (G4): daftar, form tambah/ubah, pilih kategori room + durasi dan
@@ -149,7 +154,7 @@ private fun BundleRow(bundle: AdminBundle, onClick: () -> Unit) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(bundle.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(rupiahBundle(bundle.price), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(rupiah(bundle.price), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Text(
@@ -278,7 +283,11 @@ private fun BundleEditor(
 
     Spacer(Modifier.height(8.dp))
     Text("Kategori room", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         state.categories.forEach { category ->
             FilterChip(
                 selected = categoryId == category.id,
@@ -359,8 +368,8 @@ private fun BundleEditor(
                         Column(Modifier.weight(1f)) {
                             Text(item.name, fontSize = 12.sp)
                             Text(
-                                "${item.category?.name ?: "-"} · ${rupiahBundle(item.price)}",
-                                fontSize = 10.sp,
+                                "${item.category?.name ?: "-"} · ${rupiah(item.price)}",
+                                fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -401,4 +410,3 @@ private fun BundleEditor(
     }
 }
 
-private fun rupiahBundle(value: Long): String = "Rp%,d".format(value).replace(',', '.')

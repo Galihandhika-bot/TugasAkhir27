@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ukomp.data.admin.AdminRoomCategory
 import com.example.ukomp.data.admin.AdminRoomFacility
+import com.example.ukomp.rupiah
 
 /**
  * Kategori ruangan + fasilitas (G4).
@@ -159,7 +160,7 @@ private fun CategoryRow(category: AdminRoomCategory, onClick: () -> Unit) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(category.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(rupiahKategori(category.price_per_hour), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(rupiah(category.price_per_hour), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Text(
@@ -595,4 +596,3 @@ private fun FacilityRow(
     }
 }
 
-private fun rupiahKategori(value: Long): String = "Rp%,d".format(value).replace(',', '.')

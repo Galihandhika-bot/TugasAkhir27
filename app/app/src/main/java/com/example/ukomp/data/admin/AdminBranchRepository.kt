@@ -39,9 +39,19 @@ class AdminBranchRepository(context: android.content.Context) {
         }
     }
 
-    fun switch(branchId: Int, done: (Int?, String?, String?) -> Unit) {
-        api.switchBranch(AdminBranchSwitchRequest(branchId)).deliverAdmin { response, error ->
-            done(response?.active_branch_id, response?.message, error)
-        }
+    /**
+     * Ganti cabang aktif (super admin). Server mewajibkan kata sandi + kode 2FA
+     * karena aksi ini diperlakukan sebagai login ulang.
+     */
+    fun switch(
+        branchId: Int,
+        password: String,
+        code: String,
+        done: (Int?, String?, String?) -> Unit
+    ) {
+        api.switchBranch(AdminBranchSwitchRequest(branchId, password.trim(), code.trim()))
+            .deliverAdmin { response, error ->
+                done(response?.active_branch_id, response?.message, error)
+            }
     }
 }

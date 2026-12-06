@@ -30,17 +30,31 @@ class CheckInController extends Controller
 
         $this->autoCheckOutExpired();
 
-        $runningBookings = $this->branch->scope(Booking::query())
-            ->with(['room', 'user', 'ticket'])
-            ->whereHas('ticket', function ($query): void {
-                $query->whereNotNull('checked_in_at')->whereNull('checked_out_at');
-            })
-            ->orderByDesc('booking_date')
-            ->orderBy('start_time')
-            ->get();
+        $runningBookings = $this->runningQuery()->get();
 
         // Tiket yang masih menunggu scan: dipakai sebagai pintasan di kartu input manual.
-        $readyBookings = $this->branch->scope(Booking::query())
+        $readyBookings = $this->readyQuery()->get();
+
+        return view('admin.check-in.index', [
+            'runningBookings' => $runningBookings,
+            'readyBookings' => $readyBookings,
+            // Super admin mode "semua cabang" hanya memantau; scan wajib pilih cabang.
+            'canScan' => ! $this->branch->isAllBranches(),
+        ]);
+    }
+
+    /**
+     * Daftar booking yang menunggu scan (maks 5), dipakai halaman Check-in dan
+     * aplikasi mobile sebagai pintasan input manual.
+     *
+     * Query disimpan di satu tempat supaya daftar di web dan mobile tidak
+     * berbeda: booking hari ini/ke depan, sudah lunas atau sudah diizinkan,
+     * dan tiketnya belum pernah dipindai (termasuk booking yang belum punya
+     * baris ticket sama sekali).
+     */
+    private function readyQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return $this->branch->scope(Booking::query())
             ->with(['room', 'user', 'ticket', 'transaction'])
             ->where('booking_date', '>=', now()->toDateString())
             ->whereIn('status', ['pending', 'confirmed'])
@@ -54,14 +68,69 @@ class CheckInController extends Controller
             })
             ->orderBy('booking_date')
             ->orderBy('start_time')
-            ->limit(5)
-            ->get();
+            ->limit(5);
+    }
 
-        return view('admin.check-in.index', [
-            'runningBookings' => $runningBookings,
-            'readyBookings' => $readyBookings,
-            // Super admin mode "semua cabang" hanya memantau; scan wajib pilih cabang.
-            'canScan' => ! $this->branch->isAllBranches(),
+    /**
+     * Booking yang tiketnya sudah check-in dan belum check-out. Dipakai tabel
+     * "Ruangan sedang berjalan" di halaman Check-in web **dan** endpoint mobile,
+     * supaya isi keduanya tidak mungkin berbeda.
+     */
+    private function runningQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return $this->branch->scope(Booking::query())
+            ->with(['room', 'user', 'ticket'])
+            ->whereHas('ticket', function ($query): void {
+                $query->whereNotNull('checked_in_at')->whereNull('checked_out_at');
+            })
+            ->orderByDesc('booking_date')
+            ->orderBy('start_time');
+    }
+
+    /** Endpoint mobile: ruangan yang sedang berjalan (kolom sama dengan tabel web). */
+    public function running(): JsonResponse
+    {
+        Gate::authorize('viewAny', Booking::class);
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->runningQuery()->get()->map(fn (Booking $booking) => [
+                'ticket_id' => $booking->ticket?->id,
+                'booking_code' => $booking->booking_code,
+                'customer' => $booking->user?->name,
+                'room' => $booking->room?->name,
+                'booking_date' => $booking->booking_date?->toDateString(),
+                'start_time' => substr((string) $booking->start_time, 0, 5),
+                'end_time' => substr((string) $booking->end_time, 0, 5),
+                'checked_in_at' => optional($booking->ticket?->checked_in_at)->format('H:i'),
+            ])->values(),
+        ]);
+    }
+
+    /** Endpoint mobile: daftar booking yang menunggu scan. */
+    public function ready(): JsonResponse
+    {
+        Gate::authorize('viewAny', Booking::class);
+
+        if ($this->branch->isAllBranches()) {
+            return response()->json([
+                'success' => true,
+                'data' => [],
+                'message' => 'Pilih cabang untuk melihat tiket yang menunggu check-in.',
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->readyQuery()->get()->map(fn (Booking $booking) => [
+                'id' => $booking->id,
+                'booking_code' => $booking->booking_code,
+                'customer' => $booking->user?->name,
+                'room' => $booking->room?->name,
+                'booking_date' => $booking->booking_date?->toDateString(),
+                'start_time' => substr((string) $booking->start_time, 0, 5),
+                'payment_status' => $booking->transaction?->payment_status,
+            ])->values(),
         ]);
     }
 

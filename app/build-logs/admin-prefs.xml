@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="adminToken">150|6Ayejt2RQJpdpdHPWx9waW08wPHoGqvcbbiIgL3e3f998335</string>
+    <string name="adminEmail">galihbebas48@gmail.com</string>
+    <string name="adminName">galih andhika</string>
+    <string name="adminRole">admin</string>
+    <int name="adminBranchId" value="1" />
+    <string name="adminBranchName">PlayBook Gedangan</string>
+    <boolean name="adminIsSuper" value="false" />
+</map>

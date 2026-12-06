@@ -9,13 +9,18 @@ plugins {
 // Reads a build config value from local.properties first (so Android Studio runs keep it),
 // then from a -P gradle property, then the fallback.
 fun configValue(key: String, fallback: String): String {
+    // Flag eksplisit `-P` MENANG atas local.properties. Sebelumnya terbalik: nilai
+    // lama di local.properties (mis. http://127.0.0.1:8000) diam-diam menimpa URL
+    // yang diberikan saat build, sehingga build dengan tunnel ngrok tetap memakai
+    // localhost dan aplikasi terus "sinkronisasi gagal".
+    providers.gradleProperty(key).orNull?.takeIf { it.isNotBlank() }?.let { return it }
+
     val localProps = Properties()
     val localFile = rootProject.file("local.properties")
     if (localFile.exists()) {
         localFile.inputStream().use { localProps.load(it) }
     }
-    return localProps.getProperty(key)?.takeIf { it.isNotBlank() }
-        ?: providers.gradleProperty(key).orElse(fallback).get()
+    return localProps.getProperty(key)?.takeIf { it.isNotBlank() } ?: fallback
 }
 
 android {

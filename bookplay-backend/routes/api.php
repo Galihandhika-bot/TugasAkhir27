@@ -173,6 +173,8 @@ Route::middleware(['auth:sanctum', 'admin', 'admin.2fa', 'api.branch.scope'])->p
     // dan pesan error tidak bercabang dua (A1 + A6). Controller itu sudah
     // mengembalikan JSON untuk request ber-Accept: application/json.
     Route::post('/check-in/lookup', [CheckInController::class, 'lookup'])->name('check-in.lookup');
+    Route::get('/check-in/ready', [CheckInController::class, 'ready'])->name('check-in.ready');
+    Route::get('/check-in/running', [CheckInController::class, 'running'])->name('check-in.running');
     Route::post('/bookings/{booking}/check-in', [CheckInController::class, 'checkIn'])->name('bookings.check-in');
     Route::post('/bookings/{booking}/allow-scan', [CheckInController::class, 'allowScan'])->name('bookings.allow-scan');
     Route::post('/bookings/{booking}/revoke-scan', [CheckInController::class, 'revokeScan'])->name('bookings.revoke-scan');

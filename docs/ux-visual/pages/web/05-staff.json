@@ -1,0 +1,39 @@
+{
+  "url": "/admin/staff",
+  "viewport": {
+    "vw": 1440,
+    "vh": 900
+  },
+  "pageScroll": {
+    "scrollHeight": 900,
+    "clientHeight": 900,
+    "scrolls": false
+  },
+  "horizontalOverflow": 0,
+  "tableSpill": [],
+  "mainMaxWidth": 1184,
+  "textOverflowCount": 0,
+  "textOverflows": [],
+  "smallTargets": [
+    {
+      "tag": "a",
+      "text": "Cabang",
+      "w": 41,
+      "h": 16
+    },
+    {
+      "tag": "a",
+      "text": "Staf",
+      "w": 20,
+      "h": 16
+    }
+  ],
+  "fontSizes": {
+    "14px": 25,
+    "11px": 8,
+    "10px": 5,
+    "12px": 24,
+    "24px": 1
+  },
+  "activeElement": "BODY"
+}

@@ -1,6 +1,9 @@
 package com.example.ukomp.ui.admin
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,40 +13,55 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+import com.example.ukomp.R
+import com.example.ukomp.ui.components.PrimaryAction
+import com.example.ukomp.ui.components.SectionCard
+
 /**
  * Login admin dua langkah: kata sandi, lalu kode Google Authenticator.
- * Akun yang belum mengaktifkan TOTP diarahkan ke layar aktivasi.
+ *
+ * Tampilannya sengaja dibedakan dari aplikasi pelanggan (latar netral, monogram
+ * PlayBook, keterangan keamanan) supaya staf langsung tahu ini pintu masuk
+ * berhak istimewa, bukan layar pelanggan biasa.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminLoginScreen(
     state: AdminUiState,
@@ -54,25 +72,67 @@ fun AdminLoginScreen(
     onStartOver: () -> Unit,
     onClose: () -> Unit
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Admin BookPlay", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-                    }
-                }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali ke aplikasi pelanggan",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                "PlayBook Admin",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-        ) {
+
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            Spacer(Modifier.height(16.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Logo yang sama dengan header panel admin, supaya layar masuk dan
+                // layar utama memakai tanda merek identik.
+                Image(
+                    painter = painterResource(R.drawable.admin_logo),
+                    contentDescription = "PlayBook",
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(
+                        when (state.stage) {
+                            AdminStage.PASSWORD -> "Masuk sebagai admin"
+                            AdminStage.TWO_FACTOR -> "Verifikasi dua langkah"
+                            AdminStage.SETUP -> "Aktifkan 2FA"
+                        },
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        when (state.stage) {
+                            AdminStage.PASSWORD -> "Khusus staf cabang dan super admin"
+                            AdminStage.TWO_FACTOR -> "Kode 6 digit dari Google Authenticator"
+                            AdminStage.SETUP -> "Sekali saja, sebelum akun dipakai"
+                        },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+
             when (state.stage) {
                 AdminStage.PASSWORD -> PasswordStep(state, onLogin)
                 AdminStage.TWO_FACTOR -> TwoFactorStep(state, onVerify, onRecovery, onStartOver)
@@ -80,13 +140,15 @@ fun AdminLoginScreen(
             }
 
             if (state.error != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    state.error,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp
-                )
+                Spacer(Modifier.height(14.dp))
+                ErrorNote(state.error)
             }
+
+            Spacer(Modifier.height(24.dp))
+
+            SecurityNote()
+
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
@@ -98,22 +160,21 @@ private fun PasswordStep(
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-
-    Text("Masuk sebagai admin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(6.dp))
-    Text(
-        "Gunakan akun admin cabang atau super admin. Setelah kata sandi, kamu akan diminta kode Google Authenticator.",
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(20.dp))
+    var showPassword by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
 
     OutlinedTextField(
         value = email,
         onValueChange = { email = it.trim() },
         label = { Text("Email admin") },
+        placeholder = { Text("nama@playbook.id") },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        shape = RoundedCornerShape(10.dp),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Email,
+            imeAction = ImeAction.Next
+        ),
+        keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
         modifier = Modifier.fillMaxWidth()
     )
     Spacer(Modifier.height(10.dp))
@@ -122,23 +183,47 @@ private fun PasswordStep(
         onValueChange = { password = it },
         label = { Text("Kata sandi") },
         singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        shape = RoundedCornerShape(10.dp),
+        visualTransformation = if (showPassword) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = { if (email.isNotBlank() && password.isNotBlank()) onLogin(email, password) }
+        ),
+        trailingIcon = {
+            IconButton(onClick = { showPassword = !showPassword }) {
+                Icon(
+                    if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (showPassword) "Sembunyikan kata sandi" else "Tampilkan kata sandi",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
         modifier = Modifier.fillMaxWidth()
     )
-    Spacer(Modifier.height(20.dp))
 
-    Button(
+    Spacer(Modifier.height(18.dp))
+
+    PrimaryAction(
+        text = "Lanjut",
         onClick = { onLogin(email, password) },
-        enabled = !state.loading && email.isNotBlank() && password.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().height(48.dp)
-    ) {
-        if (state.loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        } else {
-            Text("Lanjut", fontWeight = FontWeight.SemiBold)
-        }
-    }
+        enabled = email.isNotBlank() && password.isNotBlank(),
+        loading = state.loading
+    )
+
+    Spacer(Modifier.height(10.dp))
+
+    Text(
+        "Langkah berikutnya meminta kode Google Authenticator.",
+        fontSize = 11.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
@@ -152,66 +237,75 @@ private fun TwoFactorStep(
     var useRecovery by remember { mutableStateOf(false) }
     var recoveryCode by remember { mutableStateOf("") }
 
-    Text("Kode Google Authenticator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(6.dp))
-    Text(
-        "Buka aplikasi authenticator dan masukkan 6 digit yang tampil.",
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(20.dp))
-
     if (!useRecovery) {
         OutlinedTextField(
             value = code,
             onValueChange = { input -> code = input.filter { it.isDigit() }.take(6) },
-            label = { Text("6 digit kode") },
+            label = { Text("Kode authenticator") },
+            placeholder = { Text("000000") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            shape = RoundedCornerShape(10.dp),
+            textStyle = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 20.sp,
+                letterSpacing = 6.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.NumberPassword,
+                imeAction = ImeAction.Done
+            ),
             modifier = Modifier.fillMaxWidth()
         )
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Kode berganti tiap 30 detik. Pastikan jam ponsel otomatis.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
         Spacer(Modifier.height(16.dp))
-        Button(
+        PrimaryAction(
+            text = "Verifikasi",
             onClick = { onVerify(code) },
-            enabled = !state.loading && code.length == 6,
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            if (state.loading) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Text("Verifikasi", fontWeight = FontWeight.SemiBold)
-            }
-        }
+            enabled = code.length == 6,
+            loading = state.loading
+        )
+
+        Spacer(Modifier.height(8.dp))
         TextButton(onClick = { useRecovery = true }) {
-            Text("Ponsel hilang? Pakai kode pemulihan", fontSize = 13.sp)
+            Text("Ponsel hilang? Pakai kode pemulihan", fontSize = 12.sp)
         }
     } else {
         OutlinedTextField(
             value = recoveryCode,
             onValueChange = { recoveryCode = it.uppercase().take(9) },
-            label = { Text("Kode pemulihan (ABCD-EFGH)") },
+            label = { Text("Kode pemulihan") },
+            placeholder = { Text("ABCD-EFGH") },
             singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 16.sp),
             modifier = Modifier.fillMaxWidth()
         )
+
         Spacer(Modifier.height(16.dp))
-        Button(
+        PrimaryAction(
+            text = "Pakai kode pemulihan",
             onClick = { onRecovery(recoveryCode) },
-            enabled = !state.loading && recoveryCode.length >= 8,
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            if (state.loading) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Text("Pakai kode pemulihan", fontWeight = FontWeight.SemiBold)
-            }
-        }
+            enabled = recoveryCode.length >= 8,
+            loading = state.loading
+        )
+
+        Spacer(Modifier.height(8.dp))
         TextButton(onClick = { useRecovery = false }) {
-            Text("Kembali ke kode authenticator", fontSize = 13.sp)
+            Text("Kembali ke kode authenticator", fontSize = 12.sp)
         }
     }
 
+    Spacer(Modifier.height(4.dp))
     TextButton(onClick = onStartOver) {
-        Text("Mulai ulang login", fontSize = 13.sp)
+        Text("Mulai ulang login", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -223,54 +317,117 @@ private fun SetupStep(
 ) {
     var code by remember { mutableStateOf("") }
 
-    Text("Aktifkan Google Authenticator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    Spacer(Modifier.height(6.dp))
     Text(
-        "Akun ini belum punya 2FA. Tambahkan kunci berikut di aplikasi authenticator, lalu masukkan kode pertama.",
-        fontSize = 13.sp,
+        "Tambahkan kunci ini di aplikasi authenticator, lalu masukkan kode pertama yang muncul.",
+        fontSize = 12.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(12.dp))
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Kunci manual", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SectionCard {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                "Kunci manual",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 if (state.setupSecret.isBlank()) "Memuat kunci…" else state.setupSecret,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Start,
+                fontSize = 15.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.fillMaxWidth()
             )
         }
     }
 
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(14.dp))
     OutlinedTextField(
         value = code,
         onValueChange = { input -> code = input.filter { it.isDigit() }.take(6) },
-        label = { Text("Kode pertama dari authenticator") },
+        label = { Text("Kode pertama") },
+        placeholder = { Text("000000") },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        shape = RoundedCornerShape(10.dp),
+        textStyle = TextStyle(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 20.sp,
+            letterSpacing = 6.sp,
+            fontWeight = FontWeight.Medium
+        ),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.NumberPassword,
+            imeAction = ImeAction.Done
+        ),
         modifier = Modifier.fillMaxWidth()
     )
+
     Spacer(Modifier.height(16.dp))
-    Button(
+    PrimaryAction(
+        text = "Aktifkan & masuk",
         onClick = { onConfirmSetup(code) },
-        enabled = !state.loading && code.length == 6 && state.setupSecret.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().height(48.dp)
-    ) {
-        if (state.loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        } else {
-            Text("Aktifkan & masuk", fontWeight = FontWeight.SemiBold)
-        }
-    }
-    Spacer(Modifier.height(6.dp))
+        enabled = code.length == 6 && state.setupSecret.isNotBlank(),
+        loading = state.loading
+    )
+
+    Spacer(Modifier.height(4.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         TextButton(onClick = onStartOver) {
-            Text("Mulai ulang login", fontSize = 13.sp)
+            Text("Mulai ulang login", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ErrorNote(message: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                message,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecurityNote() {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                "Akses ini tercatat di log aktivitas. Jangan bagikan kata sandi atau kode authenticator, " +
+                    "dan selalu keluar setelah memakai perangkat bersama.",
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+                textAlign = TextAlign.Start
+            )
         }
     }
 }

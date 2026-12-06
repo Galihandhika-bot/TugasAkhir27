@@ -1,0 +1,196 @@
+{
+  "url": "/admin/bookings",
+  "viewport": {
+    "vw": 390,
+    "vh": 844
+  },
+  "pageScroll": {
+    "scrollHeight": 2110,
+    "clientHeight": 844,
+    "scrolls": true
+  },
+  "horizontalOverflow": 0,
+  "canScrollX": 0,
+  "widest": [
+    {
+      "tag": "table",
+      "cls": "w-full min-w-[900px] text-left text-sm",
+      "right": 1161,
+      "w": 1144
+    },
+    {
+      "tag": "thead",
+      "cls": "bg-surface-sunken text-[11px] uppercase tracking-wide text-text-muted",
+      "right": 1161,
+      "w": 1144
+    },
+    {
+      "tag": "tr",
+      "cls": "",
+      "right": 1161,
+      "w": 1144
+    },
+    {
+      "tag": "th",
+      "cls": "px-5 py-2.5 text-right font-medium",
+      "right": 1161,
+      "w": 120
+    },
+    {
+      "tag": "tbody",
+      "cls": "divide-y divide-border-subtle",
+      "right": 1161,
+      "w": 1144
+    },
+    {
+      "tag": "tr",
+      "cls": "transition-colors duration-150 hover:bg-surface-sunken/60",
+      "right": 1161,
+      "w": 1144
+    }
+  ],
+  "chain": [
+    {
+      "tag": "table",
+      "cls": "w-full min-w-[900px] text-left text-sm",
+      "w": 1144,
+      "overflowX": "visible",
+      "minWidth": "900px",
+      "display": "table"
+    },
+    {
+      "tag": "div",
+      "cls": "overflow-x-auto",
+      "w": 356,
+      "overflowX": "auto",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "div",
+      "cls": "",
+      "w": 356,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "section",
+      "cls": "rounded-lg border border-border-subtle bg-surface shadow-sm",
+      "w": 358,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "main",
+      "cls": "mx-auto w-full max-w-[1400px] p-4 sm:p-6 lg:p-8",
+      "w": 390,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "div",
+      "cls": "min-w-0 flex-1",
+      "w": 390,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    },
+    {
+      "tag": "div",
+      "cls": "min-h-screen lg:flex",
+      "w": 390,
+      "overflowX": "visible",
+      "minWidth": "0px",
+      "display": "block"
+    }
+  ],
+  "tableSpill": [
+    {
+      "table": "w-full min-w-[900px] text-left text-sm",
+      "w": 1144
+    }
+  ],
+  "mainMaxWidth": 390,
+  "textOverflowCount": 1,
+  "textOverflows": [
+    {
+      "tag": "p",
+      "text": "walkin+qfhhxgmlrs@walkin.playbook.local",
+      "sw": 225,
+      "cw": 176
+    }
+  ],
+  "smallTargets": [
+    {
+      "tag": "button",
+      "text": "",
+      "w": 28,
+      "h": 28
+    },
+    {
+      "tag": "a",
+      "text": "Operasional",
+      "w": 64,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "Booking",
+      "w": 44,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "BK-B3CILZW1O1",
+      "w": 107,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "BK-TA3ZDYOIAO",
+      "w": 107,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "BK-5871207220",
+      "w": 100,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "BK-1558783305",
+      "w": 100,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "BK-1986520772",
+      "w": 100,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "BK-MWDZXTUCSI",
+      "w": 114,
+      "h": 24
+    },
+    {
+      "tag": "a",
+      "text": "BK-UJITRX-6569",
+      "w": 104,
+      "h": 24
+    }
+  ],
+  "fontSizes": {
+    "14px": 123,
+    "11px": 11,
+    "10px": 5,
+    "12px": 108,
+    "20px": 1
+  },
+  "activeElement": "BODY"
+}

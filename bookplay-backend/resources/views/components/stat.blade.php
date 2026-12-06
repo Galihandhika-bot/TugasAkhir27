@@ -6,6 +6,9 @@
     'deltaLabel' => null,
     'icon' => null,
     'href' => null,
+    // Angka yang harus segera ditindaklanjuti (mis. menunggu pembayaran)
+    // diberi aksen amber supaya tidak sama bobotnya dengan angka informasi.
+    'attention' => false,
 ])
 
 @php
@@ -13,14 +16,17 @@
     $isFlat = is_numeric($delta) && (float) $delta === 0.0;
     $deltaTone = $isFlat ? 'text-text-muted' : ($isUp ? 'text-success' : 'text-error');
     $tag = $href ? 'a' : 'div';
+    $shell = 'group block rounded-lg border bg-surface p-4 shadow-sm transition-colors duration-150 '
+        .($attention ? 'border-warning/30 bg-warning-light/40 ' : 'border-border-subtle ')
+        .($href ? 'hover:border-border-strong' : '');
 @endphp
 
 <{{ $tag }}
     @if ($href) href="{{ $href }}" @endif
-    {{ $attributes->merge(['class' => 'group block rounded-lg border border-border-subtle bg-surface p-4 shadow-sm transition-colors duration-150 '.($href ? 'hover:border-border-strong' : '')]) }}
+    {{ $attributes->merge(['class' => $shell]) }}
 >
     <div class="flex items-start justify-between gap-3">
-        <p class="text-xs font-medium uppercase tracking-wide text-text-muted">{{ $label }}</p>
+        <p class="text-xs font-medium uppercase tracking-wide {{ $attention ? 'text-warning' : 'text-text-muted' }}">{{ $label }}</p>
         @if ($icon)
             <span class="rounded-md bg-surface-sunken p-1.5 text-text-muted group-hover:text-text-secondary">
                 <x-icon name="{{ $icon }}" class="size-4" />

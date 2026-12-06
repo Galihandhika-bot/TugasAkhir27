@@ -12,20 +12,21 @@
 <body class="min-h-screen bg-background text-text-primary antialiased">
     <div id="toast-root" class="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6"></div>
 
-    {{-- Satu kolom, mengalir ke bawah: formulir dulu supaya langsung bisa dipakai,
-         ringkasan operasional di bawahnya sebagai konteks tambahan. --}}
+    {{-- Satu kolom: formulir dan konteks berada dalam satu kartu supaya tidak
+         terlihat seperti halaman tanpa gaya. --}}
     <main class="flex min-h-screen items-center justify-center px-5 py-10 sm:py-14">
       <div class="w-full max-w-[440px]">
+        <div class="rounded-lg border border-border-subtle bg-surface p-6 shadow-sm sm:p-8">
         <header class="flex items-center gap-2.5">
             <img src="{{ asset('brand/playbook-logo-32.png?v=2') }}" alt="PlayBook" width="32" height="32" class="size-8 rounded-md">
             <span class="text-sm font-semibold tracking-tight">PlayBook</span>
-            <span class="ml-1 rounded-full border border-border-strong px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-text-muted">
+            <span class="ml-1 rounded-full border border-border-strong px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-text-secondary">
                 Console staf
             </span>
         </header>
 
-        <h1 class="mt-8 text-[22px] font-semibold leading-8 tracking-tight">Masuk ke dasbor</h1>
-        <p class="mt-1.5 text-sm text-text-secondary">Masuk dengan email dan kata sandi akun admin, lalu masukkan kode 6 digit dari <span class="font-medium text-text-primary">Google Authenticator</span>.</p>
+        <h1 class="mt-6 text-2xl font-semibold leading-9 tracking-tight">Masuk ke dasbor</h1>
+        <p class="mt-1.5 text-sm leading-6 text-text-secondary">Masuk dengan email dan kata sandi akun admin, lalu masukkan kode 6 digit dari <span class="font-medium text-text-primary">Google Authenticator</span>.</p>
 
         @if (session('success'))
             <div role="status" class="mt-6 flex items-start gap-2.5 rounded-sm border border-success/25 bg-success-light px-3.5 py-3">
@@ -63,7 +64,7 @@
             <div>
                 <div class="mb-1.5 flex items-baseline justify-between gap-3">
                     <label for="password" class="block text-xs font-medium text-text-secondary">Kata sandi</label>
-                    <a href="{{ route('admin.password.request') }}" class="text-xs font-medium text-secondary hover:underline">Lupa sandi?</a>
+                    <a href="{{ route('admin.password.request') }}" class="tap-target text-xs font-medium text-secondary hover:underline">Lupa sandi?</a>
                 </div>
                 <div class="relative">
                     <input id="password" name="password" type="password" autocomplete="current-password" required
@@ -98,12 +99,13 @@
         </form>
 
         <p class="mt-4 text-xs leading-relaxed text-text-muted">
-            Belum punya akun? <a href="{{ route('admin.register') }}" class="font-medium text-secondary hover:underline">Daftar akun admin</a>
-            lebih dulu, lalu masuk dengan email tersebut dan aktifkan Google Authenticator pada langkah berikutnya.
-            Lupa kata sandi? Gunakan tautan “Lupa sandi?” di atas — verifikasi 2FA tetap diminta setelahnya.
+            Belum punya akun admin?
+            <a href="{{ route('admin.register') }}" class="tap-target font-medium text-secondary hover:underline">Daftar akun admin</a>
         </p>
 
-        <footer class="mt-8 border-t border-border-subtle pt-4 text-xs text-text-muted">
+        </div>
+
+        <footer class="mt-6 text-center text-xs text-text-muted">
             &copy; {{ date('Y') }} PlayBook · Akses khusus staf
         </footer>
       </div>

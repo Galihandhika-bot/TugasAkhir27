@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
+import com.example.ukomp.rupiah
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -295,7 +296,7 @@ fun RoomThumbnail(
 
 @Composable
 fun PriceLabel(amount: Int, suffix: String = "per jam") = Text(
-    text = "Rp" + "%,d".format(amount).replace(',', '.') + " $suffix",
+    text = "${rupiah(amount)} $suffix",
     fontWeight = FontWeight.SemiBold,
     fontSize = 13.sp,
     color = MaterialTheme.colorScheme.onSurface

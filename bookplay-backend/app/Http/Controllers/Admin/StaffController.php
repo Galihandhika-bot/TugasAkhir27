@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreStaffRequest;
 use App\Models\Branch;
 use App\Models\User;
+use App\Services\AdminReauth;
 use App\Services\StaffActions;
 use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
@@ -49,7 +50,7 @@ class StaffController extends Controller
         );
     }
 
-    public function update(Request $request, User $user): RedirectResponse
+    public function update(Request $request, User $user, AdminReauth $reauth): RedirectResponse
     {
         Gate::authorize('viewAny', Branch::class);
 
@@ -67,6 +68,23 @@ class StaffController extends Controller
             'role' => 'peran',
             'branch_id' => 'cabang',
         ]);
+
+        // Naik/turun peran super admin = pindah tingkat akses, jadi diperlakukan
+        // sebagai login ulang: kata sandi + kode 2FA admin yang sedang bertindak.
+        $touchesSuperAdmin = $data['role'] !== $user->role
+            && ($user->role === 'super_admin' || $data['role'] === 'super_admin');
+
+        if ($touchesSuperAdmin) {
+            $failure = $reauth->failure(
+                $request->user(),
+                $request->input('password'),
+                $request->input('code')
+            );
+
+            if ($failure !== null) {
+                return back()->withErrors(['password' => $failure]);
+            }
+        }
 
         if ($user->role === 'super_admin' && $data['role'] !== 'super_admin') {
             $otherSuperAdmins = User::query()

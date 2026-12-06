@@ -2,8 +2,11 @@ package com.example.ukomp.ui.admin
 
 import androidx.activity.compose.BackHandler
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +44,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ukomp.data.admin.AdminTicket
+import com.example.ukomp.formatWaktu
+import com.example.ukomp.rupiah
+import com.example.ukomp.tanggalId
+import com.example.ukomp.ui.components.StatusPill
+import com.example.ukomp.ui.theme.StatusTone
 
 /**
  * Daftar tiket cabang aktif + panel detail dengan check-out.
  *
  * Check-out selalu lewat dialog konfirmasi karena menutup sesi pelanggan.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminTicketsScreen(
     state: AdminTicketsUiState,
@@ -78,6 +94,12 @@ fun AdminTicketsScreen(
         }
 
         TextButton(onClick = onRefresh, enabled = !state.loading) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
             Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
         }
     }
@@ -88,6 +110,9 @@ fun AdminTicketsScreen(
         value = state.query,
         onValueChange = onQueryChange,
         label = { Text("Cari kode tiket/booking atau nama") },
+        leadingIcon = {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+        },
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
@@ -99,6 +124,9 @@ fun AdminTicketsScreen(
         onValueChange = onVisitDateChange,
         label = { Text("Tanggal kunjungan (YYYY-MM-DD)") },
         placeholder = { Text("kosongkan = semua tanggal") },
+        leadingIcon = {
+            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+        },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
         modifier = Modifier.fillMaxWidth()
@@ -106,7 +134,11 @@ fun AdminTicketsScreen(
 
     Spacer(Modifier.height(8.dp))
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         listOf(
             "all" to "Semua",
             "ready" to "Siap main",
@@ -123,7 +155,11 @@ fun AdminTicketsScreen(
 
     Spacer(Modifier.height(6.dp))
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         listOf(
             "" to "Semua status",
             "unpaid" to "Belum bayar",
@@ -201,16 +237,25 @@ fun AdminTicketsScreen(
 
 @Composable
 private fun TicketRow(ticket: AdminTicket, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        // Sama seperti kartu di tab Booking: putih + border tipis, bukan tint biru-abu
+        // di atas latar biru-abu muda.
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    ticket.ticket_code ?: "BOOKPLAY:${ticket.booking?.booking_code ?: "-"}",
+                    // Jangan tampilkan prefix protokol "BOOKPLAY:" ke pengguna; kode booking
+                    // sudah cukup dikenali dan lebih pendek.
+                    ticket.booking?.booking_code ?: ticket.ticket_code.orEmpty().removePrefix("BOOKPLAY:"),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(bookingTicketLabel(ticket.status), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                StatusPill(bookingTicketLabel(ticket.status), ticketTone(ticket.status))
             }
 
             Spacer(Modifier.height(4.dp))
@@ -220,7 +265,7 @@ private fun TicketRow(ticket: AdminTicket, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "${ticket.booking?.booking_date ?: "-"} · ${ticket.booking?.start_time ?: "-"}–${ticket.booking?.end_time ?: "-"}",
+                "${tanggalId(ticket.booking?.booking_date)} · ${ticket.booking?.start_time ?: "-"}–${ticket.booking?.end_time ?: "-"}",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -283,7 +328,7 @@ private fun TicketDetailPanel(
             DetailRow("Email", ticket.booking?.customer_email ?: "-")
             DetailRow("Ruangan", ticket.booking?.room ?: "-")
             DetailRow("Cabang", ticket.booking?.branch?.name ?: "-")
-            DetailRow("Tanggal", ticket.booking?.booking_date ?: "-")
+            DetailRow("Tanggal", tanggalId(ticket.booking?.booking_date))
             DetailRow("Jam", "${ticket.booking?.start_time ?: "-"} – ${ticket.booking?.end_time ?: "-"}")
             DetailRow("Durasi", "${ticket.booking?.duration_hours ?: 0} jam")
             DetailRow("Total", rupiah(ticket.booking?.total_amount ?: 0))
@@ -347,7 +392,6 @@ private fun DetailRow(label: String, value: String) {
     }
 }
 
-private fun rupiah(value: Long): String = "Rp%,d".format(value).replace(',', '.')
 
 private fun ticketPaymentLabel(status: String?): String = when (status) {
     "paid" -> "Lunas"
@@ -357,6 +401,13 @@ private fun ticketPaymentLabel(status: String?): String = when (status) {
     "expired" -> "Kedaluwarsa"
     null, "" -> "-"
     else -> status
+}
+
+/** Warna pil status tiket: aktif/sedang main hijau, belum lunas kuning, sisanya netral. */
+private fun ticketTone(status: String?): StatusTone = when (status?.lowercase()) {
+    "paid", "checked_in" -> StatusTone.Success
+    "unpaid" -> StatusTone.Warning
+    else -> StatusTone.Neutral
 }
 
 private fun bookingTicketLabel(status: String?): String = when (status) {

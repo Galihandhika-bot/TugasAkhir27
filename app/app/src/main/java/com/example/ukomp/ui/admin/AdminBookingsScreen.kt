@@ -3,20 +3,30 @@ package com.example.ukomp.ui.admin
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -37,12 +47,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ukomp.data.admin.AdminBooking
+import com.example.ukomp.formatWaktu
+import com.example.ukomp.rupiah
+import com.example.ukomp.tanggalId
+import com.example.ukomp.ui.components.StatusPill
+import com.example.ukomp.ui.theme.StatusTone
 
 /**
  * Daftar booking cabang aktif + panel detail dengan aksi admin.
  *
  * Aksi yang mengubah keadaan (batalkan) selalu lewat dialog konfirmasi.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminBookingsScreen(
     state: AdminBookingsUiState,
@@ -115,13 +131,25 @@ fun AdminBookingsScreen(
         }
 
         TextButton(onClick = onRefresh, enabled = !state.loading) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
             Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
         }
     }
 
     Spacer(Modifier.height(4.dp))
-    OutlinedButton(onClick = onWalkInOpen, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-        Text("Booking baru (walk-in)", fontSize = 13.sp)
+    Button(onClick = onWalkInOpen, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+        Icon(
+            Icons.Default.Add,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text("Booking baru (walk-in)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 
     Spacer(Modifier.height(8.dp))
@@ -130,13 +158,22 @@ fun AdminBookingsScreen(
         value = state.query,
         onValueChange = onQueryChange,
         label = { Text("Cari kode booking, nama, atau email") },
+        leadingIcon = {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+        },
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
 
     Spacer(Modifier.height(8.dp))
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Lima filter sekaligus tampil: di layar 360dp "Dibatalkan" dulu terpotong di
+    // tepi kanan dan tidak terlihat sama sekali (hanya huruf "D" yang tampak).
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         FilterChip(
             selected = state.statusFilter.isBlank(),
             onClick = { onFilter("") },
@@ -201,7 +238,15 @@ fun AdminBookingsScreen(
 
 @Composable
 private fun BookingRow(booking: AdminBooking, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        // Permukaan kartu disamakan dengan putih `surface` + border tipis. Sebelumnya
+        // kartu memakai tint biru-abu bawaan Material di atas latar yang juga biru-abu
+        // muda, sehingga batas kartu samar dan warnanya terbaca "kotor".
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
@@ -220,17 +265,18 @@ private fun BookingRow(booking: AdminBooking, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "${booking.booking_date ?: "-"} · ${booking.start_time ?: "-"}–${booking.end_time ?: "-"}",
+                "${tanggalId(booking.booking_date)} · ${booking.start_time ?: "-"}–${booking.end_time ?: "-"} · ${bookingStatusLabel(booking.status)}",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(Modifier.height(6.dp))
+            // Satu pil saja per kartu (status pembayaran = yang paling perlu ditindak).
+            // Status tiket dulu tampil sebagai pil kedua berwarna putih/abu sehingga
+            // maknanya kabur; sekarang cukup teks redup di baris jadwal di atas.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusPill(bookingStatusLabel(booking.status), accent = true)
-                StatusPill(bookingPaymentLabel(booking.payment_status), accent = booking.payment_status == "paid")
-                if (booking.ticket_status != null) {
-                    StatusPill(bookingTicketLabel(booking.ticket_status), accent = booking.ticket_status == "paid")
+                if (!booking.payment_status.isNullOrBlank()) {
+                    StatusPill(bookingPaymentLabel(booking.payment_status), paymentTone(booking.payment_status))
                 }
             }
         }
@@ -287,7 +333,7 @@ private fun BookingDetailPanel(
             Spacer(Modifier.height(10.dp))
             DetailLine("Ruangan", booking.room ?: "-")
             DetailLine("Cabang", booking.branch?.name ?: "-")
-            DetailLine("Tanggal", booking.booking_date ?: "-")
+            DetailLine("Tanggal", tanggalId(booking.booking_date))
             DetailLine("Jam", "${booking.start_time ?: "-"} – ${booking.end_time ?: "-"}")
             DetailLine("Durasi", "${booking.duration_hours ?: 0} jam")
             DetailLine("Bundling", booking.bundle ?: "-")
@@ -451,7 +497,7 @@ private fun BookingDetailPanel(
                                     Text(
                                         "${rupiah(item.price)} · stok ${item.quantity ?: 0}" +
                                             if (item.is_available) "" else " · tidak tersedia",
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -500,16 +546,6 @@ private fun DetailLine(label: String, value: String) {
 }
 
 @Composable
-private fun StatusPill(label: String, accent: Boolean) {
-    Text(
-        label,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Medium,
-        color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    )
-}
-
-@Composable
 private fun NoticeLine(message: String, success: Boolean) {
     Card(Modifier.fillMaxWidth()) {
         Text(
@@ -542,7 +578,14 @@ private fun EmptyCard(title: String, description: String) {
     }
 }
 
-private fun rupiah(value: Long): String = "Rp%,d".format(value).replace(',', '.')
+
+/** Warna pil pembayaran: lunas hijau, belum bayar kuning, gagal merah, sisanya netral. */
+private fun paymentTone(status: String?): StatusTone = when (status?.lowercase()) {
+    "paid" -> StatusTone.Success
+    "pending", "unpaid" -> StatusTone.Warning
+    "failed", "expired" -> StatusTone.Danger
+    else -> StatusTone.Neutral
+}
 
 private fun bookingStatusLabel(status: String): String = when (status) {
     "pending" -> "Menunggu"
@@ -705,7 +748,7 @@ private fun WalkInForm(
                     Text(item.name, fontSize = 12.sp)
                     Text(
                         "${rupiah(item.price)} · stok ${item.quantity ?: 0}",
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

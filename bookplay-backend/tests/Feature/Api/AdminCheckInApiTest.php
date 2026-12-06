@@ -117,6 +117,35 @@ class AdminCheckInApiTest extends TestCase
         return $this->withHeader('Authorization', 'Bearer '.$token);
     }
 
+    public function test_ready_list_contains_bookings_without_ticket(): void
+    {
+        $booking = $this->booking($this->gedangan, 'BK-READY-1');
+        // Booking yang belum punya baris ticket sama sekali (mis. baru lunas) tetap
+        // harus muncul, sama seperti daftar "Menunggu check-in" di web.
+        $booking->ticket()->delete();
+        $this->booking($this->sedati, 'BK-READY-OTHERCABANG');
+
+        $token = $this->token($this->admin(), $this->gedangan->id);
+
+        $this->asAdmin($token)
+            ->getJson('/api/v1/admin/check-in/ready')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.0.booking_code', 'BK-READY-1')
+            ->assertJsonMissing(['booking_code' => 'BK-READY-OTHERCABANG']);
+    }
+
+    public function test_ready_list_is_empty_in_all_branches_mode(): void
+    {
+        $this->booking($this->gedangan, 'BK-READY-2');
+        $token = $this->token($this->superAdmin(), null);
+
+        $this->asAdmin($token)
+            ->getJson('/api/v1/admin/check-in/ready')
+            ->assertOk()
+            ->assertJsonPath('data', []);
+    }
+
     public function test_lookup_returns_booking_for_own_branch(): void
     {
         $booking = $this->booking($this->gedangan, 'BK-API-1');

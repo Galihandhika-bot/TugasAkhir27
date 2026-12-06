@@ -41,9 +41,10 @@ object ApiClient {
                 val token = tokenProvider(context)
                 val request = chain.request().newBuilder().apply {
                     if (token.isNotBlank()) header("Authorization", "Bearer $token")
-                    if (chain.request().url.host.contains("ngrok", ignoreCase = true)) {
-                        header("ngrok-skip-browser-warning", "true")
-                    }
+                    // Header ini tidak berbahaya untuk host non-ngrok; dikirim selalu
+                    // supaya domain ngrok kustom (yang tidak mengandung "ngrok") tetap
+                    // bebas dari halaman peringatan ngrok.
+                    header("ngrok-skip-browser-warning", "true")
                 }.build()
                 chain.proceed(request)
             }

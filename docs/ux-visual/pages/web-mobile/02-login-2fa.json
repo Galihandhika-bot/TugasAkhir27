@@ -1,0 +1,23 @@
+{
+  "url": "/admin/two-factor",
+  "viewport": {
+    "vw": 390,
+    "vh": 844
+  },
+  "pageScroll": {
+    "scrollHeight": 844,
+    "clientHeight": 844,
+    "scrolls": false
+  },
+  "horizontalOverflow": 0,
+  "canScrollX": 0,
+  "widest": [],
+  "chain": [],
+  "tableSpill": [],
+  "mainMaxWidth": null,
+  "textOverflowCount": 0,
+  "textOverflows": [],
+  "smallTargets": [],
+  "fontSizes": {},
+  "activeElement": null
+}

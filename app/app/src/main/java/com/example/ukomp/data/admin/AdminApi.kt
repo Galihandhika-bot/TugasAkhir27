@@ -28,6 +28,14 @@ interface AdminApi : AdminAuthApi {
     @POST("admin/check-in/lookup")
     fun lookupCheckIn(@Body body: AdminCheckInLookupRequest): Call<AdminCheckInResponse>
 
+    /** Booking yang menunggu scan (pintasan input manual, sama dengan daftar di web). */
+    @GET("admin/check-in/ready")
+    fun readyCheckIn(): Call<AdminReadyResponse>
+
+    /** Ruangan yang sedang berjalan (kolom sama dengan tabel di halaman Check-in web). */
+    @GET("admin/check-in/running")
+    fun runningCheckIn(): Call<AdminRunningResponse>
+
     @POST("admin/bookings/{booking}/check-in")
     fun checkIn(
         @Path("booking") booking: Int,

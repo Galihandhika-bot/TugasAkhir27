@@ -1,0 +1,44 @@
+{
+  "url": "/admin/login",
+  "viewport": {
+    "vw": 1440,
+    "vh": 900
+  },
+  "pageScroll": {
+    "scrollHeight": 900,
+    "clientHeight": 900,
+    "scrolls": false
+  },
+  "horizontalOverflow": 0,
+  "tableSpill": [],
+  "mainMaxWidth": 1440,
+  "textOverflowCount": 0,
+  "textOverflows": [],
+  "smallTargets": [
+    {
+      "tag": "a",
+      "text": "Lupa sandi?",
+      "w": 64,
+      "h": 24
+    },
+    {
+      "tag": "input",
+      "text": "",
+      "w": 16,
+      "h": 16
+    },
+    {
+      "tag": "a",
+      "text": "Daftar akun admin",
+      "w": 102,
+      "h": 24
+    }
+  ],
+  "fontSizes": {
+    "14px": 3,
+    "10px": 1,
+    "24px": 1,
+    "12px": 2
+  },
+  "activeElement": "INPUT"
+}

@@ -89,18 +89,44 @@ class AdminStaffApiTest extends TestCase
             ->assertJsonFragment(['email' => 'super.staff@example.test', 'role' => 'super_admin']);
     }
 
+    /** Muatan perubahan peran super admin: kata sandi + kode 2FA (wajib login ulang). */
+    private function reauthPayload(User $user): array
+    {
+        return [
+            'password' => 'password123',
+            'code' => app(\App\Services\TotpService::class)->code((string) $user->two_factor_secret),
+        ];
+    }
+
     public function test_super_admin_promotes_admin_to_super_admin(): void
     {
         $super = $this->superAdmin();
         $admin = $this->admin();
 
         $this->asUser($this->token($super, null))
-            ->patchJson("/api/v1/admin/staff/{$admin->id}", ['role' => 'super_admin'])
+            ->patchJson("/api/v1/admin/staff/{$admin->id}", array_merge(
+                ['role' => 'super_admin'],
+                $this->reauthPayload($super)
+            ))
             ->assertOk()
             ->assertJsonPath('data.role', 'super_admin')
             ->assertJsonPath('data.branch_id', null);
 
         $this->assertDatabaseHas('users', ['id' => $admin->id, 'role' => 'super_admin', 'branch_id' => null]);
+    }
+
+    /** Naik ke super admin tanpa kata sandi + 2FA harus ditolak. */
+    public function test_promoting_to_super_admin_requires_password_and_two_factor(): void
+    {
+        $super = $this->superAdmin();
+        $admin = $this->admin();
+
+        $this->asUser($this->token($super, null))
+            ->patchJson("/api/v1/admin/staff/{$admin->id}", ['role' => 'super_admin'])
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'reauth_required');
+
+        $this->assertDatabaseHas('users', ['id' => $admin->id, 'role' => 'admin']);
     }
 
     public function test_role_admin_requires_branch(): void

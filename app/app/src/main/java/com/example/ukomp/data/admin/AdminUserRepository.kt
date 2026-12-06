@@ -49,16 +49,23 @@ class AdminUserRepository(context: android.content.Context) {
         }
     }
 
-    /** Ubah peran/cabang staf admin (`PATCH /admin/staff/{user}`); super admin saja. */
+    /**
+     * Ubah peran/cabang staf admin (`PATCH /admin/staff/{user}`); super admin saja.
+     * Perubahan yang menyentuh peran super admin wajib menyertakan kata sandi +
+     * kode 2FA karena server memperlakukannya sebagai login ulang.
+     */
     fun updateStaff(
         id: Int,
         role: String,
         branchId: Int?,
+        password: String? = null,
+        code: String? = null,
         done: (AdminUserDetail?, String?, String?) -> Unit
     ) {
-        api.updateStaff(id, AdminStaffUpdateRequest(role, branchId)).deliverAdmin { response, error ->
-            done(response?.data, response?.message, error)
-        }
+        api.updateStaff(id, AdminStaffUpdateRequest(role, branchId, password, code))
+            .deliverAdmin { response, error ->
+                done(response?.data, response?.message, error)
+            }
     }
 
     fun resetTwoFactor(id: Int, done: (String?, String?) -> Unit) {        api.resetStaffTwoFactor(id).deliverAdmin { response, error ->

@@ -127,11 +127,10 @@ fun TurnstileCaptcha(
                                 }
                             }
                         }
-                        val headers = if (widgetUrl.contains("ngrok", ignoreCase = true)) {
-                            mapOf("ngrok-skip-browser-warning" to "true")
-                        } else {
-                            emptyMap()
-                        }
+                        // Selalu dikirim: halaman widget dimuat WebView (User-Agent
+                        // browser), jadi tanpa header ini ngrok bisa menyisipkan halaman
+                        // peringatan dan captcha tidak pernah termuat.
+                        val headers = mapOf("ngrok-skip-browser-warning" to "true")
                         loadUrl(widgetUrl, headers)
                     }
                 },
@@ -191,7 +190,7 @@ fun CaptchaTapBox(
 
         Text(
             "Cloudflare",
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 2.dp)
         )

@@ -1,7 +1,11 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ukomp.ui.admin
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -88,7 +92,11 @@ fun AdminActivityLogsScreen(
     )
 
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         FilterChip(
             selected = state.action == null,
             onClick = { onActionChange(null) },
@@ -148,7 +156,7 @@ private fun EntryRow(entry: AdminActivityLogEntry) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(entry.action, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(formatDateTime(entry.created_at), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDateTime(entry.created_at), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(entry.description, fontSize = 11.sp)
             Text(
@@ -157,7 +165,7 @@ private fun EntryRow(entry: AdminActivityLogEntry) {
                     entry.branch?.name?.takeIf { it.isNotBlank() },
                     entry.ip_address?.takeIf { it.isNotBlank() }
                 ).joinToString(" · "),
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

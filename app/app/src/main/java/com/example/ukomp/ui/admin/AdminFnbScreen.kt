@@ -1,9 +1,13 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ukomp.ui.admin
 
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ukomp.data.admin.AdminFnbCategory
 import com.example.ukomp.data.admin.AdminFnbItem
+import com.example.ukomp.rupiah
 
 /**
  * F&B (G4): kategori dan item, tanpa foto.
@@ -165,7 +170,11 @@ fun AdminFnbScreen(
             Text("Item F&B", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
 
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
                 FilterChip(
                     selected = state.itemFilter == null,
                     onClick = { onFilterItems(null) },
@@ -249,7 +258,7 @@ private fun ItemRow(
                     buildString {
                         append(item.category?.name ?: "Tanpa kategori")
                         append(" · ")
-                        append(rupiahFnb(item.price))
+                        append(rupiah(item.price))
                         append(" · stok ")
                         append(item.quantity ?: 0)
                     },
@@ -260,13 +269,12 @@ private fun ItemRow(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Switch(checked = item.is_available, onCheckedChange = { onToggle() }, enabled = !busy)
-                Text(if (item.is_available) "Tersedia" else "Habis", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (item.is_available) "Tersedia" else "Habis", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
-private fun rupiahFnb(value: Long): String = "Rp%,d".format(value).replace(',', '.')
 
 @Composable
 private fun CategoryEditor(
@@ -406,7 +414,11 @@ private fun ItemEditor(
     }
 
     Text("Kategori", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         state.categories.forEach { category ->
             FilterChip(
                 selected = categoryId == category.id,

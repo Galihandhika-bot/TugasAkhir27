@@ -14,7 +14,7 @@
                     @if (!is_string($label))
                         <span aria-current="page" class="text-text-secondary">{{ $url }}</span>
                     @else
-                        <a href="{{ $url }}" class="hover:text-text-primary hover:underline">{{ $label }}</a>
+                        <a href="{{ $url }}" class="tap-target hover:text-text-primary hover:underline">{{ $label }}</a>
                         <span class="text-border-strong">/</span>
                     @endif
                 @endforeach
@@ -29,7 +29,10 @@
             @endif
             <h2 class="truncate text-xl font-semibold text-text-primary sm:text-2xl">{{ $title }}</h2>
             @if (auth()->check() && auth()->user()->isAdmin())
-                <x-badge :variant="($allBranches ?? false) ? 'brand' : 'neutral'">
+                {{-- Cakupan cabang adalah konteks, bukan peringatan: warna netral
+                     supaya tidak terbaca sebagai alert di samping judul. --}}
+                <x-badge variant="neutral" :dot="false">
+                    <x-icon :name="($allBranches ?? false) ? 'layers' : 'dashboard'" class="size-3 text-text-tertiary" />
                     {{ ($allBranches ?? false) ? 'Semua cabang' : ($currentBranch?->name ?? 'Cabang belum diatur') }}
                 </x-badge>
             @endif

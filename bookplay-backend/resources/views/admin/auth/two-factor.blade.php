@@ -14,15 +14,16 @@
 
     <main class="flex min-h-screen items-center justify-center px-5 py-10 sm:py-14">
       <div class="w-full max-w-[440px]">
+        <div class="rounded-lg border border-border-subtle bg-surface p-6 shadow-sm sm:p-8">
         <header class="flex items-center gap-2.5">
             <img src="{{ asset('brand/playbook-logo-32.png?v=2') }}" alt="PlayBook" width="32" height="32" class="size-8 rounded-md">
             <span class="text-sm font-semibold tracking-tight">PlayBook</span>
-            <span class="ml-1 rounded-full border border-border-strong px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-text-muted">
+            <span class="ml-1 rounded-full border border-border-strong px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-text-secondary">
                 Console staf
             </span>
         </header>
 
-        <h1 class="mt-8 text-[22px] font-semibold leading-8 tracking-tight">Kode Google Authenticator</h1>
+        <h1 class="mt-6 text-2xl font-semibold leading-9 tracking-tight">Kode Google Authenticator</h1>
         <p class="mt-1.5 text-sm text-text-secondary">
             Buka aplikasi <span class="font-medium text-text-primary">Google Authenticator</span> di ponsel,
             lalu masukkan kode 6 digit untuk akun
@@ -87,12 +88,14 @@
 
         <form method="post" action="{{ route('admin.two-factor.cancel') }}" class="mt-4">
             @csrf
-            <button type="submit" class="text-xs font-medium text-text-muted hover:text-text-primary">
+            <button type="submit" class="tap-target text-xs font-medium text-text-muted hover:text-text-primary">
                 Batal, kembali ke halaman masuk
             </button>
         </form>
 
-        <footer class="mt-8 border-t border-border-subtle pt-4 text-xs text-text-muted">
+        </div>
+
+        <footer class="mt-6 text-center text-xs text-text-muted">
             &copy; {{ date('Y') }} PlayBook · Akses khusus staf
         </footer>
       </div>

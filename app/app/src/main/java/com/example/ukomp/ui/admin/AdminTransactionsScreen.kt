@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ukomp.data.admin.AdminTransaction
+import com.example.ukomp.rupiah
+import com.example.ukomp.tanggalId
 
 /**
  * Daftar transaksi cabang aktif + panel detail dengan ubah status pembayaran.
@@ -42,6 +46,7 @@ import com.example.ukomp.data.admin.AdminTransaction
  * Menandai `paid` juga mengonfirmasi booking dan mengaktifkan tiket — efek
  * samping dijalankan server, bukan di aplikasi.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminTransactionsScreen(
     state: AdminTransactionsUiState,
@@ -87,7 +92,11 @@ fun AdminTransactionsScreen(
 
     Spacer(Modifier.height(8.dp))
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         listOf(
             "" to "Semua",
             "paid" to "Lunas",
@@ -106,7 +115,11 @@ fun AdminTransactionsScreen(
 
     Spacer(Modifier.height(6.dp))
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         listOf(
             "" to "Semua metode",
             "cash_at_counter" to "Tunai di kasir",
@@ -146,7 +159,7 @@ fun AdminTransactionsScreen(
 
     Text(
         "Filter tanggal memakai tanggal bayar; transaksi yang belum lunas tidak ikut.",
-        fontSize = 10.sp,
+        fontSize = 11.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
@@ -226,7 +239,7 @@ private fun TransactionRow(transaction: AdminTransaction, onClick: () -> Unit) {
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(transactionRupiah(transaction.amount), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(rupiah(transaction.amount), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(Modifier.height(4.dp))
@@ -236,7 +249,7 @@ private fun TransactionRow(transaction: AdminTransaction, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "${transaction.booking?.booking_date ?: "-"} · ${transaction.booking?.start_time ?: "-"}–${transaction.booking?.end_time ?: "-"}",
+                "${tanggalId(transaction.booking?.booking_date)} · ${transaction.booking?.start_time ?: "-"}–${transaction.booking?.end_time ?: "-"}",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -308,10 +321,10 @@ private fun TransactionDetailPanel(
             TransactionDetailRow("Email", transaction.booking?.customer_email ?: "-")
             TransactionDetailRow("Ruangan", transaction.booking?.room ?: "-")
             TransactionDetailRow("Cabang", transaction.booking?.branch?.name ?: "-")
-            TransactionDetailRow("Tanggal", transaction.booking?.booking_date ?: "-")
+            TransactionDetailRow("Tanggal", tanggalId(transaction.booking?.booking_date))
             TransactionDetailRow("Jam", "${transaction.booking?.start_time ?: "-"} – ${transaction.booking?.end_time ?: "-"}")
-            TransactionDetailRow("Total booking", transactionRupiah(transaction.booking?.total_amount ?: 0))
-            TransactionDetailRow("Jumlah dibayar", transactionRupiah(transaction.amount))
+            TransactionDetailRow("Total booking", rupiah(transaction.booking?.total_amount ?: 0))
+            TransactionDetailRow("Jumlah dibayar", rupiah(transaction.amount))
             TransactionDetailRow("Status pembayaran", transactionPaymentLabel(transaction.payment_status))
             TransactionDetailRow("Metode", transaction.payment_method ?: "-")
             TransactionDetailRow("Dibayar", transaction.paid_at ?: "-")
@@ -413,7 +426,6 @@ private fun TransactionDetailRow(label: String, value: String) {
     }
 }
 
-private fun transactionRupiah(value: Long): String = "Rp%,d".format(value).replace(',', '.')
 
 private fun transactionPaymentLabel(status: String?): String = when (status) {
     "paid" -> "Lunas"

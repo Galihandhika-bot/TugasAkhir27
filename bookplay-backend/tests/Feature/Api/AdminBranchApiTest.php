@@ -45,6 +45,16 @@ class AdminBranchApiTest extends TestCase
     }
 
     /** @param array<string, mixed> $attributes */
+    /** Muatan ganti cabang dari mobile: kata sandi + kode 2FA (aksi ini = login ulang). */
+    private function reauthPayload(User $user, int $branchId): array
+    {
+        return [
+            'branch_id' => $branchId,
+            'password' => 'password123',
+            'code' => app(\App\Services\TotpService::class)->code((string) $user->two_factor_secret),
+        ];
+    }
+
     private function superAdmin(array $attributes = []): User
     {
         return User::factory()->create(array_merge([
@@ -174,26 +184,60 @@ class AdminBranchApiTest extends TestCase
 
     public function test_switch_branch_returns_active_branch(): void
     {
-        $token = $this->token($this->superAdmin(), null);
+        $super = $this->superAdmin();
+        $token = $this->token($super, null);
 
-        $this->asAdmin($token)->postJson('/api/v1/admin/branch/switch', ['branch_id' => $this->sedati->id])
+        $this->asAdmin($token)
+            ->postJson('/api/v1/admin/branch/switch', $this->reauthPayload($super, $this->sedati->id))
             ->assertOk()
             ->assertJsonPath('active_branch_id', $this->sedati->id);
 
-        $this->asAdmin($token)->postJson('/api/v1/admin/branch/switch', ['branch_id' => 0])
+        $this->asAdmin($token)
+            ->postJson('/api/v1/admin/branch/switch', $this->reauthPayload($super, 0))
             ->assertOk()
             ->assertJsonPath('active_branch_id', 0);
+    }
+
+    /** Tanpa kata sandi + kode 2FA, ganti cabang harus ditolak (login ulang). */
+    public function test_switch_branch_requires_password_and_two_factor(): void
+    {
+        $super = $this->superAdmin();
+        $token = $this->token($super, null);
+
+        $this->asAdmin($token)
+            ->postJson('/api/v1/admin/branch/switch', ['branch_id' => $this->sedati->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['password', 'code']);
+
+        $payload = $this->reauthPayload($super, $this->sedati->id);
+        $payload['password'] = 'kata-sandi-salah';
+
+        $this->asAdmin($token)
+            ->postJson('/api/v1/admin/branch/switch', $payload)
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'reauth_required');
+
+        $payload = $this->reauthPayload($super, $this->sedati->id);
+        $payload['code'] = '000000';
+
+        $this->asAdmin($token)
+            ->postJson('/api/v1/admin/branch/switch', $payload)
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'reauth_required');
     }
 
     public function test_switch_branch_rejects_inactive_and_unknown(): void
     {
         $inactive = Branch::create(['code' => 'PSB-OFF', 'name' => 'Tutup', 'is_active' => false]);
-        $token = $this->token($this->superAdmin(), null);
+        $super = $this->superAdmin();
+        $token = $this->token($super, null);
 
-        $this->asAdmin($token)->postJson('/api/v1/admin/branch/switch', ['branch_id' => $inactive->id])
+        $this->asAdmin($token)
+            ->postJson('/api/v1/admin/branch/switch', $this->reauthPayload($super, $inactive->id))
             ->assertStatus(422);
 
-        $this->asAdmin($token)->postJson('/api/v1/admin/branch/switch', ['branch_id' => 9999])
+        $this->asAdmin($token)
+            ->postJson('/api/v1/admin/branch/switch', $this->reauthPayload($super, 9999))
             ->assertStatus(422);
     }
 

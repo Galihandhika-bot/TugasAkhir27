@@ -136,6 +136,19 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(recoveryCodes = emptyList())
     }
 
+    /**
+     * Token admin ditolak server (401): buang sesi lokal dan tampilkan login.
+     * Tanpa ini pengguna terjebak di panel admin yang seluruh aksinya gagal.
+     */
+    fun sessionExpired() {
+        repository.clearSession()
+        _state.value = AdminUiState(
+            session = null,
+            stage = AdminStage.PASSWORD,
+            error = "Sesi admin berakhir. Masuk ulang untuk melanjutkan."
+        )
+    }
+
     fun logout() {
         _state.value = _state.value.copy(loading = true)
 

@@ -1,0 +1,39 @@
+{
+  "url": "/admin/two-factor",
+  "viewport": {
+    "vw": 1440,
+    "vh": 900
+  },
+  "pageScroll": {
+    "scrollHeight": 900,
+    "clientHeight": 900,
+    "scrolls": false
+  },
+  "horizontalOverflow": 0,
+  "tableSpill": [],
+  "mainMaxWidth": 1440,
+  "textOverflowCount": 0,
+  "textOverflows": [],
+  "smallTargets": [
+    {
+      "tag": "input",
+      "text": "",
+      "w": 440,
+      "h": 30
+    },
+    {
+      "tag": "button",
+      "text": "Batal, kembali ke halaman masuk",
+      "w": 180,
+      "h": 16
+    }
+  ],
+  "fontSizes": {
+    "14px": 4,
+    "10px": 1,
+    "22px": 1,
+    "12px": 5,
+    "11px": 2
+  },
+  "activeElement": "INPUT"
+}

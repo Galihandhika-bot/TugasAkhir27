@@ -111,7 +111,11 @@ class BranchScopingTest extends TestCase
             ->assertSee('Semua cabang');
 
         $this->actingAs($super)
-            ->post(route('admin.branch.switch'), ['branch_id' => $this->sedati()->id])
+            ->post(route('admin.branch.switch'), [
+                'branch_id' => $this->sedati()->id,
+                'password' => 'password',
+                'code' => app(\App\Services\TotpService::class)->code((string) $super->two_factor_secret),
+            ])
             ->assertRedirect(route('admin.dashboard'))
             ->assertSessionHas('admin_active_branch_id', $this->sedati()->id);
 

@@ -172,31 +172,44 @@ class AdminBranchesViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun activate(branch: AdminBranchSummary, onDone: ((Int) -> Unit)? = null) {
-        switchTo(branch.id, onDone)
-    }
-
-    fun activateById(branchId: Int, onDone: ((Int) -> Unit)? = null) {
-        switchTo(branchId, onDone)
-    }
-
-    private fun switchTo(branchId: Int, onDone: ((Int) -> Unit)?) {
+    /**
+     * Ganti cabang = login ulang. Kata sandi dan kode 2FA wajib ikut, kalau tidak
+     * server menolak dengan pesan verifikasi.
+     */
+    fun switchTo(
+        branchId: Int,
+        password: String,
+        code: String,
+        onDone: ((Int) -> Unit)? = null
+    ) {
         if (_state.value.busy) return
+
+        if (password.isBlank() || code.isBlank()) {
+            _state.value = _state.value.copy(
+                error = "Ganti cabang perlu login ulang: isi kata sandi dan kode Google Authenticator."
+            )
+            return
+        }
 
         _state.value = _state.value.copy(busy = true, error = null, notice = null)
 
         viewModelScope.launch {
-            repository.switch(branchId) { newId, message, error ->
+            repository.switch(branchId, password, code) { newId, message, error ->
+                if (error != null) {
+                    _state.value = _state.value.copy(busy = false, error = error, notice = null)
+                    return@switch
+                }
+
                 val resolved = newId ?: _state.value.activeBranchId
 
                 _state.value = _state.value.copy(
                     busy = false,
                     activeBranchId = resolved,
                     notice = message,
-                    error = error
+                    error = null
                 )
 
-                if (error == null) onDone?.invoke(resolved) else load()
+                onDone?.invoke(resolved)
             }
         }
     }

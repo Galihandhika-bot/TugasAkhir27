@@ -57,9 +57,9 @@ object AdminApiClient {
                     // Gson gagal parse ("malformed JSON at line 1 column 1").
                     header("Accept", "application/json")
                     if (token.isNotBlank()) header("Authorization", "Bearer $token")
-                    if (request.url.host.contains("ngrok", ignoreCase = true)) {
-                        header("ngrok-skip-browser-warning", "true")
-                    }
+                    // Selalu dikirim: aman untuk host lain, dan perlu untuk domain
+                    // ngrok kustom yang namanya tidak mengandung "ngrok".
+                    header("ngrok-skip-browser-warning", "true")
                 }.build()
 
                 chain.proceed(authorized)

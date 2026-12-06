@@ -50,6 +50,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use App\Services\BundleActions;
 use App\Services\OperatingHourActions;
+use App\Services\AdminReauth;
 use App\Services\BranchActions;
 use App\Services\ReportSummary;
 use App\Services\StaffActions;
@@ -1648,15 +1649,46 @@ class AdminController extends Controller
     }
 
     /** Ganti cabang aktif (`0` = semua cabang) — super admin saja. */
-    public function switchBranch(Request $request): JsonResponse
+    /**
+     * Ganti cabang aktif (super admin, mobile).
+     *
+     * Wajib menyertakan kata sandi + kode Google Authenticator: mengganti
+     * cabang diperlakukan sebagai login ulang, bukan sekadar pilihan menu.
+     */
+    public function switchBranch(Request $request, AdminReauth $reauth): JsonResponse
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);
 
-        $validated = $request->validate(['branch_id' => ['required', 'integer']], [], ['branch_id' => 'cabang']);
+        $validated = $request->validate([
+            'branch_id' => ['required', 'integer'],
+            'password' => ['required', 'string'],
+            'code' => ['required', 'string', 'max:32'],
+        ], [], [
+            'branch_id' => 'cabang',
+            'password' => 'kata sandi',
+            'code' => 'kode 2FA',
+        ]);
+
+        $user = $request->user();
+        $failure = $reauth->failure($user, $validated['password'], $validated['code']);
+
+        if ($failure !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => $failure,
+                'error' => 'reauth_required',
+            ], 422);
+        }
 
         // API tidak memakai session: klien mengirim `branch_id` di tiap permintaan
         // (super admin) atau memakai cabang dari token (admin cabang).
-        $result = $this->branchActions->switch($request->user(), (int) $validated['branch_id']);
+        $result = $this->branchActions->switch($user, (int) $validated['branch_id']);
+
+        ActivityLogger::log(
+            'branch.switch',
+            "Cabang aktif diganti menjadi {$result['branch']?->name} setelah verifikasi ulang 2FA (mobile).",
+            $result['branch']
+        );
 
         return response()->json([
             'data' => $result['branch'],
@@ -1690,7 +1722,7 @@ class AdminController extends Controller
         ], 201);
     }
 
-    public function updateStaff(Request $request, User $user): JsonResponse    {
+    public function updateStaff(Request $request, User $user, AdminReauth $reauth): JsonResponse    {
         Gate::authorize('viewAny', Branch::class);
 
         if ($user->is($request->user())) {
@@ -1719,6 +1751,26 @@ class AdminController extends Controller
                 return response()->json([
                     'message' => 'Minimal harus ada satu super admin aktif.',
                     'errors' => ['staff' => ['Minimal harus ada satu super admin aktif.']],
+                ], 422);
+            }
+        }
+
+        // Naik/turun peran super admin = pindah tingkat akses: wajib kata sandi + 2FA.
+        $touchesSuperAdmin = $validated['role'] !== $user->role
+            && ($user->role === 'super_admin' || $validated['role'] === 'super_admin');
+
+        if ($touchesSuperAdmin) {
+            $failure = $reauth->failure(
+                $request->user(),
+                $request->input('password'),
+                $request->input('code')
+            );
+
+            if ($failure !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $failure,
+                    'error' => 'reauth_required',
                 ], 422);
             }
         }

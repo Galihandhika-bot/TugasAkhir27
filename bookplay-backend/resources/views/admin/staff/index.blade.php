@@ -72,22 +72,54 @@
                                 <p class="mt-0.5 text-xs text-text-muted">{{ $user->email }}</p>
                             </td>
                             <td class="px-3 py-3">
+                                @php
+                                    // Baris super admin: peran apa pun yang dipilih berpotensi
+                                    // menurunkan akses, jadi field verifikasi langsung tampil.
+                                    $needsReauth = $user->role === 'super_admin';
+                                @endphp
                                 <form id="staff-{{ $user->id }}" method="post" action="{{ route('admin.staff.update', $user) }}"
-                                      class="flex flex-wrap items-center gap-2">
+                                      class="space-y-2" data-staff-form data-current-role="{{ $user->role }}">
                                     @csrf
                                     @method('PATCH')
-                                    <select name="role" aria-label="Peran {{ $user->name }}"
-                                            class="rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
-                                        <option value="admin" @selected($user->role === 'admin')>Admin cabang</option>
-                                        <option value="super_admin" @selected($user->role === 'super_admin')>Super admin</option>
-                                    </select>
-                                    <select name="branch_id" aria-label="Cabang {{ $user->name }}"
-                                            class="rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
-                                        <option value="">— Tanpa cabang —</option>
-                                        @foreach ($branches as $branch)
-                                            <option value="{{ $branch->id }}" @selected($user->branch_id === $branch->id)>{{ $branch->name }}</option>
-                                        @endforeach
-                                    </select>
+
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label for="staff-role-{{ $user->id }}" class="field-label">Peran</label>
+                                            <select id="staff-role-{{ $user->id }}" name="role" data-staff-role @disabled($isSelf)
+                                                    class="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                                                <option value="admin" @selected($user->role === 'admin')>Admin cabang</option>
+                                                <option value="super_admin" @selected($user->role === 'super_admin')>Super admin</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label for="staff-branch-{{ $user->id }}" class="field-label">Cabang</label>
+                                            <select id="staff-branch-{{ $user->id }}" name="branch_id" @disabled($isSelf)
+                                                    class="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                                                <option value="">— Tanpa cabang —</option>
+                                                @foreach ($branches as $branch)
+                                                    <option value="{{ $branch->id }}" @selected($user->branch_id === $branch->id)>{{ $branch->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    {{-- Naik/turun peran super admin = login ulang: server menolak
+                                         perubahan itu tanpa kata sandi + kode 2FA admin ini.
+                                         Field disembunyikan selama peran tidak berubah. --}}
+                                    <div class="grid grid-cols-2 gap-2 {{ $needsReauth ? '' : 'hidden' }}" data-staff-reauth>
+                                        <div>
+                                            <label for="staff-password-{{ $user->id }}" class="field-label">Kata sandi Anda</label>
+                                            <input id="staff-password-{{ $user->id }}" type="password" name="password"
+                                                   autocomplete="current-password"
+                                                   class="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                                        </div>
+                                        <div>
+                                            <label for="staff-code-{{ $user->id }}" class="field-label">Kode 2FA Anda</label>
+                                            <input id="staff-code-{{ $user->id }}" type="text" name="code" inputmode="numeric"
+                                                   autocomplete="one-time-code" maxlength="32" placeholder="123456"
+                                                   class="w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm tracking-widest placeholder:tracking-normal placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15">
+                                        </div>
+                                    </div>
                                 </form>
                             </td>
                             <td class="px-3 py-3">
@@ -98,24 +130,28 @@
                             <td class="px-3 py-3">
                                 @if ($user->hasTwoFactorEnabled())
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <x-badge variant="success">Aktif</x-badge>
+                                        <x-badge variant="info">Terpasang</x-badge>
                                         @if (auth()->user()?->isSuperAdmin() && ! $isSelf)
                                             <form method="post" action="{{ route('admin.staff.reset-two-factor', $user) }}"
                                                   onsubmit="return confirm('Reset 2FA {{ $user->email }}? Akun wajib memindai QR Google Authenticator baru saat login berikutnya.')">
                                                 @csrf
-                                                <x-app-button type="submit" size="sm" variant="secondary">Reset</x-app-button>
+                                                <x-app-button type="submit" size="sm" variant="secondary">Reset 2FA</x-app-button>
                                             </form>
                                         @endif
                                     </div>
                                 @else
-                                    <x-badge variant="warning">Belum aktif</x-badge>
+                                    <x-badge variant="warning">Belum</x-badge>
                                 @endif
                             </td>
                             <td class="px-5 py-3 text-right">
-                                <x-app-button type="submit" form="staff-{{ $user->id }}" size="sm" :disabled="$isSelf">
-                                    <x-icon name="save" class="size-3.5" />
-                                    Simpan
-                                </x-app-button>
+                                @if ($isSelf)
+                                    <span class="text-xs text-text-muted" title="Akun yang sedang dipakai tidak bisa mengubah perannya sendiri">Akun Anda</span>
+                                @else
+                                    <x-app-button type="submit" form="staff-{{ $user->id }}" size="sm">
+                                        <x-icon name="save" class="size-3.5" />
+                                        Simpan
+                                    </x-app-button>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -137,3 +173,26 @@
         Super admin bisa berpindah cabang lewat pemilih cabang di header. Admin cabang hanya melihat data cabangnya.
     </p>
 @endsection
+
+@push('scripts')
+    <script>
+        // Field verifikasi hanya perlu diisi bila perubahan menyentuh super admin:
+        // naik ke super admin, atau menurunkan super admin yang ada.
+        document.querySelectorAll('[data-staff-form]').forEach((form) => {
+            const role = form.querySelector('[data-staff-role]');
+            const box = form.querySelector('[data-staff-reauth]');
+            if (!role || !box) return;
+
+            const current = form.dataset.currentRole;
+            const sync = () => {
+                const next = role.value;
+                const touches = next !== current && (next === 'super_admin' || current === 'super_admin');
+                box.classList.toggle('hidden', !touches);
+                box.querySelectorAll('input').forEach((input) => { input.disabled = !touches; });
+            };
+
+            role.addEventListener('change', sync);
+            sync();
+        });
+    </script>
+@endpush

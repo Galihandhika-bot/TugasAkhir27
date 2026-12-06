@@ -89,6 +89,8 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 | Setup backend & operasional | `bookplay-backend/docs/setup.md` | Instalasi, foto room, reset kata sandi, multi-cabang, OTP admin, Android, deploy |
 | Laporan QA lengkap | `bookplay-backend/docs/qa-full-2026-11-30.md` | Hasil pengujian semua alur (30 Nov 2026) || Laporan QA E2E | `bookplay-backend/docs/qa-e2e-2026-11-30.md` | Pengujian ujung-ke-ujung |
 | Audit UI/UX | `bookplay-backend/docs/ui-ux-audit.md` | Daftar perbaikan UI admin + Android |
+| Audit visual web admin | `docs/ux-visual/report-web.md` + `docs/ux-visual/pages/web-after/` | Temuan, pengukuran DOM, keputusan perbaikan 6 permukaan web + tangkapan sebelum/sesudah |
+| Rencana polish mobile | `docs/ux-visual/report-mobile-polish.md` | Prioritas P1–P3 untuk seluruh app Android + yang sudah dikerjakan |
 | Design system | `bookplay-backend/docs/design-system.md` | Token warna, spasi, radius, tipografi, state komponen |
 | Playbook UI/UX | `docs/prompts/ui-ux-overhaul-playbook.md` | Panduan perbaikan visual & UX |
 | Prompt development | `docs/prompts/development-prompt-library.md` | Prompt siap pakai untuk fitur, bug, database, test, review, dan dokumentasi |
@@ -96,6 +98,7 @@ Base URL API diambil dari `BOOKPLAY_API_BASE_URL` (default `http://10.68.17.50:8
 | Brand & ikon | `docs/brand/README.md` | Logo, ikon peluncur Android, skrip pembuatan ulang |
 | Rencana admin mobile | `docs/rencana-admin-mobile.md` | Lingkup, aturan A1–A8, DoD, milestone, uji negatif |
 | Kontrak admin API | `docs/api-admin.md` | Payload, status code, scope cabang, 88 route admin |
+| Scan tiket web admin | `docs/fitur-scan-web-admin.md` | Mekanisme, state scanner, aturan bisnis, pesan, endpoint, checklist QA |
 | Tahap pengerjaan | `docs/tahap-pengerjaan.md` | Riwayat tiap tahap + bukti untuk BAB 4 |
 | Bukti 8 uji negatif | `docs/bukti-uji-negatif.md` | Pemetaan uji, perintah, hasil, regresi web, uji Android |
 | Sisa pekerjaan | `docs/sisa-pekerjaan.md` | Daftar task belum selesai (G6/G7, celah fitur, housekeeping) |

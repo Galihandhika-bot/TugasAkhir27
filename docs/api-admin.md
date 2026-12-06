@@ -220,10 +220,27 @@ Query list: `?status=`, `?payment_status=`, `?date_from=`, `?date_to=`, `?q=`, `
 
 | Method | Endpoint | Status |
 |---|---|---|
+| GET | `/check-in/ready` | Baru — `AdminCheckInApiTest` |
 | POST | `/check-in/lookup` | Sudah — `AdminCheckInApiTest` |
 | POST | `/bookings/{booking}/check-in` | Sudah — `AdminCheckInApiTest` |
 | POST | `/bookings/{booking}/allow-scan` | Sudah — `AdminCheckInApiTest` |
 | POST | `/bookings/{booking}/revoke-scan` | Sudah — `AdminCheckInApiTest` |
+
+`check-in/ready` mengembalikan booking yang menunggu scan (maks 5, query yang sama
+dengan daftar "Menunggu check-in" di web):
+
+```json
+{
+  "success": true,
+  "data": [
+    { "id": 175, "booking_code": "BK-ABC123", "customer": "Rina", "room": "REGULAR",
+      "booking_date": "2026-12-06", "start_time": "00:14", "payment_status": "paid" }
+  ]
+}
+```
+
+Berbasis **booking**, bukan tiket, supaya booking yang baru lunas dan belum punya baris
+tiket tetap tampil. Mode "semua cabang" → `data: []` + pesan "Pilih cabang…".
 
 Route API menunjuk langsung ke `App\Http\Controllers\Admin\CheckInController` (controller
 web yang sama), jadi aturan bisnis, Policy, dan pesan error tidak bercabang dua.
@@ -606,11 +623,24 @@ Tes: `AdminStaffApiTest` (5 tes create) + `AdminStaffCreateTest` (5 tes web).
 Payload cabang (`BranchController.php:130`):
 `code` (unik, max 20), `name` (max 100), `city`, `address`, `phone`, `email`, `is_active`.
 
-`branch/switch`: `{ "branch_id": 2 }` atau `{ "branch_id": 0 }` untuk semua cabang
-(`BranchController.php:103-111`). Hanya berlaku untuk `super_admin`.
+`branch/switch`: `{ "branch_id": 2, "password": "…", "code": "123456" }` atau
+`branch_id: 0` untuk semua cabang (`AdminController.php@switchBranch`). Hanya berlaku
+untuk `super_admin`.
+
+**Ganti cabang = login ulang.** Sesuai aturan produk, memindahkan cabang aktif
+(web maupun mobile) wajib menyertakan kata sandi admin dan kode Google
+Authenticator terbaru. Server memverifikasinya lewat `App\Services\AdminReauth`.
+Tanpa kredensial → `422` dengan `error: reauth_required`; kode pemulihan sekali
+pakai juga diterima. Di web, pilihan cabang di header membuka dialog verifikasi
+dulu (`resources/views/layouts/admin.blade.php`).
 
 Payload staf (`StaffController.php:41`): `role` (`admin|super_admin`),
-`branch_id` (wajib bila `role=admin`).
+`branch_id` (wajib bila `role=admin`). Perubahan yang menyentuh peran
+`super_admin` (naik **atau** turun) juga wajib `password` + `code`, dengan alasan
+yang sama: berpindah tingkat akses diperlakukan sebagai login ulang. Admin yang
+ingin memakai hak superadmin harus login dengan akun superadmin + 2FA — peran
+akun sendiri tidak bisa dinaikkan dari aplikasi.
+Tes: `AdminReauthGateTest`, `AdminBranchApiTest`, `AdminStaffApiTest`.
 
 ---
 

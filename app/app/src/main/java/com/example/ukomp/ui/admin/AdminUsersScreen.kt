@@ -57,6 +57,8 @@ fun AdminUsersScreen(
     onResetTwoFactor: () -> Unit,
     onStaffRole: (String) -> Unit,
     onStaffBranch: (Int) -> Unit,
+    onStaffPassword: (String) -> Unit,
+    onStaffCode: (String) -> Unit,
     onSaveStaff: () -> Unit,
     onCreateOpen: () -> Unit,
     onCreateClose: () -> Unit,
@@ -109,6 +111,8 @@ fun AdminUsersScreen(
             onResetTwoFactor = onResetTwoFactor,
             onStaffRole = onStaffRole,
             onStaffBranch = onStaffBranch,
+            onStaffPassword = onStaffPassword,
+            onStaffCode = onStaffCode,
             onSaveStaff = onSaveStaff,
             isSuperAdmin = isSuperAdmin,
             onDismissMessages = onDismissMessages
@@ -230,12 +234,18 @@ private fun UserDetail(
     onResetTwoFactor: () -> Unit,
     onStaffRole: (String) -> Unit,
     onStaffBranch: (Int) -> Unit,
+    onStaffPassword: (String) -> Unit,
+    onStaffCode: (String) -> Unit,
     onSaveStaff: () -> Unit,
     isSuperAdmin: Boolean,
     onDismissMessages: () -> Unit
 ) {
     var confirmDelete by remember(user.id) { mutableStateOf(false) }
     val isStaff = user.role != "user"
+    // Perubahan peran yang menyentuh super admin = login ulang: tampilkan field
+    // kata sandi + kode 2FA supaya admin tidak menebak-nebak saat server menolak.
+    val needsReauth = isStaff && isSuperAdmin && state.staffRole != user.role &&
+        (state.staffRole == "super_admin" || user.role == "super_admin")
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
@@ -314,6 +324,44 @@ private fun UserDetail(
         }
 
         Spacer(Modifier.height(8.dp))
+        if (needsReauth) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(
+                        "Perubahan peran super admin perlu login ulang. Masukkan kata sandi dan kode Google Authenticator Anda.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = state.staffPassword,
+                        onValueChange = onStaffPassword,
+                        label = { Text("Kata sandi Anda", fontSize = 12.sp) },
+                        singleLine = true,
+                        enabled = !state.savingStaff,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = state.staffCode,
+                        onValueChange = onStaffCode,
+                        label = { Text("Kode Google Authenticator", fontSize = 12.sp) },
+                        placeholder = { Text("123456") },
+                        singleLine = true,
+                        enabled = !state.savingStaff,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
         Button(
             onClick = onSaveStaff,
             enabled = !state.savingStaff,

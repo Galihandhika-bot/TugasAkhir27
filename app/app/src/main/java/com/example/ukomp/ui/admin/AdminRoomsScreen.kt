@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ukomp.ui.admin
 
 import androidx.activity.compose.BackHandler
@@ -9,6 +11,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +50,7 @@ import com.example.ukomp.data.admin.AdminRoom
 import com.example.ukomp.data.model.RoomPhotoItem
 import com.example.ukomp.ui.components.RoomThumbnail
 import java.io.File
+import com.example.ukomp.rupiah
 
 /**
  * Katalog ruangan: daftar, form tambah/ubah, dan pengelolaan foto
@@ -296,7 +301,11 @@ private fun RoomEditor(
 
     if (state.categories.isNotEmpty()) {
         Text("Kategori", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
             state.categories.forEach { category ->
                 FilterChip(
                     selected = categoryId == category.id,
@@ -330,7 +339,11 @@ private fun RoomEditor(
 
     Spacer(Modifier.height(8.dp))
     Text("Status", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         listOf("Available", "Maintenance", "Unavailable").forEach { option ->
             FilterChip(
                 selected = status == option,
@@ -513,7 +526,6 @@ private fun createCameraUri(context: Context): Uri? = try {
     null
 }
 
-private fun rupiah(value: Long): String = "Rp%,d".format(value).replace(',', '.')
 
 private fun roomStatusLabel(status: String): String = when (status) {
     "Available" -> "Tersedia"

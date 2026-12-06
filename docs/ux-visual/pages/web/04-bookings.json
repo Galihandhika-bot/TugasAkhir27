@@ -1,0 +1,94 @@
+{
+  "url": "/admin/bookings",
+  "viewport": {
+    "vw": 1440,
+    "vh": 900
+  },
+  "pageScroll": {
+    "scrollHeight": 1954,
+    "clientHeight": 900,
+    "scrolls": true
+  },
+  "horizontalOverflow": 0,
+  "tableSpill": [],
+  "mainMaxWidth": 1184,
+  "textOverflowCount": 1,
+  "textOverflows": [
+    {
+      "tag": "p",
+      "text": "walkin+qfhhxgmlrs@walkin.playbook.local",
+      "sw": 225,
+      "cw": 176
+    }
+  ],
+  "smallTargets": [
+    {
+      "tag": "a",
+      "text": "Operasional",
+      "w": 64,
+      "h": 16
+    },
+    {
+      "tag": "a",
+      "text": "Booking",
+      "w": 44,
+      "h": 16
+    },
+    {
+      "tag": "a",
+      "text": "BK-B3CILZW1O1",
+      "w": 107,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-TA3ZDYOIAO",
+      "w": 107,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-5871207220",
+      "w": 100,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-1558783305",
+      "w": 100,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-1986520772",
+      "w": 100,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-MWDZXTUCSI",
+      "w": 114,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-UJITRX-6569",
+      "w": 104,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-UJICO-9956",
+      "w": 98,
+      "h": 19
+    }
+  ],
+  "fontSizes": {
+    "14px": 126,
+    "11px": 12,
+    "10px": 5,
+    "12px": 111,
+    "24px": 1
+  },
+  "activeElement": "BODY"
+}

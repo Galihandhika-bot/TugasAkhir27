@@ -5,6 +5,9 @@ import android.content.Context
 /**
  * Aksi check-in / scan tiket. Setiap fungsi memanggil balik dengan
  * (booking, pesan sukses, pesan error) — salah satu pesan selalu null.
+ *
+ * Alur dan pesan mengikuti halaman Check-in web (`Admin\CheckInController`)
+ * supaya admin di HP dan di browser melihat perilaku yang sama.
  */
 class AdminCheckInRepository(context: Context) {
 
@@ -42,6 +45,30 @@ class AdminCheckInRepository(context: Context) {
     fun revokeScan(bookingId: Int, done: (String?, String?) -> Unit) {
         api.revokeScan(bookingId)
             .deliverAdmin { response, error -> done(response?.message, error) }
+    }
+
+    /** Ruangan yang sedang berjalan: sudah check-in, belum check-out (query sama dengan web). */
+    fun running(done: (List<AdminRunningBooking>) -> Unit) {
+        api.runningCheckIn().deliverAdmin { response, _ ->
+            done(response?.data.orEmpty())
+        }
+    }
+
+    /**
+     * Booking yang menunggu scan (belum check-in) sebagai pintasan input manual.
+     * Memakai endpoint yang sama dengan halaman web, jadi booking yang baru lunas
+     * dan belum punya baris tiket tetap ikut tampil.
+     */
+    fun waiting(done: (List<AdminReadyBooking>) -> Unit) {
+        api.readyCheckIn().deliverAdmin { response, _ ->
+            done(response?.data.orEmpty())
+        }
+    }
+
+    fun checkOut(ticketId: Int, done: (String?, String?) -> Unit) {
+        api.checkOutTicket(ticketId).deliverAdmin { response, error ->
+            done(response?.message, error)
+        }
     }
 
     /**

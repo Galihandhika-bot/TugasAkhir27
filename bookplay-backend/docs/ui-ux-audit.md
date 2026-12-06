@@ -159,6 +159,11 @@ Status: `done` = sudah diperbaiki di commit ini · `next` = teridentifikasi, bel
 | 32 | Alur lupa sandi | Tidak ada route reset | Route + 2 halaman + email reset (khusus admin aktif, throttle 6/menit, token 60 menit), diuji | done |
 | 33 | `admin/bundles/form.blade.php` | Kelas lama + label Inggris | Card Info/Tipe room, label Indonesia, sticky action bar, komponen F&B tetap | done |
 | 34 | `admin/check-in/index.blade.php` | CSS scanner memakai hex lama | Palet scanner diselaraskan ke token (navy, success, danger) | done |
+| 40 | Tabel & breadcrumb admin | Tautan setinggi teks (16–20 px) | Kelas `.tap-target` (min 24 px) di kode booking, breadcrumb, nama room | done |
+| 41 | `admin/staff/index.blade.php` | Input sandi/2FA tanpa label, dua baris tidak sejajar | Grid 2 kolom berlabel + field verifikasi muncul hanya bila peran menyentuh super admin | done |
+| 42 | `admin/staff/index.blade.php` | Dua badge hijau "Aktif", tombol "Reset" ambigu | 2FA jadi `Terpasang`/`Belum` (info/warning), tombol `Reset 2FA`, baris sendiri tampil "Akun Anda" | done |
+| 43 | `admin/auth/login` + `two-factor` | Kolom telanjang tanpa bingkai | Satu kartu `bg-surface` + border + shadow, judul 24 px, copy footer dipangkas | done |
+| 44 | `admin/dashboard.blade.php` | KPI berbobot sama, pil "Semua cabang" merah seperti alert | `x-stat` prop `attention` (amber + tautan filter belum lunas), pil cakupan netral berikon | done |
 
 ## Aplikasi Android
 

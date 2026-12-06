@@ -1,0 +1,88 @@
+{
+  "url": "/admin/dashboard",
+  "viewport": {
+    "vw": 1440,
+    "vh": 900
+  },
+  "pageScroll": {
+    "scrollHeight": 1413,
+    "clientHeight": 900,
+    "scrolls": true
+  },
+  "horizontalOverflow": 0,
+  "tableSpill": [],
+  "mainMaxWidth": 1184,
+  "textOverflowCount": 0,
+  "textOverflows": [],
+  "smallTargets": [
+    {
+      "tag": "a",
+      "text": "BK-B3CILZW1O1",
+      "w": 107,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-TA3ZDYOIAO",
+      "w": 107,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-5871207220",
+      "w": 100,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-1558783305",
+      "w": 100,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-1986520772",
+      "w": 100,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-MWDZXTUCSI",
+      "w": 114,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-UJITRX-6569",
+      "w": 104,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "BK-UJICO-9956",
+      "w": 98,
+      "h": 19
+    },
+    {
+      "tag": "a",
+      "text": "DELUXE",
+      "w": 48,
+      "h": 20
+    },
+    {
+      "tag": "a",
+      "text": "DELUXE",
+      "w": 48,
+      "h": 20
+    }
+  ],
+  "fontSizes": {
+    "14px": 93,
+    "11px": 18,
+    "10px": 5,
+    "12px": 34,
+    "24px": 5,
+    "18px": 4
+  },
+  "activeElement": "BODY"
+}

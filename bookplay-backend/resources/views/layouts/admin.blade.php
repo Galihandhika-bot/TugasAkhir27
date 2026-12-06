@@ -127,16 +127,20 @@
 
                 <div class="flex items-center gap-2">
                     @if ($isSuperAdmin ?? false)
-                        <form method="post" action="{{ route('admin.branch.switch') }}" class="flex items-center">
+                        {{-- Mengganti cabang = login ulang (kata sandi + 2FA), jadi pilihan
+                             ini membuka dialog verifikasi, bukan langsung submit. --}}
+                        <form method="post" action="{{ route('admin.branch.switch') }}" id="branch-switch-form" class="flex items-center">
                             @csrf
                             <label for="branch-switcher" class="sr-only">Cabang aktif</label>
-                            <select id="branch-switcher" name="branch_id" onchange="this.form.submit()"
+                            <select id="branch-switcher" name="branch_id" data-current="{{ ($allBranches ?? false) ? 0 : ($currentBranch?->id ?? 0) }}"
                                     class="max-w-[150px] rounded-md border border-border-strong bg-surface px-2 py-1.5 text-xs font-medium text-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 sm:max-w-none">
                                 <option value="0" @selected($allBranches ?? false)>Semua cabang</option>
                                 @foreach (($branchOptions ?? collect()) as $branch)
                                     <option value="{{ $branch->id }}" @selected(! ($allBranches ?? false) && ($currentBranch?->id ?? null) === $branch->id)>{{ $branch->name }}</option>
                                 @endforeach
                             </select>
+                            <input type="hidden" name="password" id="branch-switch-password">
+                            <input type="hidden" name="code" id="branch-switch-code">
                         </form>
                     @else
                         <span class="hidden items-center gap-1.5 rounded-md bg-surface-sunken px-2 py-1 text-xs font-medium text-text-secondary sm:inline-flex">
@@ -176,6 +180,37 @@
         </div>
     </div>
 
+    <div id="branch-switch-dialog" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/40 p-4" role="dialog" aria-modal="true" aria-labelledby="branch-switch-title">
+        <div class="w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-lg">
+            <h2 id="branch-switch-title" class="text-base font-semibold text-text-primary">Ganti cabang perlu login ulang</h2>
+            <p class="mt-1 text-sm text-text-secondary">
+                Demi keamanan, konfirmasi kata sandi dan kode Google Authenticator sebelum pindah ke
+                <strong id="branch-switch-target" class="text-text-primary">cabang lain</strong>.
+            </p>
+
+            <form id="branch-switch-auth" class="mt-4 space-y-3">
+                <div>
+                    <label for="branch-switch-password-input" class="mb-1 block text-xs font-medium text-text-secondary">Kata sandi</label>
+                    <input id="branch-switch-password-input" type="password" autocomplete="current-password" required
+                           class="w-full rounded-lg border border-border p-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
+                </div>
+                <div>
+                    <label for="branch-switch-code-input" class="mb-1 block text-xs font-medium text-text-secondary">Kode Google Authenticator</label>
+                    <input id="branch-switch-code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="32" required
+                           placeholder="123456"
+                           class="w-full rounded-lg border border-border p-2 text-sm tracking-[0.3em] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20">
+                    <p class="mt-1 text-[11px] text-text-muted">Kode pemulihan juga diterima bila ponsel hilang.</p>
+                </div>
+                <p id="branch-switch-error" class="hidden rounded-md border border-error/30 bg-error/5 px-3 py-2 text-xs text-error" role="alert"></p>
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" id="branch-switch-cancel" class="rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary">Batal</button>
+                    <button type="submit" class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Verifikasi &amp; ganti</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div id="toast-root" class="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6"></div>
 
     <script>
@@ -186,6 +221,59 @@
         );
     </script>
     @stack('scripts')
+
+    <script>
+        // Ganti cabang = login ulang: pilihan cabang tidak langsung dikirim,
+        // melainkan membuka dialog kata sandi + kode 2FA dulu.
+        (function () {
+            const select = document.getElementById('branch-switcher');
+            const dialog = document.getElementById('branch-switch-dialog');
+            if (!select || !dialog) return;
+
+            const form = document.getElementById('branch-switch-form');
+            const authForm = document.getElementById('branch-switch-auth');
+            const passwordInput = document.getElementById('branch-switch-password-input');
+            const codeInput = document.getElementById('branch-switch-code-input');
+            const errorBox = document.getElementById('branch-switch-error');
+            const target = document.getElementById('branch-switch-target');
+            let previous = select.dataset.current || '0';
+
+            function open() {
+                target.textContent = select.options[select.selectedIndex]?.text || 'cabang lain';
+                dialog.classList.remove('hidden');
+                dialog.classList.add('flex');
+                errorBox.classList.add('hidden');
+                passwordInput.value = '';
+                codeInput.value = '';
+                passwordInput.focus();
+            }
+
+            function close() {
+                dialog.classList.add('hidden');
+                dialog.classList.remove('flex');
+                select.value = previous;
+            }
+
+            select.addEventListener('change', open);
+            document.getElementById('branch-switch-cancel').addEventListener('click', close);
+            dialog.addEventListener('click', function (event) { if (event.target === dialog) close(); });
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && !dialog.classList.contains('hidden')) close();
+            });
+
+            authForm.addEventListener('submit', function (event) {
+                event.preventDefault();
+                if (!passwordInput.value || !codeInput.value) {
+                    errorBox.textContent = 'Kata sandi dan kode 2FA wajib diisi.';
+                    errorBox.classList.remove('hidden');
+                    return;
+                }
+                document.getElementById('branch-switch-password').value = passwordInput.value;
+                document.getElementById('branch-switch-code').value = codeInput.value;
+                form.submit();
+            });
+        })();
+    </script>
 
     <script>
         function updateLiveClock() {

@@ -87,6 +87,14 @@ class AdminAuthRepository(context: Context) {
         store.clearChallenge()
     }
 
+    /**
+     * Buang sesi lokal tanpa memanggil server. Dipakai saat server menjawab 401
+     * (token dicabut/kedaluwarsa) supaya pengguna langsung kembali ke login.
+     */
+    fun clearSession() {
+        store.clear()
+    }
+
     fun logout(done: (String?) -> Unit) {
         // Token lokal tetap dihapus walau server tidak bisa dihubungi.
         api.logout().deliverAdmin { _, _ ->

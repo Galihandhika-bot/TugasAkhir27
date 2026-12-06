@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ukomp.data.model.RoomCategoryDetail
 import com.example.ukomp.ui.components.RoomPhotoGallery
 import java.util.Locale
+import com.example.ukomp.rupiah
 
 /**
  * Full screen room detail: gallery first, then facts, facilities and a sticky CTA.
@@ -276,4 +277,3 @@ private fun facilityIcon(icon: String?): ImageVector = when (icon?.trim()?.lower
     else -> Icons.Default.CheckCircle
 }
 
-private fun rupiah(value: Int): String = "Rp" + "%,d".format(value).replace(',', '.')
