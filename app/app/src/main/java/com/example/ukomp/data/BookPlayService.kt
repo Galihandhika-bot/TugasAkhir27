@@ -8,6 +8,7 @@ import com.example.ukomp.data.model.BookingRequest
 import com.example.ukomp.data.model.BookingResponse
 import com.example.ukomp.data.model.BookingsResponse
 import com.example.ukomp.data.model.BranchesResponse
+import com.example.ukomp.data.model.ClosuresResponse
 import com.example.ukomp.data.model.BundlesResponse
 import com.example.ukomp.data.model.FnbCategoriesResponse
 import com.example.ukomp.data.model.GoogleLoginResponse
@@ -147,6 +148,13 @@ interface BookPlayService {
         @Header("Authorization") authHeader: String,
         @Query("branch_id") branchId: Int? = null
     ): Call<ApiResponse<OperatingHoursResponse>>
+
+    /** Tanggal tutup mendatang untuk Beranda pelanggan. */
+    @GET("closures")
+    fun closures(
+        @Header("Authorization") authHeader: String,
+        @Query("branch_id") branchId: Int? = null
+    ): Call<ApiResponse<ClosuresResponse>>
 
     /** Pengaturan aplikasi (nama usaha, kontak CS, kebijakan). Publik, tanpa token. */
     @GET("app-settings")

@@ -171,5 +171,7 @@ data class UiState(
     val usedTicketCode: String = "",
     val usedTicketRoom: String = "",
     // Pengaturan aplikasi (nama usaha, kontak CS, kebijakan) untuk halaman Tentang.
-    val appSettings: AppSettings? = null
+    val appSettings: AppSettings? = null,
+    // Tanggal tutup (hari libur) cabang aktif, dari panel admin, tampil di Beranda.
+    val closures: List<ClosureNotice> = emptyList()
 )

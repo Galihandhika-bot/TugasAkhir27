@@ -17,6 +17,8 @@ class StoreClosureRequest extends FormRequest
         return [
             'date' => ['required', 'date_format:Y-m-d'],
             'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            // 0 = semua cabang (super admin), null = cabang aktif.
+            'branch_id' => ['nullable', 'integer', 'min:0'],
             'reason' => ['nullable', 'string', 'max:120'],
         ];
     }
@@ -24,6 +26,11 @@ class StoreClosureRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['date' => 'tanggal', 'room_id' => 'ruangan', 'reason' => 'alasan'];
+        return [
+            'date' => 'tanggal',
+            'room_id' => 'ruangan',
+            'branch_id' => 'cabang',
+            'reason' => 'alasan',
+        ];
     }
 }

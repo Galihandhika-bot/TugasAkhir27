@@ -19,7 +19,11 @@ class AdminDashboardRepository(context: Context) {
             .deliverAdmin { response, error ->
                 when {
                     error != null -> done(null, error)
-                    response?.data == null -> done(null, response?.message ?: "Respons server tidak valid.")
+                    response?.data == null -> done(
+                        null,
+                        // Tanpa respons = koneksi gagal; tidak perlu pesan galat.
+                        if (response == null) null else response.message ?: "Respons server tidak valid."
+                    )
                     else -> done(response.data, null)
                 }
             }

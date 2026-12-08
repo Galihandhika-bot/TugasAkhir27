@@ -8,6 +8,7 @@ import com.example.ukomp.data.admin.AdminRoom
 import com.example.ukomp.data.admin.AdminRoomCategoryRef
 import com.example.ukomp.data.admin.AdminRoomRepository
 import com.example.ukomp.data.admin.AdminRoomRequest
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -22,6 +23,8 @@ data class AdminRoomsUiState(
     val notice: String? = null,
     /** null = daftar; otherwise editor untuk room ini (id 0 = room baru). */
     val editing: AdminRoom? = null,
+    /** Foto yang dipilih sebelum room disimpan (room baru belum punya id). */
+    val pendingPhotos: List<Uri> = emptyList(),
     val categories: List<AdminRoomCategoryRef> = emptyList(),
     val busy: Boolean = false
 )
@@ -61,6 +64,7 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
     fun openCreate() {
         _state.value = _state.value.copy(
             editing = AdminRoom(),
+            pendingPhotos = emptyList(),
             error = null,
             notice = null
         )
@@ -83,7 +87,7 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeEditor() {
-        _state.value = _state.value.copy(editing = null, error = null)
+        _state.value = _state.value.copy(editing = null, pendingPhotos = emptyList(), error = null)
     }
 
     fun save(
@@ -131,7 +135,34 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             if (editing.id == 0) {
-                repository.create(request, handler)
+                // Room baru: foto yang sudah dipilih diunggah setelah room punya id,
+                // supaya foto tidak hilang karena harus menyimpan dua kali.
+                repository.create(request) { room, message, error ->
+                    if (error != null || room == null) {
+                        handler(room, message, error)
+                        return@create
+                    }
+
+                    val pending = _state.value.pendingPhotos
+
+                    if (pending.isEmpty()) {
+                        handler(room, message, null)
+                        return@create
+                    }
+
+                    repository.uploadPhotos(room.id, pending) { _, photoMessage, photoError ->
+                        _state.value = _state.value.copy(pendingPhotos = emptyList())
+                        handler(
+                            room,
+                            when {
+                                photoError != null -> "Room disimpan, tetapi foto gagal diunggah."
+                                photoMessage != null -> "Room disimpan. ${photoMessage}"
+                                else -> "Room disimpan. ${pending.size} foto diunggah."
+                            },
+                            photoError
+                        )
+                    }
+                }
             } else {
                 repository.update(editing.id, request, handler)
             }
@@ -159,10 +190,19 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun uploadPhotos(uris: List<Uri>) {
         val editing = _state.value.editing ?: return
+
+        // Room baru: foto ditampung dulu dan diunggah otomatis setelah disimpan.
         if (editing.id == 0) {
-            _state.value = _state.value.copy(error = "Simpan room dulu sebelum mengunggah foto.")
+            if (uris.isEmpty()) return
+
+            _state.value = _state.value.copy(
+                pendingPhotos = _state.value.pendingPhotos + uris,
+                error = null,
+                notice = null
+            )
             return
         }
+
         if (uris.isEmpty() || _state.value.busy) return
 
         _state.value = _state.value.copy(busy = true, error = null, notice = null)
@@ -179,6 +219,13 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
                 if (error == null) load()
             }
         }
+    }
+
+    fun removePendingPhoto(uri: Uri) {
+        _state.value = _state.value.copy(
+            pendingPhotos = _state.value.pendingPhotos.filterNot { it == uri },
+            error = null
+        )
     }
 
     fun setCover(photoId: Int) = photoAction { roomId, done ->
@@ -229,7 +276,7 @@ class AdminRoomsViewModel(app: Application) : AndroidViewModel(app) {
             ) { rooms, _, _, _, error ->
                 _state.value = _state.value.copy(
                     loading = false,
-                    rooms = rooms,
+                    rooms = keepLoaded(_state.value.rooms, rooms, error),
                     error = error
                 )
             }

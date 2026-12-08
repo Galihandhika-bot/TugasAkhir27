@@ -12,6 +12,7 @@ import com.example.ukomp.data.admin.AdminFnbItem
 import com.example.ukomp.data.admin.AdminFnbRepository
 import com.example.ukomp.data.admin.AdminRoomCategoryRef
 import com.example.ukomp.data.admin.AdminRoomCategoryRepository
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -178,7 +179,8 @@ class AdminBundlesViewModel(app: Application) : AndroidViewModel(app) {
             repository.list { bundles, error ->
                 _state.value = _state.value.copy(
                     loading = false,
-                    bundles = bundles ?: emptyList(),
+                    // Jaringan putus tidak mengosongkan daftar yang sudah tampil.
+                    bundles = keepLoaded(_state.value.bundles, bundles.orEmpty(), error),
                     error = error
                 )
             }

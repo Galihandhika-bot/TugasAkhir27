@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ukomp.data.admin.AdminActivityLogEntry
 import com.example.ukomp.data.admin.AdminActivityLogRepository
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -93,11 +94,12 @@ class AdminActivityLogsViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = _state.value.copy(
                     loading = false,
                     loadingMore = false,
-                    entries = entries,
+                    // Jaringan putus tidak mengosongkan catatan yang sudah tampil.
+                    entries = keepLoaded(_state.value.entries, entries, error),
                     actions = actions ?: _state.value.actions,
                     page = data?.current_page ?: page,
                     lastPage = data?.last_page ?: 1,
-                    total = data?.total ?: entries.size,
+                    total = data?.total ?: _state.value.total,
                     error = error
                 )
             }

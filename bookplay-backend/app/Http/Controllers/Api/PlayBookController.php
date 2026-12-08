@@ -10,6 +10,7 @@ use App\Models\Booking;
 use App\Models\Branch;
 use App\Models\BookingReschedule;
 use App\Models\Bundle;
+use App\Models\Closure;
 use App\Models\FnbCategory;
 use App\Models\IdempotencyKey;
 use App\Models\OperatingHour;
@@ -218,6 +219,34 @@ class PlayBookController extends Controller
             ->where(fn ($query) => $query->where('branch_id', $branch->id)->orWhereNull('branch_id'))
             ->orderBy('day_of_week')
             ->get()]);
+    }
+
+    /**
+     * Tanggal tutup mendatang untuk Beranda pelanggan.
+     *
+     * Admin menambah hari libur lewat panel admin; pelanggan harus langsung melihatnya
+     * di Beranda tanpa menebak saat memilih tanggal booking. Hanya penutupan tingkat
+     * cabang (`room_id` null) yang ditampilkan karena itu yang menghentikan semua room.
+     */
+    public function closures(Request $request): JsonResponse
+    {
+        $branch = $this->resolveBranch($request);
+
+        $closures = Closure::query()
+            ->where('branch_id', $branch->id)
+            ->whereNull('room_id')
+            ->whereDate('date', '>=', Carbon::now()->toDateString())
+            ->orderBy('date')
+            ->limit(10)
+            ->get();
+
+        return response()->json(['data' => $closures->map(fn (Closure $closure) => [
+            'id' => $closure->id,
+            'date' => $closure->date?->toDateString(),
+            'reason' => $closure->reason,
+            'branch_id' => $branch->id,
+            'branch_name' => $branch->name,
+        ])->values()]);
     }
 
     /**

@@ -91,6 +91,7 @@ fun AdminScanScreen(
     onStopCamera: () -> Unit,
     onToggleTorch: () -> Unit,
     onTorchAvailable: (Boolean) -> Unit,
+    onFrameAvailable: (Boolean) -> Unit,
     onCheckIn: (allowUnpaid: Boolean) -> Unit,
     onRevokeScan: () -> Unit,
     onFinish: () -> Unit,
@@ -209,6 +210,7 @@ fun AdminScanScreen(
         onStopCamera = onStopCamera,
         onToggleTorch = onToggleTorch,
         onTorchAvailable = onTorchAvailable,
+        onFrameAvailable = onFrameAvailable,
         onFinish = onFinish,
         onRetry = onRetry,
         onAllowAndCheckIn = { onCheckIn(true) }
@@ -292,6 +294,7 @@ private fun ScannerCard(
     onStopCamera: () -> Unit,
     onToggleTorch: () -> Unit,
     onTorchAvailable: (Boolean) -> Unit,
+    onFrameAvailable: (Boolean) -> Unit,
     onFinish: () -> Unit,
     onRetry: () -> Unit,
     onAllowAndCheckIn: () -> Unit
@@ -351,6 +354,7 @@ private fun ScannerCard(
                     previewHeight = previewHeight,
                     torchOn = state.torchOn,
                     onTorchAvailable = onTorchAvailable,
+                    onFrame = onFrameAvailable,
                     statusText = statusLabel(state.phase),
                     overlay = {
                         val permission = state.permissionBooking != null
@@ -367,7 +371,10 @@ private fun ScannerCard(
                     }
                 )
 
-                if (!state.cameraOn) {
+                // Placeholder hanya muncul bila belum ada cuplikan. Setelah kamera
+                // dihentikan, bingkai terakhir tetap tampil agar posisi QR terakhir
+                // tidak hilang (dulu kotaknya kosong).
+                if (!state.cameraOn && !state.lastFrameVisible) {
                     CameraPlaceholder(compact = true)
                 }
             }

@@ -8,6 +8,7 @@ import com.example.ukomp.data.admin.AdminBranchSummary
 import com.example.ukomp.data.admin.AdminUserDetail
 import com.example.ukomp.data.admin.AdminUserRepository
 import com.example.ukomp.data.admin.AdminUserSummary
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -336,7 +337,8 @@ class AdminUsersViewModel(app: Application) : AndroidViewModel(app) {
             repository.list(_state.value.query) { users, error ->
                 _state.value = _state.value.copy(
                     loading = false,
-                    users = users ?: emptyList(),
+                    // Jaringan putus tidak mengosongkan daftar yang sudah tampil.
+                    users = keepLoaded(_state.value.users, users.orEmpty(), error),
                     error = error
                 )
             }

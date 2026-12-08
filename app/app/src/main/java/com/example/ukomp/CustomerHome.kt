@@ -222,6 +222,68 @@ import com.midtrans.sdk.uikit.internal.util.UiKitConstants
             }
         }
 
+        // Hari libur dari panel admin tampil langsung di Beranda: pelanggan tidak
+        // perlu menebak kenapa tanggal tertentu tidak bisa dipilih.
+        if (state.closures.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    "Tanggal tutup",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(top = 18.dp, bottom = 8.dp)
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        state.closures.take(3).forEachIndexed { index, closure ->
+                            if (index > 0) {
+                                Spacer(Modifier.height(8.dp))
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.EventBusy,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Column(Modifier.padding(start = 8.dp)) {
+                                    Text(
+                                        tanggalId(closure.date),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        closure.reason?.takeIf { it.isNotBlank() } ?: "Tutup",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Booking pada tanggal ini ditolak. Pilih tanggal lain.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         Text(
             "Aksi cepat",
             fontSize = 14.sp,

@@ -51,20 +51,12 @@ fun AdminReportsScreen(
 ) {
     val data = state.data
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Laporan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                "${state.startDate} → ${state.endDate}",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
+    AdminScreenHeader(
+        title = "Laporan",
+        subtitle = "${state.startDate} → ${state.endDate}",
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
     Spacer(Modifier.height(8.dp))
 

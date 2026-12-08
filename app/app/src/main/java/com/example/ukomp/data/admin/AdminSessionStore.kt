@@ -69,6 +69,17 @@ class AdminSessionStore(context: Context) {
             .apply()
     }
 
+    /**
+     * Mode admin yang terakhir dipakai. Disimpan perangkat supaya layar admin
+     * tidak hilang saat rotasi/app dibuka ulang (mis. waktu demo 2 HP).
+     * Nilai ini bukan kredensial: akses tetap ditentukan token admin.
+     */
+    fun adminModeActive(): Boolean = prefs.getBoolean(KEY_ADMIN_MODE, false)
+
+    fun setAdminModeActive(active: Boolean) {
+        prefs.edit().putBoolean(KEY_ADMIN_MODE, active).apply()
+    }
+
     fun clear() {
         prefs.edit().clear().apply()
     }
@@ -83,5 +94,6 @@ class AdminSessionStore(context: Context) {
         const val KEY_BRANCH = "adminBranchId"
         const val KEY_BRANCH_NAME = "adminBranchName"
         const val KEY_SUPER = "adminIsSuper"
+        const val KEY_ADMIN_MODE = "adminModeActive"
     }
 }

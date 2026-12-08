@@ -1002,9 +1002,15 @@ data class AdminClosureResponse(
     val data: AdminClosure? = null
 )
 
-/** Body tambah tanggal tutup (`date` = `Y-m-d`). */
+/** Body tambah tanggal tutup (`date` = `Y-m-d`).
+ *
+ * `branchId` = 0 berarti semua cabang (super admin). `null` = cabang aktif.
+ * Room tidak lagi dipilih dari aplikasi: hari tutup berlaku untuk cabang,
+ * sesuai permintaan pemilik produk.
+ */
 data class AdminClosureRequest(
     val date: String,
+    val branch_id: Int? = null,
     val room_id: Int? = null,
     val reason: String? = null
 )

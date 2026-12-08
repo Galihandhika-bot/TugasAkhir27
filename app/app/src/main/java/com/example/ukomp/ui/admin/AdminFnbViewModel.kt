@@ -8,6 +8,7 @@ import com.example.ukomp.data.admin.AdminFnbCategoryRequest
 import com.example.ukomp.data.admin.AdminFnbItem
 import com.example.ukomp.data.admin.AdminFnbItemRequest
 import com.example.ukomp.data.admin.AdminFnbRepository
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -254,8 +255,9 @@ class AdminFnbViewModel(app: Application) : AndroidViewModel(app) {
                 repository.items { items, itemError ->
                     _state.value = _state.value.copy(
                         loading = false,
-                        categories = categories ?: emptyList(),
-                        items = items ?: emptyList(),
+                        // Jaringan putus tidak mengosongkan daftar yang sudah tampil.
+                        categories = keepLoaded(_state.value.categories, categories.orEmpty(), itemError),
+                        items = keepLoaded(_state.value.items, items.orEmpty(), itemError),
                         error = itemError
                     )
                 }

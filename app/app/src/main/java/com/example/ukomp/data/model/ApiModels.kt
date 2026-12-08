@@ -153,6 +153,17 @@ data class OperatingHourItem(
 
 typealias OperatingHoursResponse = List<OperatingHourItem>
 
+/** Tanggal tutup cabang yang tampil di Beranda pelanggan (dari panel admin). */
+data class ClosureNotice(
+    val id: Int = 0,
+    val date: String? = null,
+    val reason: String? = null,
+    val branch_id: Int? = null,
+    val branch_name: String? = null
+)
+
+typealias ClosuresResponse = List<ClosureNotice>
+
 // Room Facility Models
 data class RoomFacilityItem(
     val id: Int,

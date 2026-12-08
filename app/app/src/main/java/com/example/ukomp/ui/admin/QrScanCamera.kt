@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -79,7 +80,8 @@ fun QrScanCamera(
     torchOn: Boolean = false,
     onTorchAvailable: (Boolean) -> Unit = {},
     statusText: String = "Arahkan kamera ke QR tiket",
-    overlay: @Composable BoxScope.() -> Unit = {}
+    overlay: @Composable BoxScope.() -> Unit = {},
+    onFrame: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -147,6 +149,18 @@ fun QrScanCamera(
     // pratinjau hitam kosong dan admin kehilangan konteks posisi QR terakhir.
     var lastFrame by remember { mutableStateOf<Bitmap?>(null) }
 
+    // Ambil cuplikan berkala selama kamera hidup, bukan hanya saat dilepas.
+    // `previewView.bitmap` bisa kosong tepat pada saat unbind (surface sudah
+    // dilepas), dan itulah yang membuat tombol Stop dulu menampilkan layar kosong.
+    LaunchedEffect(enabled, previewView) {
+        if (!enabled) return@LaunchedEffect
+
+        while (true) {
+            delay(1_200)
+            previewView.bitmap?.let { frame -> lastFrame = frame }
+        }
+    }
+
     LaunchedEffect(enabled) {
         if (!enabled) failure = null
     }
@@ -208,6 +222,11 @@ fun QrScanCamera(
         }
     }
 
+    // Beri tahu layar pemanggil apakah ada cuplikan untuk menggantikan placeholder.
+    LaunchedEffect(lastFrame) {
+        onFrame(lastFrame != null)
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             scanner.close()
@@ -250,7 +269,8 @@ fun QrScanCamera(
         }
 
         // Saat kamera mati, layar pemanggil yang menampilkan placeholder (bingkai +
-        // petunjuk), jadi jangan menulis label kedua di sini.
+        // petunjuk), jadi jangan menulis label kedua di sini — kecuali ada cuplikan
+        // terakhir: itu perlu keterangan bahwa yang terlihat adalah bingkai beku.
         if (enabled || failure != null) {
             Column(
                 Modifier
@@ -261,6 +281,21 @@ fun QrScanCamera(
             ) {
                 Text(
                     failure ?: statusText,
+                    fontSize = 12.sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else if (lastFrame != null) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    "Cuplikan terakhir · kamera berhenti",
                     fontSize = 12.sp,
                     color = Color.White,
                     textAlign = TextAlign.Center

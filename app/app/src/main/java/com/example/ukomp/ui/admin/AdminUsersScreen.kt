@@ -120,27 +120,14 @@ fun AdminUsersScreen(
         return
     }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Pengguna", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (state.users.isNotEmpty()) "${state.users.size} akun" else "Belum ada akun",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    AdminScreenHeader(
+        title = "Pengguna",
+        subtitle = if (state.users.isNotEmpty()) "${state.users.size} akun" else "Belum ada akun",
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (isSuperAdmin) {
-                TextButton(onClick = onCreateOpen, enabled = !state.busy) { Text("+ Staf", fontSize = 13.sp) }
-            }
-            TextButton(onClick = onRefresh, enabled = !state.loading) {
-                Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-            }
-        }
-    }
-
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(12.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {
@@ -154,19 +141,6 @@ fun AdminUsersScreen(
             Text(state.error ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
         }
         Spacer(Modifier.height(8.dp))
-    }
-
-    if (state.creating) {
-        CreateStaffForm(
-            state = state,
-            onNameChange = onCreateName,
-            onEmailChange = onCreateEmail,
-            onRoleChange = onCreateRole,
-            onBranchChange = onCreateBranch,
-            onSave = onCreateSave,
-            onClose = onCreateClose
-        )
-        Spacer(Modifier.height(10.dp))
     }
 
     OutlinedTextField(
@@ -202,6 +176,30 @@ fun AdminUsersScreen(
                 Spacer(Modifier.height(6.dp))
             }
         }
+    }
+
+    // Satu tombol tambah, di bawah daftar pengguna, dan hanya untuk super admin
+    // (perannya yang boleh membuat akun staf). Saat form dibuka, form menggantikan
+    // tombol di posisi yang sama supaya mata tidak melompat ke atas.
+    Spacer(Modifier.height(AdminAddButtonGap))
+    when {
+        !isSuperAdmin -> Text(
+            "Akun staf dibuat oleh super admin dari menu ini di akunnya.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        state.creating -> CreateStaffForm(
+            state = state,
+            onNameChange = onCreateName,
+            onEmailChange = onCreateEmail,
+            onRoleChange = onCreateRole,
+            onBranchChange = onCreateBranch,
+            onSave = onCreateSave,
+            onClose = onCreateClose
+        )
+
+        else -> AdminAddButton(text = "Tambah staf", enabled = !state.busy, onClick = onCreateOpen)
     }
 }
 
@@ -247,13 +245,10 @@ private fun UserDetail(
     val needsReauth = isStaff && isSuperAdmin && state.staffRole != user.role &&
         (state.staffRole == "super_admin" || user.role == "super_admin")
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
-        Spacer(Modifier.weight(1f))
-        Text("Pengguna #${user.id}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    // Satu-satunya tombol kembali ada di baris SubScreen di atas layar.
+    Text("Detail ${user.name.ifBlank { "pengguna" }}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(10.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {

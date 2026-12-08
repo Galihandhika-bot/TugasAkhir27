@@ -28,6 +28,13 @@ class AdminClosureRepository(context: android.content.Context) {
         }
     }
 
+    /** Daftar cabang (super admin) untuk pilihan "berlaku untuk cabang mana". */
+    fun branches(done: (List<AdminBranchSummary>?, String?) -> Unit) {
+        api.adminBranches().deliverAdmin { response, error ->
+            done(response?.data, error ?: response?.message?.takeIf { response?.data == null })
+        }
+    }
+
     /** Ruangan cabang aktif untuk pilihan "hanya room ini". */
     fun rooms(done: (List<AdminRoom>?, String?) -> Unit) {
         api.rooms(page = 1).deliverAdmin { response, error ->

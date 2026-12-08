@@ -19,10 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.History
@@ -35,7 +37,6 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -297,6 +298,7 @@ fun AdminShell(
                                     onStopCamera = scanViewModel::stopCamera,
                                     onToggleTorch = scanViewModel::toggleTorch,
                                     onTorchAvailable = scanViewModel::setTorchAvailable,
+                                    onFrameAvailable = scanViewModel::setLastFrameVisible,
                                     onCheckIn = { allowUnpaid -> scanViewModel.checkIn(allowUnpaid) },
                                     onRevokeScan = scanViewModel::revokeScan,
                                     onFinish = scanViewModel::finish,
@@ -389,7 +391,6 @@ private fun MoreTab(
     var showUsers by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
     var showLogs by remember { mutableStateOf(false) }
-    var showBranches by remember { mutableStateOf(false) }
     var showBranchPicker by remember { mutableStateOf(false) }
     // Ganti cabang = login ulang: pilihan cabang ditahan di sini sampai admin
     // mengonfirmasi kata sandi + kode 2FA.
@@ -410,14 +411,13 @@ private fun MoreTab(
     // back sistem juga harus menutup layar operasional yang sedang terbuka, bukan
     // keluar dari aplikasi.
     BackHandler(
-        enabled = showLogs || showReports || showBranches || showUsers ||
+        enabled = showLogs || showReports || showUsers ||
             showHours || showClosures || showSettings || showBundles || showFnb || showCategories || showRooms ||
             showTransactions
     ) {
         when {
             showLogs -> showLogs = false
             showReports -> showReports = false
-            showBranches -> showBranches = false
             showUsers -> showUsers = false
             showSettings -> showSettings = false
             showHours -> showHours = false
@@ -501,8 +501,7 @@ private fun MoreTab(
     if (showLogs) {
         val logsState by logsViewModel.state.collectAsState()
 
-        SubScreen(onBack = { showLogs = false }) {
-            AdminActivityLogsScreen(
+        SubScreen(onBack = { showLogs = false }) {            AdminActivityLogsScreen(
                 state = logsState,
                 onRefresh = logsViewModel::refresh,
                 onActionChange = logsViewModel::setAction,
@@ -533,37 +532,21 @@ private fun MoreTab(
         return
     }
 
-    if (showBranches) {
-        val branchesState by branchesViewModel.state.collectAsState()
-
-        SubScreen(onBack = { showBranches = false }) {
-            AdminBranchesScreen(
-                state = branchesState,
-                onRefresh = branchesViewModel::refresh,
-                onNew = branchesViewModel::openNew,
-                onEdit = branchesViewModel::openEdit,
-                onCloseEditor = branchesViewModel::closeEditor,
-                onCodeChange = branchesViewModel::setCode,
-                onNameChange = branchesViewModel::setName,
-                onCityChange = branchesViewModel::setCity,
-                onAddressChange = branchesViewModel::setAddress,
-                onPhoneChange = branchesViewModel::setPhone,
-                onEmailChange = branchesViewModel::setEmail,
-                onActiveChange = branchesViewModel::setActive,
-                onSave = branchesViewModel::save,
-                onDelete = branchesViewModel::delete,
-                onTestEmail = branchesViewModel::testEmail,
-                onActivate = { branch -> reauthBranch = branch.id to branch.name },
-                onDismissMessages = branchesViewModel::dismissMessages
-            )
-        }
-        return
-    }
-
     if (showUsers) {
         val usersState by usersViewModel.state.collectAsState()
+        val editing = usersState.editing != null || usersState.creating
 
-        SubScreen(onBack = { usersViewModel.closeDetail(); showUsers = false }) {
+        SubScreen(
+            backLabel = if (editing) "Kembali ke daftar pengguna" else "Kembali ke menu",
+            onBack = {
+                if (editing) {
+                    usersViewModel.closeDetail()
+                    usersViewModel.closeCreate()
+                } else {
+                    showUsers = false
+                }
+            }
+        ) {
             AdminUsersScreen(
                 state = usersState,
                 isSuperAdmin = session.isSuperAdmin,
@@ -596,8 +579,17 @@ private fun MoreTab(
 
     if (showHours) {
         val hoursState by hoursViewModel.state.collectAsState()
+        val editing = hoursState.editing != null
 
-        SubScreen(onBack = { hoursViewModel.closeEditor(); showHours = false }) {
+        SubScreen(
+            backLabel = if (editing) "Kembali ke daftar hari" else "Kembali ke menu",
+            onBack = {
+                if (editing) hoursViewModel.closeEditor() else {
+                    hoursViewModel.closeEditor()
+                    showHours = false
+                }
+            }
+        ) {
             AdminOperatingHoursScreen(
                 state = hoursState,
                 onRefresh = hoursViewModel::refresh,
@@ -632,15 +624,31 @@ private fun MoreTab(
 
     if (showClosures) {
         val closuresState by closuresViewModel.state.collectAsState()
+        val editing = closuresState.form != null
 
-        SubScreen(onBack = { closuresViewModel.closeForm(); showClosures = false }) {
+        // Super admin memilih cabang mana yang ditutup; daftar cabang hanya boleh
+        // diminta oleh super admin.
+        LaunchedEffect(showClosures) {
+            if (session.isSuperAdmin) closuresViewModel.loadBranches()
+        }
+
+        SubScreen(
+            backLabel = if (editing) "Kembali ke daftar tanggal" else "Kembali ke menu",
+            onBack = {
+                if (editing) closuresViewModel.closeForm() else {
+                    closuresViewModel.closeForm()
+                    showClosures = false
+                }
+            }
+        ) {
             AdminClosuresScreen(
                 state = closuresState,
+                isSuperAdmin = session.isSuperAdmin,
                 onRefresh = closuresViewModel::refresh,
                 onOpenForm = closuresViewModel::openForm,
                 onCloseForm = closuresViewModel::closeForm,
                 onDateChange = closuresViewModel::setDate,
-                onRoomChange = closuresViewModel::setRoom,
+                onBranchChange = closuresViewModel::setBranch,
                 onReasonChange = closuresViewModel::setReason,
                 onSave = closuresViewModel::save,
                 onDelete = closuresViewModel::delete,
@@ -652,8 +660,17 @@ private fun MoreTab(
 
     if (showBundles) {
         val bundlesState by bundlesViewModel.state.collectAsState()
+        val editing = bundlesState.editing != null
 
-        SubScreen(onBack = { bundlesViewModel.closeEditor(); showBundles = false }) {
+        SubScreen(
+            backLabel = if (editing) "Kembali ke daftar bundling" else "Kembali ke menu",
+            onBack = {
+                if (editing) bundlesViewModel.closeEditor() else {
+                    bundlesViewModel.closeEditor()
+                    showBundles = false
+                }
+            }
+        ) {
             AdminBundlesScreen(
                 state = bundlesState,
                 onRefresh = bundlesViewModel::refresh,
@@ -670,12 +687,20 @@ private fun MoreTab(
 
     if (showFnb) {
         val fnbState by fnbViewModel.state.collectAsState()
+        val editing = fnbState.editingCategory != null || fnbState.editingItem != null
 
         SubScreen(
+            backLabel = if (editing) "Kembali ke daftar F&B" else "Kembali ke menu",
             onBack = {
-                fnbViewModel.closeCategoryEditor()
-                fnbViewModel.closeItemEditor()
-                showFnb = false
+                when {
+                    fnbState.editingItem != null -> fnbViewModel.closeItemEditor()
+                    fnbState.editingCategory != null -> fnbViewModel.closeCategoryEditor()
+                    else -> {
+                        fnbViewModel.closeCategoryEditor()
+                        fnbViewModel.closeItemEditor()
+                        showFnb = false
+                    }
+                }
             }
         ) {
             AdminFnbScreen(
@@ -701,8 +726,17 @@ private fun MoreTab(
 
     if (showCategories) {
         val categoriesState by categoriesViewModel.state.collectAsState()
+        val editing = categoriesState.editing != null
 
-        SubScreen(onBack = { categoriesViewModel.closeEditor(); showCategories = false }) {
+        SubScreen(
+            backLabel = if (editing) "Kembali ke daftar kategori" else "Kembali ke menu",
+            onBack = {
+                if (editing) categoriesViewModel.closeEditor() else {
+                    categoriesViewModel.closeEditor()
+                    showCategories = false
+                }
+            }
+        ) {
             AdminRoomCategoriesScreen(
                 state = categoriesState,
                 onRefresh = categoriesViewModel::refresh,
@@ -723,8 +757,17 @@ private fun MoreTab(
 
     if (showRooms) {
         val roomsState by roomsViewModel.state.collectAsState()
+        val editing = roomsState.editing != null
 
-        SubScreen(onBack = { roomsViewModel.closeEditor(); showRooms = false }) {
+        SubScreen(
+            backLabel = if (editing) "Kembali ke daftar room" else "Kembali ke menu",
+            onBack = {
+                if (editing) roomsViewModel.closeEditor() else {
+                    roomsViewModel.closeEditor()
+                    showRooms = false
+                }
+            }
+        ) {
             AdminRoomsScreen(
                 state = roomsState,
                 onRefresh = roomsViewModel::refresh,
@@ -736,6 +779,7 @@ private fun MoreTab(
                 onSave = roomsViewModel::save,
                 onDelete = roomsViewModel::delete,
                 onUploadPhotos = roomsViewModel::uploadPhotos,
+                onRemovePendingPhoto = roomsViewModel::removePendingPhoto,
                 onSetCover = roomsViewModel::setCover,
                 onMovePhoto = roomsViewModel::movePhoto,
                 onDeletePhoto = roomsViewModel::deletePhoto,
@@ -747,8 +791,17 @@ private fun MoreTab(
 
     if (showTransactions) {
         val transactionsState by transactionsViewModel.state.collectAsState()
+        val editing = transactionsState.selected != null
 
-        SubScreen(onBack = { transactionsViewModel.closeDetail(); showTransactions = false }) {
+        SubScreen(
+            backLabel = if (editing) "Kembali ke daftar transaksi" else "Kembali ke menu",
+            onBack = {
+                if (editing) transactionsViewModel.closeDetail() else {
+                    transactionsViewModel.closeDetail()
+                    showTransactions = false
+                }
+            }
+        ) {
             AdminTransactionsScreen(
                 state = transactionsState,
                 onRefresh = transactionsViewModel::refresh,
@@ -818,11 +871,12 @@ private fun MoreTab(
 
         Spacer(Modifier.height(18.dp))
 
-        SectionHeader("Laporan")
+        SectionHeader("Laporan & transaksi")
         Spacer(Modifier.height(8.dp))
         MenuGroup(
             rows = listOf(
                 { MenuRow(Icons.Default.Assessment, "Laporan", subtitle = "Pendapatan, okupansi, ekspor", onClick = { showReports = true }) },
+                { MenuRow(Icons.Default.ReceiptLong, "Transaksi", subtitle = "Pembayaran & status", onClick = { showTransactions = true }) },
                 { MenuRow(Icons.Default.History, "Log aktivitas", subtitle = "Jejak aksi admin", onClick = { showLogs = true }) }
             )
         )
@@ -850,9 +904,7 @@ private fun MoreTab(
                     }
                     add { MenuRow(Icons.Default.Settings, "Pengaturan aplikasi", subtitle = "Nama usaha, kontak, kebijakan", onClick = { showSettings = true }) }
                 }
-                add { MenuRow(Icons.Default.Storefront, "Cabang", subtitle = "Tambah, ubah, aktifkan", onClick = { showBranches = true }) }
                 add { MenuRow(Icons.Default.People, "Pengguna", subtitle = "Akun, peran, status", onClick = { showUsers = true }) }
-                add { MenuRow(Icons.Default.ReceiptLong, "Transaksi", subtitle = "Pembayaran & status", onClick = { showTransactions = true }) }
             }
         )
 
@@ -862,17 +914,64 @@ private fun MoreTab(
         Spacer(Modifier.height(8.dp))
 
         var confirmLogoutAll by remember { mutableStateOf(false) }
+        var confirmLogout by remember { mutableStateOf(false) }
 
-        SectionCard {
-            Column(Modifier.padding(14.dp)) {
-                OutlinedButton(onClick = { confirmLogoutAll = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Keluar dari semua perangkat", fontSize = 13.sp)
+        // Tiga aksi keluar dibuat saling berbeda: keluar dari akun ini, cabut semua
+        // sesi, atau sekadar menutup panel. Sebelumnya dua tombol lebar bertumpuk
+        // dan satu tombol di bawahnya, sehingga mudah tertukar.
+        MenuGroup(
+            rows = listOf(
+                {
+                    MenuRow(
+                        Icons.AutoMirrored.Filled.Logout,
+                        "Keluar dari akun admin",
+                        subtitle = "Sesi di HP ini berakhir",
+                        onClick = { confirmLogout = true }
+                    )
+                },
+                {
+                    MenuRow(
+                        Icons.Default.Devices,
+                        "Keluar dari semua perangkat",
+                        subtitle = "Cabut semua sesi admin akun ini",
+                        onClick = { confirmLogoutAll = true }
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
-                    Text("Keluar dari akun admin", fontSize = 13.sp)
+            )
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Hanya ingin melihat tampilan pelanggan? Tutup panel admin: akun tetap masuk dan tidak perlu kode 2FA lagi.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedButton(
+            onClick = onClose,
+            modifier = Modifier.fillMaxWidth().height(46.dp)
+        ) {
+            Text("Tutup panel admin", fontSize = 13.sp)
+        }
+
+        if (confirmLogout) {
+            AlertDialog(
+                onDismissRequest = { confirmLogout = false },
+                title = { Text("Keluar dari akun admin?") },
+                text = {
+                    Text(
+                        "Sesi admin di HP ini berakhir. Untuk masuk lagi siapkan kata sandi dan kode Google Authenticator.",
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("Keluar") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmLogout = false }) { Text("Batal") }
                 }
-            }
+            )
         }
 
         if (confirmLogoutAll) {
@@ -896,7 +995,6 @@ private fun MoreTab(
         }
 
         Spacer(Modifier.height(14.dp))
-        PrimaryAction(text = "Kembali ke aplikasi pelanggan", onClick = onClose)
     }
 }
 
@@ -981,6 +1079,7 @@ private fun BranchReauthDialog(
 @Composable
 private fun SubScreen(
     onBack: () -> Unit,
+    backLabel: String = "Kembali ke menu",
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -991,7 +1090,7 @@ private fun SubScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onBack) {
-                Text("← Kembali ke menu", fontSize = 13.sp)
+                Text("← $backLabel", fontSize = 13.sp)
             }
         }
         HorizontalDivider()

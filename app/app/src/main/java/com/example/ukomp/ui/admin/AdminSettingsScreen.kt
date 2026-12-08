@@ -42,16 +42,12 @@ fun AdminSettingsScreen(
     onSave: () -> Unit,
     onDismissMessages: () -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Pengaturan aplikasi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text("Super admin · berlaku semua cabang", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        TextButton(onClick = onRefresh, enabled = !state.loading && !state.busy) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
+    AdminScreenHeader(
+        title = "Pengaturan aplikasi",
+        subtitle = "Super admin · berlaku semua cabang",
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
     Spacer(Modifier.height(8.dp))
     Text(

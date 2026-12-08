@@ -1,9 +1,10 @@
 package com.example.ukomp.ui.admin
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,9 +16,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,17 +47,19 @@ private fun tanggalTutup(date: String?): String {
 /**
  * Tanggal tutup / hari libur (B4) — paritas halaman web `admin/closures`.
  *
- * Daftar menampilkan tanggal, cakupan (seluruh cabang atau satu room), dan alasan.
+ * Daftar menampilkan tanggal, cakupan (cabang mana), dan alasan.
  * Form menambah satu tanggal; hapus memakai dialog konfirmasi.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminClosuresScreen(
     state: AdminClosuresUiState,
+    isSuperAdmin: Boolean,
     onRefresh: () -> Unit,
     onOpenForm: () -> Unit,
     onCloseForm: () -> Unit,
     onDateChange: (String) -> Unit,
-    onRoomChange: (Int?) -> Unit,
+    onBranchChange: (Int?) -> Unit,
     onReasonChange: (String) -> Unit,
     onSave: () -> Unit,
     onDelete: (Int) -> Unit,
@@ -71,9 +74,9 @@ fun AdminClosuresScreen(
         ClosureForm(
             state = state,
             form = form,
-            onBack = onCloseForm,
+            isSuperAdmin = isSuperAdmin,
             onDateChange = onDateChange,
-            onRoomChange = onRoomChange,
+            onBranchChange = onBranchChange,
             onReasonChange = onReasonChange,
             onSave = onSave
         )
@@ -82,33 +85,19 @@ fun AdminClosuresScreen(
 
     var hapus by remember { mutableStateOf<AdminClosure?>(null) }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Hari tutup", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                "${state.closures.size} tanggal ditandai tutup",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
+    AdminScreenHeader(
+        title = "Hari tutup",
+        subtitle = "${state.closures.size} tanggal ditandai tutup",
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
     Spacer(Modifier.height(6.dp))
     Text(
-        "Pelanggan tidak bisa booking pada tanggal ini (seluruh cabang atau satu room saja).",
+        "Tanggal ini berlaku untuk satu cabang atau semua cabang sekaligus. Booking di cabang yang tutup otomatis ditolak.",
         fontSize = 11.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    Spacer(Modifier.height(10.dp))
-
-    Button(onClick = onOpenForm, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-        Text("+ Tambah tanggal tutup")
-    }
-
     Spacer(Modifier.height(10.dp))
 
     if (state.notice != null) {
@@ -142,16 +131,12 @@ fun AdminClosuresScreen(
     }
 
     if (state.closures.isEmpty()) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Belum ada tanggal tutup", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    "Tambahkan tanggal libur atau perawatan supaya pelanggan tidak bisa booking.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        AdminEmptyCard(
+            "Belum ada tanggal tutup",
+            "Tambahkan tanggal libur atau perawatan supaya pelanggan tidak bisa booking."
+        )
+        Spacer(Modifier.height(AdminAddButtonGap))
+        AdminAddButton(text = "Tambah tanggal tutup", enabled = !state.busy, onClick = onOpenForm)
         return
     }
 
@@ -160,10 +145,12 @@ fun AdminClosuresScreen(
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tanggalTutup(closure.date), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text(state.roomLabel(closure), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!closure.reason.isNullOrBlank()) {
-                        Text(closure.reason ?: "", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text(
+                        state.scopeLabel(closure) +
+                            if (!closure.reason.isNullOrBlank()) " · ${closure.reason}" else "",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 TextButton(onClick = { hapus = closure }, enabled = !state.busy) {
                     Text("Hapus", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
@@ -173,13 +160,17 @@ fun AdminClosuresScreen(
         Spacer(Modifier.height(8.dp))
     }
 
+    // Tombol tambah di bawah daftar tanggal tutup.
+    Spacer(Modifier.height(AdminAddButtonGap))
+    AdminAddButton(text = "Tambah tanggal tutup", enabled = !state.busy, onClick = onOpenForm)
+
     val target = hapus
     if (target != null) {
         AlertDialog(
             onDismissRequest = { hapus = null },
             title = { Text("Hapus tanggal tutup?") },
             text = {
-                Text("${tanggalTutup(target.date)} (${state.roomLabel(target)}) akan dihapus, booking kembali dibuka.")
+                Text("${tanggalTutup(target.date)} (${state.scopeLabel(target)}) akan dihapus, booking kembali dibuka.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -194,22 +185,21 @@ fun AdminClosuresScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClosureForm(
     state: AdminClosuresUiState,
     form: AdminClosureForm,
-    onBack: () -> Unit,
+    isSuperAdmin: Boolean,
     onDateChange: (String) -> Unit,
-    onRoomChange: (Int?) -> Unit,
+    onBranchChange: (Int?) -> Unit,
     onReasonChange: (String) -> Unit,
     onSave: () -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("Tanggal tutup baru", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        TextButton(onClick = onBack) { Text("Kembali", fontSize = 13.sp) }
-    }
+    // Satu-satunya tombol kembali ada di baris SubScreen di atas layar.
+    Text("Tanggal tutup baru", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(10.dp))
 
     Column(Modifier.fillMaxWidth()) {
         if (state.error != null) {
@@ -239,26 +229,49 @@ private fun ClosureForm(
 
         Spacer(Modifier.height(10.dp))
         Text("Berlaku untuk", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
 
-        // Seluruh baris bisa diketuk, bukan hanya bulatan radio (ukuran sentuh lebih besar).
-        Row(
-            Modifier.fillMaxWidth().clickable { onRoomChange(null) },
-            verticalAlignment = Alignment.CenterVertically
+        // Pemilik produk meminta cakupan penutupan dipilih per **cabang**, bukan per
+        // room: "semua cabang" atau satu cabang tertentu. Admin cabang hanya melihat
+        // cabangnya sendiri karena server menolak cabang lain.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            RadioButton(selected = form.roomId == null, onClick = { onRoomChange(null) })
-            Text("Seluruh cabang", fontSize = 13.sp)
-        }
+            if (isSuperAdmin) {
+                FilterChip(
+                    selected = form.branchId == 0,
+                    onClick = { onBranchChange(0) },
+                    label = { Text("Semua cabang", fontSize = 11.sp) }
+                )
 
-        state.rooms.forEach { room ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onRoomChange(room.id) },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RadioButton(selected = form.roomId == room.id, onClick = { onRoomChange(room.id) })
-                Text(room.name, fontSize = 13.sp)
+                state.branches.forEach { branch ->
+                    FilterChip(
+                        selected = form.branchId == branch.id,
+                        onClick = { onBranchChange(branch.id) },
+                        label = { Text(branch.name, fontSize = 11.sp) }
+                    )
+                }
+            } else {
+                FilterChip(
+                    selected = true,
+                    onClick = { onBranchChange(null) },
+                    label = { Text("Cabang aktif", fontSize = 11.sp) }
+                )
             }
         }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (isSuperAdmin) {
+                "Semua cabang membuat tanggal ini libur di setiap cabang aktif. Booking di cabang itu otomatis ditolak."
+            } else {
+                "Tanggal ini menutup cabang Anda untuk semua room."
+            },
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Spacer(Modifier.height(10.dp))
 

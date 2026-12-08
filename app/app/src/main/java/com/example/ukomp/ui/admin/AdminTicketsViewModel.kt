@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ukomp.data.admin.AdminTicket
 import com.example.ukomp.data.admin.AdminTicketRepository
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -165,7 +166,11 @@ class AdminTicketsViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = _state.value.copy(
                     loading = false,
                     loadingMore = false,
-                    tickets = if (append) _state.value.tickets + tickets else tickets,
+                    tickets = keepLoaded(
+                        _state.value.tickets,
+                        if (append) _state.value.tickets + tickets else tickets,
+                        error
+                    ),
                     page = currentPage,
                     lastPage = lastPage.coerceAtLeast(1),
                     total = total

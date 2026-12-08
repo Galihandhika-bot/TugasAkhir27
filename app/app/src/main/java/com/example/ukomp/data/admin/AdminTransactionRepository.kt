@@ -33,7 +33,16 @@ class AdminTransactionRepository(context: Context) {
 
             when {
                 error != null -> done(emptyList(), 1, 1, 0, error)
-                paginated == null -> done(emptyList(), 1, 1, 0, response?.message ?: "Respons server tidak valid.")
+                // Tanpa respons sama sekali berarti permintaan tidak sampai ke server
+                // (kegagalan koneksi tidak dilaporkan sebagai galat); jangan mengarang
+                // pesan galat, cukup kembalikan daftar kosong tanpa pesan.
+                paginated == null -> done(
+                    emptyList(),
+                    1,
+                    1,
+                    0,
+                    if (response == null) null else response.message ?: "Respons server tidak valid."
+                )
                 else -> done(paginated.data, paginated.current_page, paginated.last_page, paginated.total, null)
             }
         }

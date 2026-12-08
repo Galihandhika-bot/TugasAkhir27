@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ukomp.data.admin.AdminOperatingHour
 import com.example.ukomp.data.admin.AdminOperatingHourRepository
 import com.example.ukomp.data.admin.AdminOperatingHourRequest
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -161,7 +162,7 @@ class AdminOperatingHoursViewModel(app: Application) : AndroidViewModel(app) {
             repository.list { hours, dayNames, error ->
                 _state.value = _state.value.copy(
                     loading = false,
-                    hours = hours ?: emptyList(),
+                    hours = keepLoaded(_state.value.hours, hours.orEmpty(), error),
                     dayNames = dayNames
                         ?.mapIndexed { index, value -> index to value }
                         ?.toMap()

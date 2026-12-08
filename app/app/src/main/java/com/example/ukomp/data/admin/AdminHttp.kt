@@ -30,24 +30,66 @@ internal fun <T> Call<T>.deliverAdmin(done: (T?, String?) -> Unit) {
         }
 
         override fun onFailure(call: Call<T>, throwable: Throwable) {
+            // Jaringan putus bukan kesalahan pengguna dan tidak boleh muncul sebagai
+            // galat layar: pesan "tidak bisa terhubung ke server" dulu menutupi daftar
+            // setiap kali admin membuka tab Lainnya. Sekarang:
+            //  - baca (GET): senyap, daftar tetap memakai data terakhir, dan tombol
+            //    muat ulang / tarik-untuk-muat-ulang jadi cara mencoba lagi;
+            //  - aksi (simpan/hapus): pesan singkat, karena pengguna perlu tahu
+            //    tekanannya tidak diproses;
+            //  - login/2FA: tetap dijelaskan, kalau tidak tombol masuk diam saja.
+            val silent = !call.isAuthCall() && call.request().method == "GET" && throwable.isNetworkProblem()
+
+            if (silent) {
+                done(null, null)
+                return
+            }
+
             done(null, friendlyNetworkError(throwable))
         }
     })
 }
 
 /**
+ * Kegagalan jaringan yang tidak perlu menjelaskan apa pun kepada staf: server
+ * belum terjangkau atau koneksi terputus di tengah jalan.
+ */
+internal fun Throwable.isNetworkProblem(): Boolean = when (this) {
+    is java.net.SocketTimeoutException,
+    is java.net.UnknownHostException,
+    is java.net.ConnectException,
+    is java.io.IOException -> true
+
+    else -> false
+}
+
+/**
+ * Jaringan putus saat memuat daftar tidak boleh mengosongkan layar.
+ *
+ * Permintaan baca yang gagal karena koneksi sengaja tidak menghasilkan pesan galat
+ * (lihat `deliverAdmin`), dan repository lalu mengirim daftar kosong. Helper ini
+ * mempertahankan baris yang sudah tampil supaya admin tidak menyimpulkan datanya
+ * hilang, dan cukup menekan muat ulang saat jaringan pulih.
+ */
+internal fun <T> keepLoaded(previous: List<T>, incoming: List<T>, error: String?): List<T> =
+    if (error == null && incoming.isEmpty() && previous.isNotEmpty()) previous else incoming
+
+/**
  * Pesan jaringan yang bisa dibaca staf.
  *
  * Sebelumnya layar menampilkan teks mentah OkHttp ("Failed to connect to
- * /127.0.0.1:8000") yang tidak berguna bagi pengguna. Sekarang semua kegagalan
- * koneksi menjadi satu kalimat Indonesia; hanya jenis lain yang memakai pesan aslinya.
+ * /127.0.0.1:8000") yang tidak berguna bagi pengguna. Kalimat "tidak bisa
+ * terhubung ke server, periksa koneksi internet" juga dihapus: pesannya terlalu
+ * panjang untuk masalah yang biasanya sementara, dan muncul berulang di setiap
+ * layar. Yang tersisa hanya satu kalimat pendek yang menyebut apa yang harus
+ * dilakukan, dan hanya untuk aksi yang memang ditekan pengguna.
  */
 internal fun friendlyNetworkError(throwable: Throwable): String = when (throwable) {
     is java.net.SocketTimeoutException -> "Server terlalu lama menjawab. Coba lagi."
-    is java.net.UnknownHostException, is java.net.ConnectException ->
-        "Tidak bisa terhubung ke server. Periksa koneksi internet."
-    is java.io.IOException -> "Koneksi terputus. Periksa internet lalu coba lagi."
-    else -> throwable.message?.takeIf { it.isNotBlank() } ?: "Tidak dapat menghubungi server."
+    is java.net.UnknownHostException, is java.net.ConnectException, is java.io.IOException ->
+        "Belum tersambung ke server. Coba lagi."
+
+    else -> throwable.message?.takeIf { it.isNotBlank() } ?: "Belum tersambung ke server. Coba lagi."
 }
 
 /** Login, 2FA, recovery, dan setup memakai token challenge — 401 di sana bukan sesi mati. */

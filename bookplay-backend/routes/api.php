@@ -41,6 +41,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/fnb/categories', [PlayBookController::class, 'categories']);
     Route::get('/bundles', [PlayBookController::class, 'bundles']);
     Route::get('/operating-hours', [PlayBookController::class, 'operatingHours']);
+    Route::get('/closures', [PlayBookController::class, 'closures']);
     Route::get('/branches', [PlayBookController::class, 'branches']);
     Route::get('/branches/{branch}', [PlayBookController::class, 'branchDetail']);
     Route::get('/profile', fn (Request $request) => response()->json(['data' => $request->user()->only(['id', 'name', 'email', 'role', 'status'])]));

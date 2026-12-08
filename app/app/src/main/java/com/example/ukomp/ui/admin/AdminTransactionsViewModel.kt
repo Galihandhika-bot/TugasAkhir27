@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ukomp.data.admin.AdminTransaction
 import com.example.ukomp.data.admin.AdminTransactionRepository
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -165,7 +166,11 @@ class AdminTransactionsViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = _state.value.copy(
                     loading = false,
                     loadingMore = false,
-                    transactions = if (append) _state.value.transactions + transactions else transactions,
+                    transactions = keepLoaded(
+                        _state.value.transactions,
+                        if (append) _state.value.transactions + transactions else transactions,
+                        error
+                    ),
                     page = currentPage,
                     lastPage = lastPage.coerceAtLeast(1),
                     total = total

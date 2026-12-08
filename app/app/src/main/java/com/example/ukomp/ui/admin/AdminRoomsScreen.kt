@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.example.ukomp.data.admin.AdminRoom
 import com.example.ukomp.data.model.RoomPhotoItem
+import com.example.ukomp.ui.components.LocalRoomImage
+import com.example.ukomp.ui.components.RoomImageCache
 import com.example.ukomp.ui.components.RoomThumbnail
 import java.io.File
 import com.example.ukomp.rupiah
@@ -68,6 +70,7 @@ fun AdminRoomsScreen(
     onSave: (name: String, categoryId: Int?, pricePerHour: Long, quantity: Int, status: String, isClosed: Boolean) -> Unit,
     onDelete: (Int) -> Unit,
     onUploadPhotos: (List<Uri>) -> Unit,
+    onRemovePendingPhoto: (Uri) -> Unit,
     onSetCover: (Int) -> Unit,
     onMovePhoto: (Int, String) -> Unit,
     onDeletePhoto: (Int) -> Unit,
@@ -82,10 +85,11 @@ fun AdminRoomsScreen(
         RoomEditor(
             state = state,
             room = editing,
-            onBack = onCloseEditor,
+            pendingPhotos = state.pendingPhotos,
             onSave = onSave,
             onDelete = onDelete,
             onUploadPhotos = onUploadPhotos,
+            onRemovePendingPhoto = onRemovePendingPhoto,
             onSetCover = onSetCover,
             onMovePhoto = onMovePhoto,
             onDeletePhoto = onDeletePhoto,
@@ -94,22 +98,18 @@ fun AdminRoomsScreen(
         return
     }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Ruangan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (state.rooms.isNotEmpty()) "${state.rooms.size} room" else "Belum ada room",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    AdminScreenHeader(
+        title = "Ruangan",
+        subtitle = if (state.rooms.isNotEmpty()) "${state.rooms.size} room" else "Belum ada room",
+        loading = state.loading,
+        // Muat ulang = kesempatan kedua untuk foto yang sempat gagal dimuat.
+        onRefresh = {
+            RoomImageCache.refresh()
+            onRefresh()
         }
+    )
 
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
-
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(12.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {
@@ -124,12 +124,6 @@ fun AdminRoomsScreen(
         }
         Spacer(Modifier.height(8.dp))
     }
-
-    Button(onClick = onCreate, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-        Text("Tambah room", fontWeight = FontWeight.SemiBold)
-    }
-
-    Spacer(Modifier.height(8.dp))
 
     OutlinedTextField(
         value = state.query,
@@ -180,12 +174,22 @@ fun AdminRoomsScreen(
         }
 
         else -> {
-            state.rooms.forEach { room ->
-                RoomRow(room) { onEdit(room.id) }
-                Spacer(Modifier.height(8.dp))
-            }
+            // Urutkan menurut tingkatan harga (REGULAR → DELUXE → VVIP), supaya
+            // daftar terbaca sebagai tangga kelas room. Server mengirim sesuai urutan
+            // pembuatan, sehingga DELUXE bisa tampil sebelum REGULAR.
+            state.rooms
+                .sortedWith(compareBy({ it.price_per_hour }, { it.name }))
+                .forEach { room ->
+                    RoomRow(room) { onEdit(room.id) }
+                    Spacer(Modifier.height(8.dp))
+                }
         }
     }
+
+    // Tombol tambah di bawah hasil: staf melihat isi daftar lebih dulu, lalu
+    // menemukan satu tindakan menambah di tempat yang sama pada semua layar.
+    Spacer(Modifier.height(AdminAddButtonGap))
+    AdminAddButton(text = "Tambah room", enabled = !state.busy, onClick = onCreate)
 }
 
 @Composable
@@ -226,10 +230,11 @@ private fun RoomRow(room: AdminRoom, onClick: () -> Unit) {
 private fun RoomEditor(
     state: AdminRoomsUiState,
     room: AdminRoom,
-    onBack: () -> Unit,
+    pendingPhotos: List<Uri>,
     onSave: (name: String, categoryId: Int?, pricePerHour: Long, quantity: Int, status: String, isClosed: Boolean) -> Unit,
     onDelete: (Int) -> Unit,
     onUploadPhotos: (List<Uri>) -> Unit,
+    onRemovePendingPhoto: (Uri) -> Unit,
     onSetCover: (Int) -> Unit,
     onMovePhoto: (Int, String) -> Unit,
     onDeletePhoto: (Int) -> Unit,
@@ -263,17 +268,16 @@ private fun RoomEditor(
         cameraUri = null
     }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (room.id == 0) "Room baru" else "Room #${room.id}",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    // Tidak ada tombol kembali di sini: satu-satunya tombol kembali adalah baris
+    // milik SubScreen di atas ("← Kembali ke daftar room"), supaya tidak ada dua
+    // tombol yang terlihat sama tetapi menuju tempat berbeda.
+    Text(
+        if (room.id == 0) "Room baru" else "Ubah ${room.name}",
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold
+    )
 
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(10.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {
@@ -381,45 +385,64 @@ private fun RoomEditor(
         }
     }
 
-    if (room.id != 0) {
-        Spacer(Modifier.height(16.dp))
-        Text("Foto room", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Spacer(Modifier.height(6.dp))
+    // Bagian foto tampil untuk room baru maupun room yang sudah ada. Dulu bagian
+    // ini hanya muncul saat room.id != 0, sehingga tidak ada cara menambahkan foto
+    // pada room yang baru dibuat.
+    Spacer(Modifier.height(16.dp))
+    Text("Foto room", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    Spacer(Modifier.height(6.dp))
 
-        Text(
-            "Foto pertama otomatis menjadi cover. Maksimal 8 foto per room.",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(8.dp))
+    Text(
+        if (room.id == 0) {
+            "Foto yang dipilih akan diunggah otomatis setelah room disimpan. Maksimal 8 foto."
+        } else {
+            "Foto pertama otomatis menjadi cover. Maksimal 8 foto per room."
+        },
+        fontSize = 11.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(8.dp))
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("Galeri", fontSize = 13.sp) }
+    if (room.id == 0) {
+        if (pendingPhotos.isEmpty()) {
+            Text("Belum ada foto dipilih.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            pendingPhotos.forEach { uri ->
+                Card(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LocalRoomImage(
+                            uri = uri,
+                            contentDescription = "Foto baru",
+                            modifier = Modifier.size(56.dp)
+                        )
 
-            OutlinedButton(
-                onClick = {
-                    val uri = createCameraUri(context)
-                    cameraUri = uri
+                        Column(Modifier.weight(1f)) {
+                            Text("Siap diunggah", fontSize = 12.sp)
+                            Text(
+                                "Foto baru",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
 
-                    if (uri != null) {
-                        camera.launch(uri)
+                        TextButton(onClick = { onRemovePendingPhoto(uri) }, enabled = !state.busy) {
+                            Text("Hapus", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                        }
                     }
-                },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("Kamera", fontSize = 13.sp) }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
         }
-
-        Spacer(Modifier.height(10.dp))
-
+    } else {
         val photos = room.photos.orEmpty()
 
         if (photos.isEmpty()) {
             Text("Belum ada foto.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
         } else {
             photos.forEach { photo ->
                 Card(Modifier.fillMaxWidth()) {
@@ -469,7 +492,34 @@ private fun RoomEditor(
                 Spacer(Modifier.height(6.dp))
             }
         }
+    }
 
+    // Tombol menambah foto juga di bawah hasil: daftar foto lebih dulu,
+    // baru dua cara menambahnya (galeri atau kamera).
+    Spacer(Modifier.height(8.dp))
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            enabled = !state.busy,
+            modifier = Modifier.weight(1f)
+        ) { Text("Tambah dari galeri", fontSize = 13.sp) }
+
+        OutlinedButton(
+            onClick = {
+                val uri = createCameraUri(context)
+                cameraUri = uri
+
+                if (uri != null) {
+                    camera.launch(uri)
+                }
+            },
+            enabled = !state.busy,
+            modifier = Modifier.weight(1f)
+        ) { Text("Ambil foto", fontSize = 13.sp) }
+    }
+
+    if (room.id != 0) {
         Spacer(Modifier.height(12.dp))
         OutlinedButton(
             onClick = { confirmDelete = true },

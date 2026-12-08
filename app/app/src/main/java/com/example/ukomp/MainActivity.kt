@@ -51,11 +51,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import com.example.ukomp.data.BookPlayRepository
+import com.example.ukomp.data.admin.AdminSessionStore
 import com.example.ukomp.data.model.*
 import com.example.ukomp.ui.theme.Coral
 import com.example.ukomp.ui.theme.ErrorRed
@@ -108,6 +110,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // HP dengan mode gelap sistem dulu merusak layar login: Compose memakai
+        // DarkColorScheme (teks hampir putih) sementara window tetap terang, dan
+        // WebView Turnstile ikut dirender gelap. Karena desain PlayBook hanya punya
+        // satu tema (terang), paksa mode terang supaya semua HP tampil sama.
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+            androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+        )
         super.onCreate(savedInstanceState)
         // Cache foto di memori + disk agar galeri konsisten, termasuk saat offline.
         RoomImageCache.install(applicationContext)
@@ -132,7 +141,7 @@ class MainActivity : AppCompatActivity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
         enableEdgeToEdge()
-        setContent { UkompTheme { PlayBookApp(vmHolder) } }
+        setContent { UkompTheme { Surface(color = MaterialTheme.colorScheme.background) { PlayBookApp(vmHolder) } } }
         consumePaymentDeepLink(intent)
     }
 
@@ -168,7 +177,12 @@ class MainActivity : AppCompatActivity() {
 fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     // Mode admin berdiri sendiri: token admin tidak pernah menimpa sesi pelanggan.
-    var adminMode by remember { mutableStateOf(false) }
+    // Disimpan (rememberSaveable + prefs) supaya layar admin tidak hilang saat
+    // rotasi atau app dibuka ulang di tengah demo.
+    val appContext = LocalContext.current
+    val adminSession = remember { AdminSessionStore(appContext) }
+    var adminMode by rememberSaveable { mutableStateOf(adminSession.adminModeActive()) }
+    LaunchedEffect(adminMode) { adminSession.setAdminModeActive(adminMode) }
 
     if (adminMode) {
         AdminApp(onClose = { adminMode = false })
@@ -202,7 +216,12 @@ fun PlayBookApp(vm: BookPlayViewModel = viewModel()) {
         }
         NavHost(nav, if (state.loggedIn) "beranda" else "akun") {
             composable("akun") { val context = androidx.compose.ui.platform.LocalContext.current; AuthScreen(state, { email, password, nickname, register, captchaToken, done -> vm.authenticate(email, password, nickname, register, captchaToken) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { vm.googleLogin(context as Activity) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } } } } }, { code, done -> vm.verifyOtp(code) { ok, error -> if (ok) { nav.navigate("beranda") { popUpTo("akun") { inclusive = true } }; done("") } else done(error) } }, { done -> vm.resendOtp(done) }, { vm.cancelOtp() }, { address, done -> vm.requestPasswordReset(address, done) }, { address, code, secret, done -> vm.submitPasswordReset(address, code, secret, done) }, onAdminLogin = { adminMode = true }) }
-            composable("beranda") { Shell(nav, "beranda", state, vm::refreshServerData) { HomeScreen(nav, state) } }
+            composable("beranda") {
+                // Muat ulang saat Beranda dibuka: hari libur yang baru ditambahkan admin
+                // langsung terlihat tanpa perlu menarik layar atau login ulang.
+                LaunchedEffect(Unit) { vm.refreshServerData() }
+                Shell(nav, "beranda", state, vm::refreshServerData) { HomeScreen(nav, state) }
+            }
             composable("cabang") { Shell(nav, "cabang", state, vm::refreshServerData) { BranchScreen(nav, vm, state) } }
             composable("booking") { Shell(nav, "booking", state, vm::refreshServerData) { BookingScreen(nav, vm, state) } }
             composable("paket") { Shell(nav, "paket", state, vm::refreshServerData) { BundleScreen(nav, vm, state) } }

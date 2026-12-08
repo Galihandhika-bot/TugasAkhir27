@@ -47,19 +47,35 @@ import java.net.HttpURLConnection
 import com.example.ukomp.rupiah
 import java.net.URL
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Pemuatan foto ruangan tanpa dependency tambahan.
  *
  * Tiga lapis cache supaya foto selalu konsisten:
- * 1. memori (bitmap siap pakai),
+ * 1. memori (LruCache dibatasi 1/8 memori aplikasi),
  * 2. disk (bertahan saat aplikasi ditutup / offline),
- * 3. jaringan (dengan satu kali percobaan ulang).
+ * 3. jaringan (dengan percobaan ulang bertahap).
+ *
+ * Bitmap selalu di-*downsample* sesuai ukuran pemakaian. Sebelumnya foto asli
+ * 3-5 MP di-decode penuh hanya untuk thumbnail 56dp, sehingga daftar room
+ * lambat dan sesekali gagal menampilkan gambar.
  */
 object RoomImageCache {
-    private val memory = ConcurrentHashMap<String, Bitmap>()
+    /** Ukuran target decode: thumbnail kecil vs foto besar di galeri/detail. */
+    const val THUMB_PX = 320
+    const val FULL_PX = 1080
+
+    private val memory = object : android.util.LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt()
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    }
+
     private var cacheDir: File? = null
+
+    /** Naik setiap daftar dimuat ulang; memicu foto yang sempat gagal dicoba lagi. */
+    var revision by mutableStateOf(0)
+        private set
 
     fun install(context: Context) {
         if (cacheDir == null) {
@@ -67,8 +83,14 @@ object RoomImageCache {
         }
     }
 
+    /** Paksa semua foto yang tampil mencoba memuat ulang (dipanggil saat refresh). */
+    fun refresh() {
+        revision++
+    }
+
     /** Bitmap tanpa memicu jaringan (mencegah kedip saat recomposition). */
-    fun peek(url: String?): Bitmap? = url?.let { memory[it] }
+    fun peek(url: String?, targetPx: Int = FULL_PX): Bitmap? =
+        url?.let { memory.get(memoryKey(it, targetPx)) }
 
     /**
      * Path relatif dari API diselesaikan ke host API saat ini.
@@ -91,25 +113,65 @@ object RoomImageCache {
         .digest(url.toByteArray())
         .joinToString("") { "%02x".format(it) }
 
+    private fun memoryKey(url: String, targetPx: Int): String = "${key(url)}@$targetPx"
+
     private fun diskFile(url: String): File? = cacheDir?.let { File(it, key(url) + ".img") }
 
-    private fun readDisk(url: String): Bitmap? {
+    private fun readDisk(url: String, targetPx: Int): Bitmap? {
         val file = diskFile(url) ?: return null
         if (!file.isFile || file.length() == 0L) return null
-        return runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+
+        return runCatching { decodeSampled(file.absolutePath, targetPx) }.getOrNull()
     }
 
-    suspend fun load(url: String): Bitmap? {
-        memory[url]?.let { return it }
+    /** Decode dengan `inSampleSize` supaya memori yang dipakai sebanding kebutuhan layar. */
+    private fun decodeSampled(path: String, targetPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
 
-        readDisk(url)?.let { bitmap ->
-            memory[url] = bitmap
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetPx)
+        }
+
+        return BitmapFactory.decodeFile(path, options)
+    }
+
+    private fun decodeSampled(bytes: ByteArray, targetPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetPx)
+        }
+
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    }
+
+    private fun sampleSizeFor(width: Int, height: Int, targetPx: Int): Int {
+        if (width <= 0 || height <= 0) return 1
+
+        var sample = 1
+
+        while (width / (sample * 2) >= targetPx && height / (sample * 2) >= targetPx) {
+            sample *= 2
+        }
+
+        return sample
+    }
+
+    suspend fun load(url: String, targetPx: Int = FULL_PX): Bitmap? {
+        val memoryKey = memoryKey(url, targetPx)
+
+        memory.get(memoryKey)?.let { return it }
+
+        readDisk(url, targetPx)?.let { bitmap ->
+            memory.put(memoryKey, bitmap)
             return bitmap
         }
 
         val target = absolute(url)
 
-        repeat(2) { attempt ->
+        repeat(3) { attempt ->
             val bytes = withContext(Dispatchers.IO) {
                 runCatching {
                     val connection = (URL(target).openConnection() as HttpURLConnection).apply {
@@ -118,16 +180,21 @@ object RoomImageCache {
                         instanceFollowRedirects = true
                         setRequestProperty("Accept", "image/*")
                     }
-                    connection.inputStream.use { stream -> stream.readBytes() }
+                    val code = connection.responseCode
+
+                    if (code in 200..299) {
+                        connection.inputStream.use { stream -> stream.readBytes() }
+                    } else {
+                        null
+                    }
                 }.getOrNull()
             }
 
             if (bytes != null && bytes.size in 1..8_000_000) {
-                val bitmap = withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                }
+                val bitmap = withContext(Dispatchers.IO) { decodeSampled(bytes, targetPx) }
+
                 if (bitmap != null) {
-                    memory[url] = bitmap
+                    memory.put(memoryKey, bitmap)
                     withContext(Dispatchers.IO) {
                         runCatching { diskFile(url)?.writeBytes(bytes) }
                     }
@@ -135,7 +202,7 @@ object RoomImageCache {
                 }
             }
 
-            if (attempt == 0) delay(400)
+            if (attempt < 2) delay(400L * (attempt + 1))
         }
 
         return null
@@ -147,17 +214,21 @@ fun RemoteRoomImage(
     url: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    targetPx: Int = RoomImageCache.FULL_PX
 ) {
-    var bitmap by remember(url) { mutableStateOf(RoomImageCache.peek(url)) }
-    var attempt by remember(url) { mutableIntStateOf(0) }
-    var failed by remember(url) { mutableStateOf(false) }
+    // Revision cache dipakai sebagai kunci: setiap daftar dimuat ulang, foto yang
+    // sebelumnya gagal otomatis dicoba lagi tanpa perlu menutup layar.
+    val revision = RoomImageCache.revision
+    var bitmap by remember(url, targetPx) { mutableStateOf(RoomImageCache.peek(url, targetPx)) }
+    var attempt by remember(url, targetPx) { mutableIntStateOf(0) }
+    var failed by remember(url, targetPx) { mutableStateOf(false) }
 
-    LaunchedEffect(url, attempt) {
+    LaunchedEffect(url, targetPx, attempt, revision) {
         if (url.isNullOrBlank()) return@LaunchedEffect
         if (bitmap == null) {
             failed = false
-            bitmap = RoomImageCache.load(url)
+            bitmap = RoomImageCache.load(url, targetPx)
             failed = bitmap == null
         }
     }
@@ -227,7 +298,8 @@ fun RoomPhotoGallery(
             RemoteRoomImage(
                 url = urls[page],
                 contentDescription = "$contentDescription ${page + 1}",
-                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),
+                targetPx = RoomImageCache.FULL_PX
             )
         }
 
@@ -265,10 +337,60 @@ fun RoomThumbnail(
     contentDescription: String?,
     modifier: Modifier = Modifier
 ) {
-    var bitmap by remember(url) { mutableStateOf(RoomImageCache.peek(url)) }
+    // Thumbnail cukup di-decode 320px: jauh lebih cepat dan tidak menghabiskan memori.
+    val revision = RoomImageCache.revision
+    var bitmap by remember(url) { mutableStateOf(RoomImageCache.peek(url, RoomImageCache.THUMB_PX)) }
 
-    LaunchedEffect(url) {
-        if (url != null && bitmap == null) bitmap = RoomImageCache.load(url)
+    LaunchedEffect(url, revision) {
+        if (url != null && bitmap == null) bitmap = RoomImageCache.load(url, RoomImageCache.THUMB_PX)
+    }
+
+    Box(
+        modifier = modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Default.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Pratinjau foto lokal (baru dipilih dari galeri/kamera, belum terunggah).
+ *
+ * Dipakai editor room saat membuat room baru: foto sudah bisa dipilih sebelum
+ * room punya id, lalu diunggah otomatis setelah room tersimpan.
+ */
+@Composable
+fun LocalRoomImage(
+    uri: android.net.Uri,
+    contentDescription: String?,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var bitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(uri) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            }.getOrNull()
+        }
     }
 
     Box(

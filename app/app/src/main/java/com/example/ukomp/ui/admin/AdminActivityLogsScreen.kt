@@ -43,20 +43,12 @@ fun AdminActivityLogsScreen(
     onLoadMore: () -> Unit,
     onDismissMessages: () -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Log aktivitas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (state.total > 0) "${state.total} catatan" else "Belum ada catatan",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
+    AdminScreenHeader(
+        title = "Log aktivitas",
+        subtitle = if (state.total > 0) "${state.total} catatan" else "Belum ada catatan",
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
     Spacer(Modifier.height(8.dp))
 

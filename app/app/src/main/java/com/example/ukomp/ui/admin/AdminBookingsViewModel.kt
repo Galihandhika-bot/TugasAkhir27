@@ -9,6 +9,7 @@ import com.example.ukomp.data.admin.AdminFnbItem
 import com.example.ukomp.data.admin.AdminRoom
 import com.example.ukomp.data.admin.AdminWalkInBookingRequest
 import com.example.ukomp.data.admin.AdminBookingRepository
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -365,7 +366,7 @@ class AdminBookingsViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = _state.value.copy(
                     loading = false,
                     loadingMore = false,
-                    bookings = merged,
+                    bookings = keepLoaded(_state.value.bookings, merged, error),
                     page = currentPage,
                     lastPage = lastPage.coerceAtLeast(1),
                     total = total

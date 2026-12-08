@@ -8,6 +8,7 @@ import com.example.ukomp.data.admin.AdminRoomCategoryRepository
 import com.example.ukomp.data.admin.AdminRoomCategoryRequest
 import com.example.ukomp.data.admin.AdminRoomFacility
 import com.example.ukomp.data.admin.AdminRoomFacilityRequest
+import com.example.ukomp.data.admin.keepLoaded
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -290,7 +291,12 @@ class AdminRoomCategoriesViewModel(app: Application) : AndroidViewModel(app) {
 
         viewModelScope.launch {
             repository.list { categories, error ->
-                _state.value = _state.value.copy(loading = false, categories = categories ?: emptyList(), error = error)
+                _state.value = _state.value.copy(
+                    loading = false,
+                    // Jaringan putus tidak mengosongkan daftar yang sudah tampil.
+                    categories = keepLoaded(_state.value.categories, categories.orEmpty(), error),
+                    error = error
+                )
             }
         }
     }

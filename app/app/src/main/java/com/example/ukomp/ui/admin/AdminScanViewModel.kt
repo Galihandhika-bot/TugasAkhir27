@@ -21,6 +21,8 @@ data class AdminScanUiState(
     val code: String = "",
     val phase: ScanPhase = ScanPhase.IDLE,
     val cameraOn: Boolean = false,
+    /** Ada cuplikan kamera terakhir yang bisa ditampilkan setelah kamera berhenti. */
+    val lastFrameVisible: Boolean = false,
     val torchOn: Boolean = false,
     val torchAvailable: Boolean = false,
     /** Mode "semua cabang" (super admin) tidak boleh scan; pilih cabang dulu. */
@@ -149,6 +151,13 @@ class AdminScanViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(torchAvailable = available)
     }
 
+    /** Cuplikan kamera terakhir tersedia/tidak (dipakai placeholder layar scan). */
+    fun setLastFrameVisible(visible: Boolean) {
+        if (_state.value.lastFrameVisible != visible) {
+            _state.value = _state.value.copy(lastFrameVisible = visible)
+        }
+    }
+
     fun toggleTorch() {
         if (!_state.value.torchAvailable) return
         _state.value = _state.value.copy(torchOn = !_state.value.torchOn)
@@ -203,7 +212,11 @@ class AdminScanViewModel(app: Application) : AndroidViewModel(app) {
                 return@lookup
             }
 
-            _state.value = _state.value.copy(booking = booking)
+            // checkIn() mengembalikan lebih awal bila `loading` masih true (guard
+            // anti-klik-ganda). Jalur scan sudah menyalakan loading di awal
+            // onScanned(), jadi harus dimatikan dulu — kalau tidak, POST check-in
+            // tidak pernah dikirim dan layar tertahan di "Memeriksa tiket".
+            _state.value = _state.value.copy(booking = booking, loading = false)
             checkIn(allowUnpaid = false)
         }
     }

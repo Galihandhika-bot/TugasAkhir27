@@ -80,7 +80,6 @@ fun AdminFnbScreen(
             CategoryEditor(
                 state = state,
                 category = editingCategory,
-                onBack = onCloseCategoryEditor,
                 onSave = onSaveCategory,
                 onDelete = onDeleteCategory,
                 onDismissMessages = onDismissMessages
@@ -92,7 +91,6 @@ fun AdminFnbScreen(
             ItemEditor(
                 state = state,
                 item = editingItem,
-                onBack = onCloseItemEditor,
                 onSave = onSaveItem,
                 onDelete = onDeleteItem,
                 onDismissMessages = onDismissMessages
@@ -101,22 +99,14 @@ fun AdminFnbScreen(
         }
     }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("F&B", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                "${state.categories.size} kategori · ${state.items.size} item",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    AdminScreenHeader(
+        title = "F&B",
+        subtitle = "${state.categories.size} kategori · ${state.items.size} item",
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
-
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(12.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {
@@ -144,21 +134,8 @@ fun AdminFnbScreen(
             Text("Kategori F&B", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
 
-            Button(onClick = onCreateCategory, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(44.dp)) {
-                Text("Tambah kategori F&B", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-
-            Spacer(Modifier.height(8.dp))
-
             if (state.categories.isEmpty()) {
-                Card(Modifier.fillMaxWidth()) {
-                    Text(
-                        "Belum ada kategori F&B.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
+                AdminEmptyCard("Belum ada kategori F&B.", "Buat kategori dulu supaya item bisa dikelompokkan.")
             } else {
                 state.categories.forEach { category ->
                     CategoryRow(category) { onEditCategory(category) }
@@ -166,9 +143,28 @@ fun AdminFnbScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            // Tambah kategori di bawah daftar kategori.
+            Spacer(Modifier.height(10.dp))
+            AdminAddButton(
+                text = "Tambah kategori F&B",
+                enabled = !state.busy,
+                onClick = onCreateCategory
+            )
+
+            Spacer(Modifier.height(20.dp))
             Text("Item F&B", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
+
+            // Tombol tambah item diletakkan tepat di bawah judul "Item F&B" supaya
+            // bersebelahan dengan "Tambah kategori F&B" di atasnya: dua tombol tambah
+            // terlihat sebagai satu pasangan, bukan terpisah jauh oleh daftar item.
+            AdminAddButton(
+                text = "Tambah item F&B",
+                enabled = !state.busy,
+                onClick = onCreateItem
+            )
+
+            Spacer(Modifier.height(10.dp))
 
             FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -191,23 +187,10 @@ fun AdminFnbScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            Button(onClick = onCreateItem, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(44.dp)) {
-                Text("Tambah item F&B", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-
-            Spacer(Modifier.height(8.dp))
-
             val visible = state.items.filter { state.itemFilter == null || it.fnb_category_id == state.itemFilter || it.category_id == state.itemFilter }
 
             if (visible.isEmpty()) {
-                Card(Modifier.fillMaxWidth()) {
-                    Text(
-                        "Belum ada item F&B untuk filter ini.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
+                AdminEmptyCard("Belum ada item F&B untuk filter ini.")
             } else {
                 visible.forEach { item ->
                     ItemRow(
@@ -280,7 +263,6 @@ private fun ItemRow(
 private fun CategoryEditor(
     state: AdminFnbUiState,
     category: AdminFnbCategory,
-    onBack: () -> Unit,
     onSave: (name: String, isActive: Boolean) -> Unit,
     onDelete: (Int) -> Unit,
     onDismissMessages: () -> Unit
@@ -289,17 +271,14 @@ private fun CategoryEditor(
     var isActive by remember(category.id) { mutableStateOf(category.is_active) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (category.id == 0) "Kategori F&B baru" else "Kategori F&B #${category.id}",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    // Satu-satunya tombol kembali ada di baris SubScreen di atas layar.
+    Text(
+        if (category.id == 0) "Kategori F&B baru" else "Ubah ${category.name}",
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold
+    )
 
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(10.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {
@@ -375,7 +354,6 @@ private fun CategoryEditor(
 private fun ItemEditor(
     state: AdminFnbUiState,
     item: AdminFnbItem,
-    onBack: () -> Unit,
     onSave: (categoryId: Int?, name: String, price: Long, quantity: Int, isAvailable: Boolean) -> Unit,
     onDelete: (Int) -> Unit,
     onDismissMessages: () -> Unit
@@ -387,16 +365,14 @@ private fun ItemEditor(
     var isAvailable by remember(item.id) { mutableStateOf(item.is_available) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (item.id == 0) "Item baru" else "Item #${item.id}",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    // Satu-satunya tombol kembali ada di baris SubScreen di atas layar.
+    Text(
+        if (item.id == 0) "Item F&B baru" else "Ubah ${item.name}",
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold
+    )
 
+    Spacer(Modifier.height(10.dp))
     Spacer(Modifier.height(6.dp))
 
     if (state.notice != null) {

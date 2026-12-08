@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.PlayBook" parent="Theme.AppCompat.Light.NoActionBar" />
+    <!-- Desain PlayBook hanya punya satu tema (terang). forceDarkAllowed=false
+         mencegah mode gelap OEM (MIUI/HyperOS) membalik warna view & WebView. -->
+    <style name="Theme.PlayBook" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
 </resources>

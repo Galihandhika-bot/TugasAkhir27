@@ -24,6 +24,7 @@ import com.example.ukomp.data.model.BookingResponse
 import com.example.ukomp.data.model.BookingsResponse
 import com.example.ukomp.data.model.BranchItem
 import com.example.ukomp.data.model.BranchesResponse
+import com.example.ukomp.data.model.ClosuresResponse
 import com.example.ukomp.data.model.BundlesResponse
 import com.example.ukomp.data.model.FnbCategoriesResponse
 import com.example.ukomp.data.model.GoogleLoginResponse
@@ -260,6 +261,9 @@ class BookPlayRepository(private val context: Context) {
     fun bundles(token: String, branchId: Int? = null): ApiResponse<BundlesResponse> = response(apiService.bundles("Bearer $token", branchArgs(branchId)), "Gagal memuat paket.")
 
     fun operatingHours(token: String, branchId: Int? = null): ApiResponse<OperatingHoursResponse> = response(apiService.operatingHours("Bearer $token", branchArgs(branchId)), "Gagal memuat jam operasional.")
+
+    /** Tanggal tutup mendatang (Beranda pelanggan). */
+    fun closures(token: String, branchId: Int? = null): ApiResponse<ClosuresResponse> = response(apiService.closures("Bearer $token", branchArgs(branchId)), "Gagal memuat tanggal tutup.")
 
     /** Pengaturan aplikasi untuk halaman Tentang; publik sehingga tidak butuh token. */
     fun appSettings(): ApiResponse<AppSettings> = response(apiService.appSettings(), "Gagal memuat pengaturan aplikasi.")

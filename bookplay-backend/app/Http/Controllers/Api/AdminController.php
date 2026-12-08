@@ -899,12 +899,18 @@ class AdminController extends Controller
     /** Bagian 11b: tambah tanggal tutup (paritas halaman web). */
     public function storeClosure(StoreClosureRequest $request): JsonResponse
     {
-        $branchId = $this->writableBranchId();
-
         $validated = $request->validated();
         $roomId = $validated['room_id'] ?? null;
+        $branchIds = $this->closureBranchIds($validated['branch_id'] ?? null);
 
-        if ($roomId !== null && ! Room::query()->whereKey($roomId)->where('branch_id', $branchId)->exists()) {
+        // Penutupan satu room hanya masuk akal untuk satu cabang.
+        if ($roomId !== null && count($branchIds) > 1) {
+            $message = 'Pilih satu cabang bila hanya menutup satu ruangan.';
+
+            return response()->json(['message' => $message, 'errors' => ['branch_id' => [$message]]], 422);
+        }
+
+        if ($roomId !== null && ! Room::query()->whereKey($roomId)->where('branch_id', $branchIds[0])->exists()) {
             $message = 'Ruangan itu bukan milik cabang yang dipilih.';
 
             return response()->json([
@@ -913,7 +919,20 @@ class AdminController extends Controller
             ], 422);
         }
 
-        if ($this->closures->duplicateExists($branchId, (string) $validated['date'], $roomId)) {
+        $created = [];
+        $skipped = 0;
+
+        foreach ($branchIds as $branchId) {
+            if ($this->closures->duplicateExists($branchId, (string) $validated['date'], $roomId)) {
+                $skipped++;
+
+                continue;
+            }
+
+            $created[] = $this->closures->create($branchId, array_merge($validated, ['room_id' => $roomId]));
+        }
+
+        if ($created === []) {
             $message = 'Tanggal ini sudah ditandai tutup.';
 
             return response()->json([
@@ -922,12 +941,77 @@ class AdminController extends Controller
             ], 422);
         }
 
-        $closure = $this->closures->create($branchId, $validated);
+        $message = count($created) > 1
+            ? 'Tanggal tutup ditambahkan untuk '.count($created).' cabang.'
+            : 'Tanggal tutup ditambahkan.';
+
+        if ($skipped > 0) {
+            $message .= " {$skipped} cabang dilewati karena tanggalnya sudah tutup.";
+        }
 
         return response()->json([
-            'data' => $this->closures->payload($closure->fresh(['room', 'branch'])),
-            'message' => 'Tanggal tutup ditambahkan.',
+            'data' => $this->closures->payload($created[0]->fresh(['room', 'branch'])),
+            'created_count' => count($created),
+            'skipped_count' => $skipped,
+            'message' => $message,
         ], 201);
+    }
+
+    /**
+     * Cabang tujuan penambahan tanggal tutup.
+     *
+     * - `branch_id` kosong : cabang aktif (perilaku lama, termasuk admin cabang).
+     * - `branch_id` = 0    : semua cabang aktif — hanya super admin.
+     * - `branch_id` = N    : cabang itu — super admin, atau cabangnya sendiri.
+     *
+     * @return list<int>
+     */
+    private function closureBranchIds(int|string|null $requested): array
+    {
+        if ($requested === null) {
+            return [$this->writableBranchId()];
+        }
+
+        $requested = (int) $requested;
+
+        if ($requested === 0) {
+            if (! $this->branch->isSuperAdmin()) {
+                return [$this->writableBranchId()];
+            }
+
+            $ids = Branch::query()->where('is_active', true)->orderBy('name')->pluck('id')->all();
+
+            if ($ids === []) {
+                throw new HttpResponseException(response()->json([
+                    'success' => false,
+                    'message' => 'Belum ada cabang aktif.',
+                ], 422));
+            }
+
+            return $ids;
+        }
+
+        if (! Branch::query()->whereKey($requested)->exists()) {
+            $message = 'Cabang tidak ditemukan.';
+
+            throw new HttpResponseException(response()->json([
+                'success' => false,
+                'message' => $message,
+                'errors' => ['branch_id' => [$message]],
+            ], 422));
+        }
+
+        if (! $this->branch->isSuperAdmin() && $requested !== $this->branch->id()) {
+            $message = 'Anda hanya bisa mengatur cabang sendiri.';
+
+            throw new HttpResponseException(response()->json([
+                'success' => false,
+                'message' => $message,
+                'errors' => ['branch_id' => [$message]],
+            ], 422));
+        }
+
+        return [$requested];
     }
 
     /** Bagian 11b: hapus tanggal tutup. */

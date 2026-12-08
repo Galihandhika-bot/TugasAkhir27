@@ -3,10 +3,12 @@ package com.example.ukomp.ui.admin
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ukomp.data.admin.AdminBranchRepository
+import com.example.ukomp.data.admin.AdminBranchSummary
 import com.example.ukomp.data.admin.AdminClosure
 import com.example.ukomp.data.admin.AdminClosureRepository
 import com.example.ukomp.data.admin.AdminClosureRequest
-import com.example.ukomp.data.admin.AdminRoom
+import com.example.ukomp.data.admin.keepLoaded
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -18,17 +20,18 @@ import kotlinx.coroutines.launch
 internal fun todayIsoDate(): String =
     SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-/** Isian form tanggal tutup; `roomId` null = seluruh cabang tutup. */
+/** Isian form tanggal tutup; `branchId` null = cabang aktif, 0 = semua cabang. */
 data class AdminClosureForm(
     val date: String = todayIsoDate(),
-    val roomId: Int? = null,
+    val branchId: Int? = null,
     val reason: String = ""
 )
 
 data class AdminClosuresUiState(
     val loading: Boolean = false,
     val closures: List<AdminClosure> = emptyList(),
-    val rooms: List<AdminRoom> = emptyList(),
+    /** Cabang yang bisa dipilih (super admin); admin cabang hanya punya satu. */
+    val branches: List<AdminBranchSummary> = emptyList(),
     val error: String? = null,
     val notice: String? = null,
     /** null = daftar; selain itu form tambah terbuka. */
@@ -39,19 +42,30 @@ data class AdminClosuresUiState(
     val sorted: List<AdminClosure>
         get() = closures.sortedBy { it.date ?: "" }
 
-    fun roomLabel(closure: AdminClosure): String =
-        closure.room_name?.takeIf { it.isNotBlank() } ?: "Seluruh cabang"
+    /**
+     * Label cakupan penutupan.
+     *
+     * Dulu labelnya nama room ("Seluruh cabang" bila tanpa room). Sekarang hari tutup
+     * selalu per cabang, jadi yang ditampilkan nama cabangnya.
+     */
+    fun scopeLabel(closure: AdminClosure): String =
+        closure.branch_name?.takeIf { it.isNotBlank() }
+            ?: closure.room_name?.takeIf { it.isNotBlank() }
+            ?: "Cabang aktif"
 }
 
 /**
  * Tanggal tutup (B4) — paritas halaman web `admin/closures`.
  *
  * Booking pada tanggal ini ditolak server; aplikasi tidak menduplikasi aturan
- * tersebut, hanya mengirim tanggal + room + alasan.
+ * tersebut, hanya mengirim tanggal + cabang + alasan. Pemilik produk meminta
+ * penutupan dipilih **per cabang** (semua cabang / satu cabang), bukan per room,
+ * karena itulah yang dipakai pelanggan saat melihat Beranda.
  */
 class AdminClosuresViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repository = AdminClosureRepository(app)
+    private val branchRepository = AdminBranchRepository(app)
 
     private val _state = MutableStateFlow(AdminClosuresUiState())
 
@@ -59,14 +73,25 @@ class AdminClosuresViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         load()
-        loadRooms()
     }
 
     fun refresh() {
         if (_state.value.loading) return
 
         load()
-        loadRooms()
+    }
+
+    /** Super admin: cabang untuk pilihan pada form. */
+    fun loadBranches() {
+        if (_state.value.branches.isNotEmpty()) return
+
+        viewModelScope.launch {
+            repository.branches { branches, _ ->
+                if (branches != null) {
+                    _state.value = _state.value.copy(branches = branches.filter { it.is_active })
+                }
+            }
+        }
     }
 
     fun openForm() {
@@ -83,10 +108,11 @@ class AdminClosuresViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(form = form.copy(date = value), error = null)
     }
 
-    fun setRoom(roomId: Int?) {
+    /** `null` = cabang aktif, `0` = semua cabang, selain itu id cabang. */
+    fun setBranch(branchId: Int?) {
         val form = _state.value.form ?: return
 
-        _state.value = _state.value.copy(form = form.copy(roomId = roomId), error = null)
+        _state.value = _state.value.copy(form = form.copy(branchId = branchId), error = null)
     }
 
     fun setReason(value: String) {
@@ -107,7 +133,8 @@ class AdminClosuresViewModel(app: Application) : AndroidViewModel(app) {
 
         val request = AdminClosureRequest(
             date = date,
-            room_id = form.roomId,
+            branch_id = form.branchId,
+            room_id = null,
             reason = form.reason.trim().ifBlank { null }
         )
 
@@ -156,19 +183,9 @@ class AdminClosuresViewModel(app: Application) : AndroidViewModel(app) {
             repository.list(month = null) { closures, error ->
                 _state.value = _state.value.copy(
                     loading = false,
-                    closures = closures ?: emptyList(),
+                    closures = keepLoaded(_state.value.closures, closures.orEmpty(), error),
                     error = error
                 )
-            }
-        }
-    }
-
-    private fun loadRooms() {
-        viewModelScope.launch {
-            repository.rooms { rooms, _ ->
-                if (rooms != null) {
-                    _state.value = _state.value.copy(rooms = rooms)
-                }
             }
         }
     }

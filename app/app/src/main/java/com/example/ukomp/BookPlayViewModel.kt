@@ -107,6 +107,7 @@ class BookPlayViewModel(app: Application) : AndroidViewModel(app) {
     private var wasOnline = networkMonitor.isOnline()
 
     init {
+        purgeLegacyPrefs()
         observeCachedData()
         observeConnectivity()
         // Pengaturan aplikasi bersifat publik: dimuat sekali di awal supaya halaman
@@ -267,6 +268,29 @@ viewModelScope.launch {
         )
     }
 
+    /**
+     * Key lama dari versi app sebelum refactor: `accountEmail`, `accountPassword`,
+     * `loggedIn`, `bookings`, `email`. Kode sekarang hanya membaca `apiToken`,
+     * tetapi sisa key ini masih tertinggal di perangkat lama — termasuk kata sandi
+     * **plaintext** — jadi dibuang sekali saat app dibuka.
+     */
+    private fun purgeLegacyPrefs() {
+        val legacy = listOf("accountEmail", "accountPassword", "loggedIn", "bookings")
+        if (legacy.any { preferences.contains(it) }) {
+            val editor = preferences.edit()
+            legacy.forEach { editor.remove(it) }
+            editor.apply()
+        }
+    }
+
+    /** Hapus sesi pelanggan sekaligus sisa key lama, supaya logout benar-benar bersih. */
+    private fun clearSessionPrefs() {
+        preferences.edit()
+            .remove("apiToken").remove("email").remove("name").remove("userId")
+            .remove("accountEmail").remove("accountPassword").remove("loggedIn").remove("bookings")
+            .apply()
+    }
+
     private fun loadState(): UiState {
         val token = preferences.getString("apiToken", "") ?: ""
         val savedBranchId = preferences.getInt("branchId", 0)
@@ -295,7 +319,7 @@ viewModelScope.launch {
             } catch (e: Exception) {
                 android.util.Log.e("PlayBook", "apiCall failed", e)
                 if (e.message?.contains("Sesi berakhir") == true) {
-                    preferences.edit().remove("apiToken").remove("email").remove("name").remove("userId").apply()
+                    clearSessionPrefs()
                     mainHandler.post { update { UiState() } }
                 }
                 onError(
@@ -577,6 +601,10 @@ viewModelScope.launch {
 
             val hoursResponse = repository.operatingHours(token, branchId)
             if (hoursResponse.data == null) throw IllegalStateException(hoursResponse.message ?: "Gagal memuat jam operasional.")
+
+            // Tanggal tutup dari panel admin: kegagalan memuatnya tidak boleh
+            // menggagalkan seluruh Beranda, cukup dilewati.
+            val closures = repository.closures(token, branchId).data.orEmpty()
             val hoursList = hoursResponse.data.orEmpty()
             val hours = hoursList.filter { it.is_open && it.open_time != null && it.close_time != null }.associate { it.day_of_week to (it.open_time!!.take(5) to it.close_time!!.take(5)) }
             val openDays = hoursList.associate { it.day_of_week to it.is_open }
@@ -633,7 +661,7 @@ viewModelScope.launch {
             }
             val newlyUsed = CheckInNotifier.notifyNewCheckIns(getApplication(), serverBookings, resolvedUserId)
             val usedNotice = newlyUsed.lastOrNull()
-            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, bookings = serverBookings, usedTicketCode = usedNotice?.id ?: it.usedTicketCode, usedTicketRoom = usedNotice?.room ?: it.usedTicketRoom, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, branches = branchesFromApi, selectedBranchId = savedBranch?.id, branchName = savedBranch?.name ?: "", branchCity = savedBranch?.city ?: "", branchAddress = savedBranch?.address ?: "", loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message, catalogRooms = roomsFromApi) } }
+            mainHandler.post { update { it.copy(rooms = roomsFromApi, roomPhotos = photosByRoom, menuItems = menuFromApi, bundles = bundlesFromApi, operatingHours = hours, operatingDays = openDays, closures = closures, bookings = serverBookings, usedTicketCode = usedNotice?.id ?: it.usedTicketCode, usedTicketRoom = usedNotice?.room ?: it.usedTicketRoom, userId = resolvedUserId, name = profile?.name ?: it.name, email = profile?.email ?: it.email, branches = branchesFromApi, selectedBranchId = savedBranch?.id, branchName = savedBranch?.name ?: "", branchCity = savedBranch?.city ?: "", branchAddress = savedBranch?.address ?: "", loading = false, refreshing = false, syncStatus = if (conflict) "conflict" else "online", pendingSyncCount = pendingCount, message = message, catalogRooms = roomsFromApi) } }
         }, { error -> update { it.copy(loading = false, refreshing = false, syncStatus = if (networkMonitor.isOnline()) "error" else "offline", message = error) } })
     }
 
@@ -642,7 +670,7 @@ viewModelScope.launch {
         apiCall({
             runCatching { repository.logout(current.token) }
             kotlinx.coroutines.runBlocking { repository.clearUserCache(current.userId) }
-            preferences.edit().remove("apiToken").remove("email").remove("name").remove("userId").apply()
+            clearSessionPrefs()
             mainHandler.post { update { UiState() } }
         })
     }
@@ -673,6 +701,7 @@ viewModelScope.launch {
                 bundles = emptyList(),
                 operatingHours = emptyMap(),
                 operatingDays = emptyMap(),
+                closures = emptyList(),
                 roomPhotos = emptyMap(),
                 catalogRooms = emptyList(),
                 message = "Cabang aktif: ${branch.name}."

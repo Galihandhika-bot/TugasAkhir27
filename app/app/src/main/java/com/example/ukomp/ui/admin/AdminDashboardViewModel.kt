@@ -58,10 +58,13 @@ class AdminDashboardViewModel(app: Application) : AndroidViewModel(app) {
 
         viewModelScope.launch {
             repository.load(date = date) { data, error ->
-                _state.value = if (data != null) {
-                    _state.value.copy(loading = false, data = data, error = null)
-                } else {
-                    _state.value.copy(loading = false, error = error ?: "Ringkasan gagal dimuat.")
+                _state.value = when {
+                    data != null -> _state.value.copy(loading = false, data = data, error = null)
+                    // Tanpa data dan tanpa pesan = permintaan tidak sampai ke server
+                    // (deliverAdmin tidak melaporkan kegagalan koneksi). Ringkasan
+                    // terakhir dibiarkan tampil, tanpa kotak galat.
+                    error == null -> _state.value.copy(loading = false)
+                    else -> _state.value.copy(loading = false, error = error)
                 }
             }
         }

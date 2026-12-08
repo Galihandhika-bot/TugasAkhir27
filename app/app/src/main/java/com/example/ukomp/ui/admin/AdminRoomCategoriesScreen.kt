@@ -79,7 +79,6 @@ fun AdminRoomCategoriesScreen(
         CategoryEditor(
             state = state,
             category = editing,
-            onBack = onCloseEditor,
             onSave = onSave,
             onDelete = onDelete,
             onAddFacility = onAddFacility,
@@ -91,22 +90,18 @@ fun AdminRoomCategoriesScreen(
         return
     }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Kategori ruangan", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (state.categories.isNotEmpty()) "${state.categories.size} kategori" else "Belum ada kategori",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    AdminScreenHeader(
+        title = "Kategori ruangan",
+        subtitle = if (state.categories.isNotEmpty()) {
+            "${state.categories.size} kategori"
+        } else {
+            "Belum ada kategori"
+        },
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
-
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(12.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {
@@ -121,12 +116,6 @@ fun AdminRoomCategoriesScreen(
         }
         Spacer(Modifier.height(8.dp))
     }
-
-    Button(onClick = onCreate, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-        Text("Tambah kategori", fontWeight = FontWeight.SemiBold)
-    }
-
-    Spacer(Modifier.height(10.dp))
 
     when {
         state.loading && state.categories.isEmpty() -> Card(Modifier.fillMaxWidth()) {
@@ -152,6 +141,10 @@ fun AdminRoomCategoriesScreen(
             }
         }
     }
+
+    // Tombol tambah di bawah daftar, sama seperti layar operasional lain.
+    Spacer(Modifier.height(AdminAddButtonGap))
+    AdminAddButton(text = "Tambah kategori", enabled = !state.busy, onClick = onCreate)
 }
 
 @Composable
@@ -196,7 +189,6 @@ private fun CategoryRow(category: AdminRoomCategory, onClick: () -> Unit) {
 private fun CategoryEditor(
     state: AdminRoomCategoriesUiState,
     category: AdminRoomCategory,
-    onBack: () -> Unit,
     onSave: (
         name: String,
         pricePerHour: Long,
@@ -228,17 +220,14 @@ private fun CategoryEditor(
     var isActive by remember(category.id) { mutableStateOf(category.is_active) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (category.id == 0) "Kategori baru" else "Kategori #${category.id}",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    // Satu-satunya tombol kembali ada di baris SubScreen di atas layar.
+    Text(
+        if (category.id == 0) "Kategori baru" else "Ubah ${category.name}",
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold
+    )
 
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(10.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {

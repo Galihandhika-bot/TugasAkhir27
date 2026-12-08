@@ -75,20 +75,12 @@ fun AdminTransactionsScreen(
         return
     }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("Transaksi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (state.total > 0) "${state.total} transaksi" else "Belum ada transaksi",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        TextButton(onClick = onRefresh, enabled = !state.loading) {
-            Text(if (state.loading) "Memuat…" else "Muat ulang", fontSize = 13.sp)
-        }
-    }
+    AdminScreenHeader(
+        title = "Transaksi",
+        subtitle = if (state.total > 0) "${state.total} transaksi" else "Belum ada transaksi",
+        loading = state.loading,
+        onRefresh = onRefresh
+    )
 
     Spacer(Modifier.height(8.dp))
 
@@ -285,13 +277,14 @@ private fun TransactionDetailPanel(
     val transaction = state.selected ?: return
     var editing by remember { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text("← Kembali", fontSize = 13.sp) }
-        Spacer(Modifier.weight(1f))
-        Text(transactionPaymentLabel(transaction.payment_status), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    // Satu-satunya tombol kembali ada di baris SubScreen di atas layar.
+    Text(
+        "Pembayaran ${transactionPaymentLabel(transaction.payment_status).lowercase()}",
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold
+    )
 
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(10.dp))
 
     if (state.notice != null) {
         Card(Modifier.fillMaxWidth()) {
